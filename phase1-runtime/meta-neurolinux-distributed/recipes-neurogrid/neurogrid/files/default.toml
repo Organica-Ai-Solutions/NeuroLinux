@@ -1,0 +1,28 @@
+# NeuroGrid Default Configuration
+
+[node]
+node_id = "default-node"
+listen_address = "/ip4/0.0.0.0/tcp/8000"
+bootstrap_peers = []
+
+[features]
+enable_mesh = true
+enable_consensus = true
+enable_dht = true
+
+[logging]
+level = "info"
+file = "/var/log/neurogrid/neurogrid.log"
+
+[security]
+enable_encryption = true
+enable_authentication = true
+
+[coordination]
+max_concurrent_tasks = 10
+task_timeout_seconds = 120
+
+[resources]
+cpu_cores = 2
+memory_gb = 4
+gpu_count = 0

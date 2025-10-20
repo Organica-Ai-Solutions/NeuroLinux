@@ -1,0 +1,17 @@
+[Unit]
+Description=NeuroHub Cloud Controller Service
+After=network.target postgresql.service redis.service
+Wants=network-online.target postgresql.service redis.service
+
+[Service]
+Type=simple
+User=neurohub
+Group=neurohub
+WorkingDirectory=/var/lib/neurohub
+ExecStart=/usr/bin/python3 -m uvicorn neurohub.main:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

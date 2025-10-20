@@ -20,11 +20,11 @@ cd phase0-foundation
 
 ## 📋 Development Phases
 
-- **Phase 0** (Weeks 1-2): NIS Protocol Foundation ✅ Current
-- **Phase 1** (Weeks 3-8): NeuroLinux Runtime (Custom Linux Image)
-- **Phase 2** (Weeks 9-16): NeuroKernel Layer (Agent Kernel & Scheduling)
-- **Phase 3** (Weeks 17-26): NeuroLinux System (Full OS Integration)
-- **Phase 4** (Weeks 27-40): NeuroLinux Distributed Ecosystem
+- **Phase 0** (Weeks 1-2): NIS Protocol Foundation ✅ 
+- **Phase 1** (Weeks 3-8): NeuroLinux Runtime (Custom Linux Image) ✅
+- **Phase 2** (Weeks 9-16): NeuroKernel Layer (Agent Kernel & Scheduling) ✅
+- **Phase 3** (Weeks 17-26): NeuroLinux System (Full OS Integration) ✅
+- **Phase 4** (Weeks 27-40): NeuroLinux Distributed Ecosystem 🚧 Current
 
 ## 📚 Documentation
 
@@ -33,17 +33,26 @@ cd phase0-foundation
 - [docs/architecture.md](docs/architecture.md) - Architecture overview
 - [docs/development.md](docs/development.md) - Development guide
 
+## 🧠 Components
+
+- **NeuroGrid**: Distributed mesh network for device coordination
+- **NeuroHub**: Cloud controller for system management
+- **NeuroForge**: SDK and development tools
+- **NeuroStore**: Package registry for AI components
+- **NIS Protocol**: AI operating system with multi-agent orchestration
+
 ## 🛠️ Technology Stack
 
 - **Core Kernel**: Rust/C++
 - **System Services**: Python/Go
 - **AI Models**: Python + CUDA
 - **Build System**: Yocto/Buildroot
+- **NIS Protocol**: Python + FastAPI
 
 ## 📄 License
 
 MIT License - See [LICENSE](LICENSE) for details.
 
-**Status**: 🚧 Phase 0 - Foundation  
-**Version**: 0.1.0-alpha  
-**Last Updated**: October 18, 2025
+**Status**: 🚧 Phase 4 - Distributed Ecosystem  
+**Version**: 0.4.0-alpha  
+**Last Updated**: October 20, 2025

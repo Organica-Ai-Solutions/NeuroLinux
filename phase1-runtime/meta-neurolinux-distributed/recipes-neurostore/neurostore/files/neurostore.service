@@ -1,0 +1,17 @@
+[Unit]
+Description=NeuroStore Package Registry Service
+After=network.target postgresql.service redis.service
+Wants=network-online.target postgresql.service redis.service
+
+[Service]
+Type=simple
+User=neurostore
+Group=neurostore
+WorkingDirectory=/var/lib/neurostore
+ExecStart=/usr/bin/python3 -m uvicorn neurostore.main:app --host 0.0.0.0 --port 8080
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
