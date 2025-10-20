@@ -1,0 +1,27 @@
+[Unit]
+Description=NIS Protocol Cognitive System
+Documentation=https://neurolinux.org/docs
+After=network.target multi-user.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/usr/lib/nis_protocol
+ExecStartPre=/bin/sleep 2
+ExecStart=/usr/bin/neurobridge
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# Resource limits
+MemoryLimit=512M
+CPUQuota=80%
+
+# Security
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

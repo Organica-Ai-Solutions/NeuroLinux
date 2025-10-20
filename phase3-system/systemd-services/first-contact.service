@@ -1,0 +1,32 @@
+[Unit]
+Description=First Contact Protocol - Security and Authentication
+Documentation=https://github.com/neurolinux/first-contact
+Before=neurokernel.service
+DefaultDependencies=no
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/first-contact init
+ExecStop=/usr/local/bin/first-contact shutdown
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=first-contact
+
+# High privilege for security initialization
+User=root
+Group=root
+
+# Security
+ProtectSystem=full
+ProtectHome=yes
+ReadWritePaths=/var/lib/first-contact
+PrivateTmp=true
+
+# Environment
+Environment="RUST_LOG=info"
+Environment="FIRST_CONTACT_CONFIG=/etc/neurolinux/first-contact.toml"
+
+[Install]
+WantedBy=multi-user.target

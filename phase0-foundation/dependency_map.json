@@ -1,0 +1,51 @@
+{
+  "nis_protocol_version": "3.2.x",
+  "analysis_date": "2025-10-18",
+  "dependencies": {
+    "core_services": {
+      "fastapi": "Web framework for APIs",
+      "redis": "In-memory data store",
+      "kafka": "Event streaming platform",
+      "postgresql": "Relational database (if used)",
+      "mongodb": "Document database (if used)"
+    },
+    "ai_ml_frameworks": {
+      "pytorch": "Deep learning framework",
+      "transformers": "HuggingFace transformers",
+      "langchain": "LLM application framework",
+      "langgraph": "Agent workflow framework",
+      "sentence_transformers": "Embedding models"
+    },
+    "vector_databases": {
+      "chromadb": "Vector database",
+      "pinecone": "Cloud vector database",
+      "qdrant": "Vector search engine",
+      "faiss": "Facebook AI similarity search"
+    },
+    "cognitive_modules": {
+      "vision": "Multi-modal perception",
+      "memory": "Episodic/semantic memory",
+      "reasoning": "KAN-based reasoning",
+      "emotion": "Affective computing",
+      "action": "Action planning"
+    },
+    "infrastructure": {
+      "docker": "Containerization",
+      "kubernetes": "Orchestration (optional)",
+      "nginx": "Reverse proxy",
+      "prometheus": "Monitoring",
+      "grafana": "Visualization"
+    }
+  },
+  "migration_targets": {
+    "redis_kafka": "→ ZeroMQ / Shared Memory",
+    "docker": "→ systemd services",
+    "fastapi": "→ Embedded service"
+  },
+  "next_steps": [
+    "Analyze codebase structure",
+    "Document API endpoints",
+    "Create bridge layer design",
+    "Plan service migration strategy"
+  ]
+}

@@ -1,0 +1,330 @@
+# NeuroLinux Architecture
+
+## System Overview
+
+NeuroLinux is a custom Linux-based operating system designed for edge robotics and cognitive computing, built on top of the NIS Protocol v3.2.x cognitive architecture.
+
+## Architectural Layers
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                     Application Layer                           │
+│  Third-party agents, custom applications, NeuroForge SDK        │
+└─────────────────────────────────────────────────────────────────┘
+                            ↕
+┌─────────────────────────────────────────────────────────────────┐
+│                     NeuroLinux System (Phase 3)                 │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐         │
+│  │  neuroctl    │  │  NeuroNet    │  │    First     │         │
+│  │   (CLI)      │  │  (Network)   │  │   Contact    │         │
+│  │              │  │              │  │   Protocol   │         │
+│  └──────────────┘  └──────────────┘  └──────────────┘         │
+└─────────────────────────────────────────────────────────────────┘
+                            ↕
+┌─────────────────────────────────────────────────────────────────┐
+│                   NeuroKernel Layer (Phase 2)                   │
+│  ┌──────────────────────────────────────────────────┐          │
+│  │        Agent Process Manager (Rust)              │          │
+│  │  - Multi-agent scheduling                        │          │
+│  │  - Resource allocation                           │          │
+│  │  - Process isolation                             │          │
+│  └──────────────────────────────────────────────────┘          │
+│  ┌──────────────────────────────────────────────────┐          │
+│  │        NeuroHAL (Hardware Abstraction)           │          │
+│  │  - Sensor interfaces                             │          │
+│  │  - Actuator control                              │          │
+│  │  - Camera/vision hardware                        │          │
+│  └──────────────────────────────────────────────────┘          │
+│  ┌──────────────────────────────────────────────────┐          │
+│  │        IPC Layer (ZeroMQ/Shared Memory)          │          │
+│  │  - Inter-process communication                   │          │
+│  │  - Message queues                                │          │
+│  │  - Event distribution                            │          │
+│  └──────────────────────────────────────────────────┘          │
+└─────────────────────────────────────────────────────────────────┘
+                            ↕
+┌─────────────────────────────────────────────────────────────────┐
+│                  NIS Bridge Layer (Phase 0)                     │
+│  - Service orchestration                                        │
+│  - API gateway                                                  │
+│  - Legacy compatibility                                         │
+└─────────────────────────────────────────────────────────────────┘
+                            ↕
+┌─────────────────────────────────────────────────────────────────┐
+│                 NIS Protocol v3.2.x Core                        │
+│  ┌────────┬────────┬──────────┬─────────┬─────────┐           │
+│  │ Vision │ Memory │Reasoning │ Emotion │ Action  │           │
+│  └────────┴────────┴──────────┴─────────┴─────────┘           │
+│  ┌──────────────────────────────────────────────────┐          │
+│  │    Consciousness & Goal Generation               │          │
+│  └──────────────────────────────────────────────────┘          │
+└─────────────────────────────────────────────────────────────────┘
+                            ↕
+┌─────────────────────────────────────────────────────────────────┐
+│                 NeuroLinux Runtime (Phase 1)                    │
+│  Custom Linux image with NIS embedded                           │
+│  - Yocto/Buildroot build system                                 │
+│  - Optimized for edge devices                                   │
+│  - systemd service management                                   │
+└─────────────────────────────────────────────────────────────────┘
+                            ↕
+┌─────────────────────────────────────────────────────────────────┐
+│                    Hardware Layer                               │
+│  Jetson • Raspberry Pi • Intel NUC • Custom ARM • x86_64        │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+## Component Details
+
+### 1. NIS Protocol Core (Phase 0)
+
+The foundation of NeuroLinux, providing cognitive capabilities:
+
+#### Vision Module
+- Multi-modal perception (visual, audio, sensor)
+- Real-time image/video processing
+- Object detection and tracking
+- Scene understanding
+
+#### Memory Module
+- Episodic memory (event sequences)
+- Semantic memory (knowledge graphs)
+- Working memory (short-term context)
+- Vector database integration
+
+#### Reasoning Module
+- KAN (Kolmogorov-Arnold Networks)
+- Symbolic reasoning
+- Probabilistic inference
+- Causal reasoning
+
+#### Emotion Module
+- Affective state tracking
+- Emotional response generation
+- Empathy modeling
+- Mood regulation
+
+#### Action Module
+- Goal-directed planning
+- Action sequence generation
+- Motor control interfaces
+- Behavior execution
+
+### 2. NeuroKernel Layer (Phase 2)
+
+Low-level agent and resource management:
+
+#### Agent Process Manager
+- **Language**: Rust
+- **Responsibilities**:
+  - Schedule agent execution
+  - Manage CPU/memory resources
+  - Handle agent lifecycle
+  - Enforce resource limits
+
+#### NeuroHAL (Hardware Abstraction Layer)
+- **Language**: C++/Rust
+- **Interfaces**:
+  - GPIO control
+  - I2C/SPI communication
+  - Camera interfaces (V4L2, CSI)
+  - Actuator drivers (PWM, servo)
+  - Sensor interfaces (IMU, lidar, etc.)
+
+#### IPC Layer
+- **Technology**: ZeroMQ / Shared Memory
+- **Features**:
+  - Pub/sub messaging
+  - Request/reply patterns
+  - High-throughput queues
+  - Zero-copy optimization
+
+### 3. NeuroLinux System (Phase 3)
+
+Full OS integration:
+
+#### neuroctl CLI
+- **Language**: Go
+- **Commands**:
+  - `neuroctl start/stop/restart`
+  - `neuroctl status`
+  - `neuroctl logs`
+  - `neuroctl config`
+  - `neuroctl agent list/deploy/remove`
+
+#### NeuroNet Networking
+- **Features**:
+  - Distributed agent communication
+  - Service discovery
+  - Load balancing
+  - Fault tolerance
+
+#### First Contact Protocol
+- **Purpose**: Ethical access control
+- **Features**:
+  - Permission management
+  - Privacy protection
+  - Consent mechanisms
+  - Audit logging
+
+### 4. NeuroLinux Runtime (Phase 1)
+
+Custom Linux image:
+
+#### Yocto Layer: meta-neurolinux
+- **Recipes**:
+  - `nis-protocol.bb` - NIS installation
+  - `neurokernel.bb` - Kernel compilation
+  - `neurohal.bb` - HAL libraries
+  - `python3-nis-deps.bb` - Python dependencies
+
+#### systemd Services
+- `nis_protocol.service` - Main NIS service
+- `neurokernel.service` - Kernel manager
+- `neurohub.service` - Cloud sync (Phase 4)
+
+#### Image Optimization
+- Minimal base (< 512MB)
+- Fast boot (< 5 seconds)
+- Power-efficient
+- OTA update capable
+
+### 5. Distributed Ecosystem (Phase 4)
+
+Multi-device coordination:
+
+#### NeuroGrid
+- Device-to-device communication
+- Distributed cognition
+- Federated learning
+- Mesh networking
+
+#### NeuroHub
+- Cloud controller
+- OTA updates
+- Model distribution
+- Analytics dashboard
+
+#### NeuroForge SDK
+- Agent development framework
+- APIs and libraries
+- Templates and examples
+- Testing tools
+
+#### NeuroStore
+- Package registry
+- Agent marketplace
+- Community contributions
+- Version management
+
+## Data Flow
+
+### Perception → Cognition → Action
+
+```
+Sensors (camera, mic, etc.)
+    ↓
+NeuroHAL (hardware abstraction)
+    ↓
+Vision Module (perception)
+    ↓
+Memory Module (context retrieval)
+    ↓
+Reasoning Module (decision making)
+    ↓
+Emotion Module (affective response)
+    ↓
+Action Module (behavior generation)
+    ↓
+NeuroHAL (actuator control)
+    ↓
+Actuators (motors, servos, etc.)
+```
+
+## Performance Targets
+
+| Metric | Target |
+|--------|--------|
+| Boot Time | < 5 seconds |
+| Memory Footprint | < 512MB base |
+| Agent Latency | < 100ms |
+| Multi-agent Throughput | > 1000 ops/sec |
+| Power Consumption | < 10W (edge) |
+| Perception Latency | < 50ms |
+| Action Response | < 100ms |
+
+## Security Architecture
+
+### Multi-layer Security
+
+1. **Hardware Security**
+   - Secure boot
+   - TPM integration
+   - Hardware encryption
+
+2. **Kernel Security**
+   - Process isolation
+   - Memory protection
+   - Capability-based access
+
+3. **Application Security**
+   - Sandboxing
+   - Permission system
+   - First Contact Protocol
+
+4. **Network Security**
+   - TLS/mTLS
+   - Certificate management
+   - Firewall integration
+
+## Deployment Scenarios
+
+### 1. Edge Robotics
+- Mobile robots
+- Drones
+- Industrial automation
+- Service robots
+
+### 2. Cognitive Computing
+- AI research platforms
+- Edge AI inference
+- Autonomous systems
+- Smart devices
+
+### 3. Distributed Intelligence
+- Robot swarms
+- Multi-agent systems
+- Federated learning
+- Collaborative AI
+
+## Development Roadmap
+
+- **Phase 0** (Weeks 1-2): Foundation
+- **Phase 1** (Weeks 3-8): Runtime
+- **Phase 2** (Weeks 9-16): NeuroKernel
+- **Phase 3** (Weeks 17-26): System Integration
+- **Phase 4** (Weeks 27-40): Distributed Ecosystem
+
+**Total Timeline**: ~40 weeks (~10 months)
+
+## Technology Stack
+
+| Component | Technology |
+|-----------|-----------|
+| Core Kernel | Rust, C++ |
+| System Services | Python, Go |
+| AI Models | Python + CUDA |
+| CLI Tools | Go, Bash |
+| Build System | Yocto/Buildroot |
+| IPC | ZeroMQ |
+| Networking | gRPC, WebRTC |
+| Database | SQLite, RocksDB |
+| Web UI | React (optional) |
+
+## References
+
+- NIS Protocol v3.2.x Documentation
+- Yocto Project Manual
+- Rust Embedded Book
+- Linux Kernel Development
+- Edge AI Best Practices

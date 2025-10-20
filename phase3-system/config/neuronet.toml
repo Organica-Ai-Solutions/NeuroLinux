@@ -1,0 +1,25 @@
+# NeuroNet Configuration
+[network]
+discovery_enabled = true
+discovery_port = 5353
+p2p_listen_port = 7777
+
+[discovery]
+service_name = "neurolinux"
+advertise_interval_sec = 30
+query_interval_sec = 60
+
+[p2p]
+max_peers = 20
+connection_timeout_sec = 10
+heartbeat_interval_sec = 30
+
+[mesh]
+enabled = false
+max_hops = 3
+routing_algorithm = "shortest_path"
+
+[sync]
+edge_to_cloud = false
+cloud_endpoint = "https://neurolinux.cloud/api"
+sync_interval_sec = 300

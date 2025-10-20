@@ -1,0 +1,63 @@
+[package]
+name = "neurokernel"
+version = "0.1.0"
+edition = "2021"
+authors = ["NeuroLinux Team"]
+description = "Agent kernel and process manager for NeuroLinux"
+license = "MIT"
+
+[dependencies]
+tokio = { version = "1.35", features = ["full", "process", "signal"] }
+zmq = "0.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1.0"
+thiserror = "1.0"
+clap = { version = "4.4", features = ["derive"] }
+config = "0.13"
+chrono = "0.4"
+nix = { version = "0.27", features = ["signal", "process"] }
+libc = "0.2"
+signal-hook = "0.3"
+signal-hook-tokio = { version = "0.3", features = ["futures-v0_3"] }
+crossbeam = "0.8"
+parking_lot = "0.12"
+sysinfo = "0.30"
+rmp-serde = "1.1"
+lazy_static = "1.4"
+toml = "0.8"
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["async_tokio"] }
+mockall = "0.12"
+tempfile = "3.8"
+
+[build-dependencies]
+cc = "1.0"
+
+[[bin]]
+name = "neurokernel"
+path = "src/main.rs"
+
+[[bench]]
+name = "performance"
+harness = false
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 0
+debug = true
+
+[features]
+default = ["zeromq", "shared-memory"]
+zeromq = []
+shared-memory = []
+gpu-support = []
+hal-mock = []

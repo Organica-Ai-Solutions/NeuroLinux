@@ -1,0 +1,35 @@
+[Unit]
+Description=NeuroLinux Agent - %i
+After=neurokernel.service
+BindsTo=neurokernel.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/neuroctl agent start %i
+ExecStop=/usr/local/bin/neuroctl agent stop %i
+Restart=on-failure
+RestartSec=10s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=neuro-agent-%i
+
+# Security
+DynamicUser=yes
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=true
+
+# Sandboxing
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+# Resource limits (per-agent)
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

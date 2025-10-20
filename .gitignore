@@ -1,0 +1,78 @@
+# Build artifacts
+*.o
+*.so
+*.a
+*.ko
+*.img
+*.bin
+*.elf
+
+# Yocto/Buildroot
+build/
+tmp/
+sstate-cache/
+downloads/
+deploy/
+
+# Rust
+target/
+Cargo.lock
+**/*.rs.bk
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.dylib
+*.test
+*.out
+vendor/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# Docker
+.dockerignore
+
+# Documentation builds
+docs/_build/
+docs/.doctrees/
+
+# Test results
+.pytest_cache/
+coverage/
+*.coverage
+
+# Keys and secrets
+*.key
+*.pem
+*.cert
+secrets/
+.env
+
+# NIS Protocol (linked, not copied)
+nis_protocol_copy/

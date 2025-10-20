@@ -1,0 +1,41 @@
+{
+  "project_name": "NeuroLinux",
+  "version": "0.1.0-alpha",
+  "current_phase": "Phase 0",
+  "current_week": 0,
+  "phases": [
+    {
+      "phase": "Phase 0",
+      "title": "Baseline - NIS Protocol Foundation",
+      "status": "in_progress",
+      "timeline": "Weeks 1-2",
+      "goals": [
+        "Use the existing NIS Protocol as the core cognitive layer",
+        "Retain all agentic architecture: Vision, Memory, Reasoning, Emotion, Action",
+        "Ensure Docker, FastAPI, and Redis/Kafka integrations are stable for migration"
+      ]
+    },
+    {
+      "phase": "Phase 1",
+      "title": "NeuroLinux Runtime",
+      "timeline": "Weeks 3-8",
+      "tools": ["Yocto Project", "OpenEmbedded", "Buildroot"]
+    },
+    {
+      "phase": "Phase 2",
+      "title": "NeuroKernel Layer",
+      "timeline": "Weeks 9-16",
+      "languages": ["Rust", "C++"]
+    },
+    {
+      "phase": "Phase 3",
+      "title": "NeuroLinux System",
+      "timeline": "Weeks 17-26"
+    },
+    {
+      "phase": "Phase 4",
+      "title": "NeuroLinux Distributed Ecosystem",
+      "timeline": "Weeks 27-40"
+    }
+  ]
+}

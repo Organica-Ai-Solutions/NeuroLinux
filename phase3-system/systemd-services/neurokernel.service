@@ -1,0 +1,34 @@
+[Unit]
+Description=NeuroKernel - Cognitive Agent Manager
+Documentation=https://github.com/neurolinux/neurokernel
+After=network.target systemd-modules-load.service
+Requires=network.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/neurokernel
+Restart=always
+RestartSec=5s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=neurokernel
+
+# Security hardening
+PrivateTmp=true
+NoNewPrivileges=false
+ProtectSystem=full
+ProtectHome=yes
+ReadWritePaths=/var/lib/neurokernel /var/log/neurokernel
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+MemoryMax=2G
+CPUQuota=200%
+
+# Environment
+Environment="RUST_LOG=info"
+Environment="NEUROKERNEL_CONFIG=/etc/neurolinux/neurokernel.toml"
+
+[Install]
+WantedBy=multi-user.target

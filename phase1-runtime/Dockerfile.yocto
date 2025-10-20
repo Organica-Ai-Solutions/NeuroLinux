@@ -1,0 +1,28 @@
+# NeuroLinux Yocto Build Environment
+# Based on crops/poky for cross-platform builds
+
+FROM crops/poky:ubuntu-22.04
+
+LABEL maintainer="NeuroLinux Foundation"
+LABEL description="Yocto build environment for NeuroLinux"
+
+# Set working directory
+WORKDIR /workdir
+
+# Install additional dependencies
+USER root
+RUN apt-get update && apt-get install -y \
+    vim \
+    tmux \
+    tree \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set up build user
+USER pokyuser
+
+# Environment variables
+ENV LANG=en_US.UTF-8
+ENV LC_ALL=en_US.UTF-8
+
+# Entry point
+CMD ["/bin/bash"]

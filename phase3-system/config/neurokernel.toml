@@ -1,0 +1,27 @@
+# NeuroKernel Configuration
+[kernel]
+version = "0.1.0"
+socket_addr = "tcp://*:5559"
+event_socket = "tcp://*:5560"
+log_level = "info"
+
+[agent]
+default_priority = "Normal"
+max_restart_attempts = 3
+restart_backoff_ms = 5000
+health_check_interval_ms = 10000
+
+[resources]
+max_agents = 50
+default_memory_limit_mb = 256
+default_cpu_quota = 50
+
+[ipc]
+zeromq_threads = 4
+shared_memory_size_mb = 512
+message_timeout_ms = 5000
+
+[monitoring]
+enabled = true
+metrics_port = 9090
+health_port = 8080

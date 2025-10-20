@@ -1,0 +1,26 @@
+# First Contact Protocol Configuration
+[security]
+encryption_enabled = true
+cipher = "ChaCha20-Poly1305"
+key_size = 256
+
+[auth]
+require_auth = true
+auth_method = "PublicKey"  # PublicKey, Password, Certificate
+token_expiry_hours = 24
+
+[boot]
+verify_signature = true
+verify_checksum = true
+secure_boot = false  # Requires hardware support
+
+[keys]
+key_dir = "/var/lib/first-contact/keys"
+device_key = "device.key"
+device_cert = "device.crt"
+ca_cert = "ca.crt"
+
+[policy]
+allow_unsigned_agents = false
+require_sandboxing = true
+max_privilege_level = "User"
