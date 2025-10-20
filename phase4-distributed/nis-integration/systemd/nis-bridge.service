@@ -1,0 +1,30 @@
+[Unit]
+Description=NIS Protocol Integration Bridge for NeuroLinux
+After=network.target neurogrid.service neurohub.service
+Requires=network.target
+Wants=neurogrid.service neurohub.service
+
+[Service]
+Type=simple
+User=neurolinux
+Group=neurolinux
+WorkingDirectory=/opt/neurolinux/nis-integration
+ExecStart=/usr/bin/python3 /opt/neurolinux/nis-integration/nis_neurolinux_bridge.py --config /etc/neurolinux/nis-integration.yaml
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/opt/neurolinux/nis-integration
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nis-bridge
+
+# Security hardening
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+NoNewPrivileges=true
+MemoryLimit=1G
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target
