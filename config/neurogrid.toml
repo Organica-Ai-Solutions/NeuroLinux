@@ -1,0 +1,73 @@
+# NeuroGrid Configuration
+# Distributed P2P mesh networking for NeuroLinux devices
+
+[network]
+# Node identification
+node_id = "neurogrid-node-1"
+node_name = "NeuroGrid Primary Node"
+
+# Network ports
+listen_port = 4001
+api_port = 8001
+
+# P2P settings
+max_peers = 50
+bootstrap_nodes = []
+
+[mesh]
+# Mesh networking protocol
+protocol = "libp2p"
+transport = ["tcp", "quic"]
+discovery = "mdns"  # mDNS for local network discovery
+
+# DHT settings
+dht_enabled = true
+dht_replication = 3
+
+[consensus]
+# Consensus algorithm
+algorithm = "raft"
+election_timeout_ms = 1000
+heartbeat_interval_ms = 100
+
+# Quorum settings
+min_quorum = 2
+max_cluster_size = 10
+
+[coordination]
+# Resource coordination
+enable_resource_sharing = true
+enable_task_distribution = true
+enable_state_sync = true
+
+# Workload balancing
+load_balancing_strategy = "least_loaded"
+task_timeout_seconds = 300
+
+[security]
+# Security settings
+enable_encryption = true
+require_authentication = true
+
+# TLS settings
+tls_cert_path = "/etc/neurolinux/certs/neurogrid.crt"
+tls_key_path = "/etc/neurolinux/certs/neurogrid.key"
+
+[monitoring]
+# Monitoring and metrics
+enable_metrics = true
+metrics_port = 9001
+health_check_interval_seconds = 10
+
+# Logging
+log_level = "info"
+log_format = "json"
+
+[storage]
+# Persistent storage
+data_dir = "/var/lib/neurogrid"
+max_storage_gb = 10
+
+# Cache settings
+cache_enabled = true
+cache_size_mb = 512

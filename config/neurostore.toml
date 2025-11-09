@@ -1,0 +1,132 @@
+# NeuroStore Configuration
+# Package registry for NeuroLinux agents and components
+
+[server]
+# Server settings
+host = "0.0.0.0"
+port = 8000
+workers = 4
+
+# API settings
+api_prefix = "/api"
+api_version = "v1"
+enable_docs = true
+
+[database]
+# PostgreSQL settings
+url = "postgresql://neurostore:neurostore@postgres:5432/neurostore"
+pool_size = 20
+max_overflow = 10
+echo_sql = false
+
+[redis]
+# Redis cache settings
+url = "redis://redis:6379/1"
+max_connections = 50
+
+# Cache TTL
+package_metadata_ttl_seconds = 3600
+search_results_ttl_seconds = 300
+
+[storage]
+# Package storage
+storage_backend = "local"  # local, s3, azure
+storage_path = "/var/lib/neurostore/packages"
+max_package_size_mb = 500
+
+# Temporary storage
+temp_dir = "/tmp/neurostore"
+cleanup_temp_after_hours = 24
+
+[packages]
+# Package management
+allow_package_deletion = false
+require_package_signing = true
+max_versions_per_package = 100
+
+# Package validation
+validate_manifest = true
+validate_dependencies = true
+scan_for_vulnerabilities = true
+
+[security]
+# Security scanning
+enable_security_scan = true
+scan_timeout_seconds = 300
+vulnerability_db_update_hours = 24
+
+# Allowed file types
+allowed_extensions = [".tar.gz", ".zip", ".whl", ".deb", ".rpm"]
+
+# Signature verification
+require_gpg_signature = false
+trusted_keys_path = "/etc/neurolinux/gpg/trusted-keys"
+
+[registry]
+# Registry settings
+registry_name = "NeuroStore"
+registry_url = "https://neurostore.neurolinux.org"
+public_registry = false
+
+# Package discovery
+enable_search = true
+search_index_update_minutes = 15
+
+[versioning]
+# Version management
+version_scheme = "semver"  # semver, calver
+allow_prerelease = true
+allow_dev_versions = true
+
+# Dependency resolution
+resolve_dependencies = true
+max_dependency_depth = 10
+
+[compatibility]
+# Compatibility checking
+check_neurolinux_version = true
+check_python_version = true
+check_architecture = true
+
+# Supported platforms
+supported_architectures = ["x86_64", "aarch64", "armv7l"]
+supported_os = ["linux", "neurolinux"]
+
+[monitoring]
+# Monitoring settings
+enable_prometheus = true
+prometheus_port = 9002
+
+# Metrics
+track_downloads = true
+track_search_queries = true
+track_upload_stats = true
+
+# Logging
+log_level = "info"
+log_format = "json"
+log_file = "/var/log/neurostore/neurostore.log"
+
+[api]
+# API rate limiting
+enable_rate_limiting = true
+rate_limit_per_minute = 60
+rate_limit_per_hour = 1000
+
+# Authentication
+require_auth_for_download = false
+require_auth_for_upload = true
+require_auth_for_delete = true
+
+[cdn]
+# CDN settings (optional)
+enable_cdn = false
+cdn_url = ""
+cdn_cache_ttl_seconds = 86400
+
+[notifications]
+# Notification settings
+enable_notifications = false
+notify_on_new_package = false
+notify_on_vulnerability = true
+webhook_url = ""

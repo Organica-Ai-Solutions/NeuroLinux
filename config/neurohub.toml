@@ -1,0 +1,108 @@
+# NeuroHub Configuration
+# Cloud controller for NeuroLinux distributed ecosystem
+
+[server]
+# Server settings
+host = "0.0.0.0"
+port = 8000
+workers = 4
+
+# API settings
+api_prefix = "/api"
+api_version = "v1"
+enable_docs = true
+
+[database]
+# PostgreSQL settings
+url = "postgresql://neurohub:neurohub@postgres:5432/neurohub"
+pool_size = 20
+max_overflow = 10
+echo_sql = false
+
+# Migration settings
+auto_migrate = true
+
+[redis]
+# Redis cache settings
+url = "redis://redis:6379/0"
+max_connections = 50
+socket_timeout_seconds = 5
+
+# Cache TTL
+default_ttl_seconds = 3600
+session_ttl_seconds = 86400
+
+[auth]
+# Authentication settings
+secret_key = "change-this-in-production"
+algorithm = "HS256"
+access_token_expire_minutes = 30
+refresh_token_expire_days = 7
+
+# OAuth2 settings
+enable_oauth = false
+
+[devices]
+# Device management
+max_devices_per_user = 100
+device_heartbeat_timeout_seconds = 300
+auto_cleanup_inactive_days = 30
+
+# OTA updates
+enable_ota_updates = true
+update_check_interval_hours = 24
+
+[telemetry]
+# Telemetry collection
+enable_telemetry = true
+collection_interval_seconds = 60
+retention_days = 90
+
+# Metrics aggregation
+aggregate_metrics = true
+aggregation_window_minutes = 5
+
+[federation]
+# Multi-hub federation
+enable_federation = false
+federation_nodes = []
+sync_interval_minutes = 15
+
+[monitoring]
+# Monitoring settings
+enable_prometheus = true
+prometheus_port = 9000
+
+# Health checks
+health_check_path = "/health"
+readiness_check_path = "/ready"
+
+# Logging
+log_level = "info"
+log_format = "json"
+log_file = "/var/log/neurohub/neurohub.log"
+
+[storage]
+# File storage
+storage_backend = "local"  # local, s3, azure
+local_storage_path = "/var/lib/neurohub/storage"
+max_upload_size_mb = 100
+
+[websocket]
+# WebSocket settings for real-time updates
+enable_websocket = true
+websocket_path = "/ws"
+ping_interval_seconds = 30
+ping_timeout_seconds = 10
+
+[security]
+# Security settings
+enable_cors = true
+cors_origins = ["*"]  # Change in production
+enable_rate_limiting = true
+rate_limit_per_minute = 100
+
+# HTTPS settings
+enable_https = false
+ssl_cert_path = "/etc/neurolinux/certs/neurohub.crt"
+ssl_key_path = "/etc/neurolinux/certs/neurohub.key"
