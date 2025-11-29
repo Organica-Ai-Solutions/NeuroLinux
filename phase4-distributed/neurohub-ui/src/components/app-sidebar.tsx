@@ -1,0 +1,137 @@
+"use client"
+
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar"
+import { 
+  LayoutDashboard, 
+  Bot, 
+  Server, 
+  Activity, 
+  Settings, 
+  Terminal,
+  Cpu,
+  Network,
+  Package,
+  Shield,
+  Brain
+} from "lucide-react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { Badge } from "@/components/ui/badge"
+
+const mainNavItems = [
+  { title: "Dashboard", url: "/", icon: LayoutDashboard },
+  { title: "Agents", url: "/agents", icon: Bot, badge: "3" },
+  { title: "Devices", url: "/devices", icon: Server, badge: "2" },
+  { title: "Telemetry", url: "/telemetry", icon: Activity },
+]
+
+const systemNavItems = [
+  { title: "NeuroKernel", url: "/neurokernel", icon: Cpu },
+  { title: "NeuroGrid", url: "/neurogrid", icon: Network },
+  { title: "NeuroStore", url: "/neurostore", icon: Package },
+]
+
+const toolsNavItems = [
+  { title: "Terminal", url: "/terminal", icon: Terminal },
+  { title: "Security", url: "/security", icon: Shield },
+  { title: "Settings", url: "/settings", icon: Settings },
+]
+
+export function AppSidebar() {
+  const pathname = usePathname()
+
+  return (
+    <Sidebar>
+      <SidebarHeader className="border-b border-sidebar-border">
+        <div className="flex items-center gap-2 px-4 py-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Brain className="h-5 w-5" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold">NeuroLinux</span>
+            <span className="text-xs text-muted-foreground">NIS Protocol v4.0</span>
+          </div>
+        </div>
+      </SidebarHeader>
+      
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>Main</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {mainNavItems.map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton asChild isActive={pathname === item.url}>
+                    <Link href={item.url}>
+                      <item.icon className="h-4 w-4" />
+                      <span>{item.title}</span>
+                      {item.badge && (
+                        <Badge variant="secondary" className="ml-auto text-xs">
+                          {item.badge}
+                        </Badge>
+                      )}
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>System</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {systemNavItems.map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton asChild isActive={pathname === item.url}>
+                    <Link href={item.url}>
+                      <item.icon className="h-4 w-4" />
+                      <span>{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>Tools</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {toolsNavItems.map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton asChild isActive={pathname === item.url}>
+                    <Link href={item.url}>
+                      <item.icon className="h-4 w-4" />
+                      <span>{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+
+      <SidebarFooter className="border-t border-sidebar-border">
+        <div className="flex items-center gap-2 px-4 py-3">
+          <div className="h-2 w-2 rounded-full bg-green-500" />
+          <span className="text-xs text-muted-foreground">System Online</span>
+        </div>
+      </SidebarFooter>
+    </Sidebar>
+  )
+}

@@ -1,0 +1,127 @@
+"use client"
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Terminal, Send, Trash2 } from "lucide-react"
+import { useState } from "react"
+
+export default function TerminalPage() {
+  const [command, setCommand] = useState("")
+  const [history, setHistory] = useState([
+    { type: 'system', text: 'NeuroLinux Terminal v0.5.0' },
+    { type: 'system', text: 'NIS Protocol v4.0 connected' },
+    { type: 'system', text: 'Type "help" for available commands' },
+    { type: 'input', text: '$ neuroctl status' },
+    { type: 'output', text: 'NeuroKernel: running (PID 1234)' },
+    { type: 'output', text: 'Agents: 3 active, 2 idle' },
+    { type: 'output', text: 'Devices: 2 online, 2 offline' },
+    { type: 'input', text: '$ neuroctl agents list' },
+    { type: 'output', text: '1. Robotics Agent [active] - embodiment' },
+    { type: 'output', text: '2. Vision Agent [active] - embodiment' },
+    { type: 'output', text: '3. Data Collector [active] - embodiment' },
+    { type: 'output', text: '4. Reasoning Agent [idle] - cognitive' },
+    { type: 'output', text: '5. Memory Agent [active] - cognitive' },
+  ])
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!command.trim()) return
+
+    setHistory(prev => [
+      ...prev,
+      { type: 'input', text: `$ ${command}` },
+      { type: 'output', text: `Command "${command}" executed` },
+    ])
+    setCommand("")
+  }
+
+  const clearHistory = () => {
+    setHistory([
+      { type: 'system', text: 'Terminal cleared' },
+    ])
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight">Terminal</h2>
+          <p className="text-muted-foreground">
+            Execute commands on NeuroLinux system
+          </p>
+        </div>
+        <Button variant="outline" onClick={clearHistory}>
+          <Trash2 className="mr-2 h-4 w-4" />
+          Clear
+        </Button>
+      </div>
+
+      <Card className="bg-black border-zinc-800">
+        <CardHeader className="border-b border-zinc-800 py-3">
+          <CardTitle className="flex items-center gap-2 text-sm text-zinc-400">
+            <Terminal className="h-4 w-4" />
+            neurolinux@localhost
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <ScrollArea className="h-[500px] p-4">
+            <div className="font-mono text-sm space-y-1">
+              {history.map((line, i) => (
+                <div 
+                  key={i} 
+                  className={
+                    line.type === 'system' ? 'text-yellow-500' :
+                    line.type === 'input' ? 'text-green-500' :
+                    'text-zinc-300'
+                  }
+                >
+                  {line.text}
+                </div>
+              ))}
+            </div>
+          </ScrollArea>
+          <form onSubmit={handleSubmit} className="border-t border-zinc-800 p-4 flex gap-2">
+            <span className="text-green-500 font-mono">$</span>
+            <Input
+              value={command}
+              onChange={(e) => setCommand(e.target.value)}
+              placeholder="Enter command..."
+              className="flex-1 bg-transparent border-none text-zinc-300 font-mono focus-visible:ring-0"
+            />
+            <Button type="submit" size="sm">
+              <Send className="h-4 w-4" />
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Quick Commands</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap gap-2">
+            {[
+              'neuroctl status',
+              'neuroctl agents list',
+              'neuroctl devices list',
+              'neuroctl logs -f',
+              'neuroctl restart',
+            ].map((cmd) => (
+              <Button 
+                key={cmd} 
+                variant="outline" 
+                size="sm"
+                onClick={() => setCommand(cmd)}
+              >
+                {cmd}
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
