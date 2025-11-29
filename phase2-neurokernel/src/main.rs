@@ -132,11 +132,40 @@ async fn main() -> Result<()> {
 
     info!("Registering cognitive agents...");
     
+    // Determine the appropriate agent executable based on platform
+    let agent_executable = if cfg!(target_os = "windows") {
+        // On Windows, use a Python script or the actual agent binary
+        PathBuf::from("python")
+    } else {
+        // On Linux, use the actual agent binary or a long-running process
+        PathBuf::from("/usr/bin/python3")
+    };
+    
     for agent_name in ["vision", "memory", "reasoning", "emotion", "action"] {
+        let (exec_path, exec_args) = if cfg!(target_os = "windows") {
+            // Windows: Use Python to run agent script
+            (
+                PathBuf::from("python"),
+                vec![
+                    "-c".to_string(),
+                    format!("import time; print('Agent {} started'); time.sleep(3600)", agent_name)
+                ]
+            )
+        } else {
+            // Linux: Try to use actual agent binary, fallback to sleep
+            let agent_bin = PathBuf::from(format!("/usr/lib/neurolinux/agents/{}_agent", agent_name));
+            if agent_bin.exists() {
+                (agent_bin, vec![])
+            } else {
+                // Fallback to long-running process
+                (PathBuf::from("/bin/sleep"), vec!["3600".to_string()])
+            }
+        };
+        
         let config = AgentConfig {
             name: agent_name.to_string(),
-            executable: PathBuf::from("/bin/sleep"),
-            args: vec!["3600".to_string()],
+            executable: exec_path,
+            args: exec_args,
             env: HashMap::new(),
             working_dir: None,
             limits: ResourceLimits::default(),

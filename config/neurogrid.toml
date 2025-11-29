@@ -1,48 +1,73 @@
 # NeuroGrid Configuration
-
-[node]
-id = "${NODE_ID}"
-name = "NeuroGrid Node"
-description = "Distributed communication node for NeuroLinux"
+# Distributed P2P mesh networking for NeuroLinux devices
 
 [network]
-listen_address = "0.0.0.0:8001"
-p2p_port = 4001
+# Node identification
+node_id = "neurogrid-node-1"
+node_name = "NeuroGrid Primary Node"
+
+# Network ports
+listen_port = 4001
+api_port = 8001
+
+# P2P settings
+max_peers = 50
 bootstrap_nodes = []
-max_connections = 50
-connection_timeout_ms = 5000
 
-[security]
-api_key = "${NEUROGRID_API_KEY}"
-enable_tls = false
-certificate_path = ""
-private_key_path = ""
+[mesh]
+# Mesh networking protocol
+protocol = "libp2p"
+transport = ["tcp", "quic"]
+discovery = "mdns"  # mDNS for local network discovery
 
-[storage]
-path = "/var/lib/neurogrid"
-max_size_gb = 10
-enable_persistence = true
-
-[dht]
-enable = true
-replication_factor = 3
-ttl_hours = 24
+# DHT settings
+dht_enabled = true
+dht_replication = 3
 
 [consensus]
+# Consensus algorithm
 algorithm = "raft"
 election_timeout_ms = 1000
-heartbeat_interval_ms = 500
-max_log_entries = 1000
+heartbeat_interval_ms = 100
 
-[logging]
-level = "info"
-file = "/var/log/neurogrid/neurogrid.log"
-max_size_mb = 10
-max_backups = 3
+# Quorum settings
+min_quorum = 2
+max_cluster_size = 10
 
-[api]
-enable = true
-port = 8001
-cors_origins = ["*"]
-rate_limit = 100
-timeout_ms = 5000
+[coordination]
+# Resource coordination
+enable_resource_sharing = true
+enable_task_distribution = true
+enable_state_sync = true
+
+# Workload balancing
+load_balancing_strategy = "least_loaded"
+task_timeout_seconds = 300
+
+[security]
+# Security settings
+enable_encryption = true
+require_authentication = true
+
+# TLS settings
+tls_cert_path = "/etc/neurolinux/certs/neurogrid.crt"
+tls_key_path = "/etc/neurolinux/certs/neurogrid.key"
+
+[monitoring]
+# Monitoring and metrics
+enable_metrics = true
+metrics_port = 9001
+health_check_interval_seconds = 10
+
+# Logging
+log_level = "info"
+log_format = "json"
+
+[storage]
+# Persistent storage
+data_dir = "/var/lib/neurogrid"
+max_storage_gb = 10
+
+# Cache settings
+cache_enabled = true
+cache_size_mb = 512

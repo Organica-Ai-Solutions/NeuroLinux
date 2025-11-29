@@ -1,76 +1,132 @@
 # NeuroStore Configuration
+# Package registry for NeuroLinux agents and components
 
 [server]
+# Server settings
 host = "0.0.0.0"
 port = 8000
 workers = 4
-log_level = "info"
-debug = false
+
+# API settings
+api_prefix = "/api"
+api_version = "v1"
+enable_docs = true
 
 [database]
-url = "${DATABASE_URL}"
-pool_size = 5
-max_connections = 20
-timeout_seconds = 30
-enable_migrations = true
+# PostgreSQL settings
+url = "postgresql://neurostore:neurostore@postgres:5432/neurostore"
+pool_size = 20
+max_overflow = 10
+echo_sql = false
 
 [redis]
-url = "${REDIS_URL}"
-pool_size = 5
-timeout_seconds = 5
+# Redis cache settings
+url = "redis://redis:6379/1"
+max_connections = 50
 
-[security]
-secret_key = "${API_SECRET_KEY}"
-token_expiry_minutes = 60
-password_hash_rounds = 12
-enable_rate_limiting = true
-rate_limit_per_minute = 100
-cors_origins = ["*"]
+# Cache TTL
+package_metadata_ttl_seconds = 3600
+search_results_ttl_seconds = 300
 
 [storage]
-path = "${STORAGE_PATH}"
+# Package storage
+storage_backend = "local"  # local, s3, azure
+storage_path = "/var/lib/neurostore/packages"
 max_package_size_mb = 500
+
+# Temporary storage
 temp_dir = "/tmp/neurostore"
-cleanup_interval_minutes = 60
+cleanup_temp_after_hours = 24
 
 [packages]
-default_license = "MIT"
-require_signature = true
-signature_algorithm = "ed25519"
-require_version = true
-allow_overwrites = false
-max_versions_per_package = 20
+# Package management
+allow_package_deletion = false
+require_package_signing = true
+max_versions_per_package = 100
 
-[scanner]
-enable = true
-scan_on_upload = true
-malware_scan = true
-vulnerability_scan = true
-license_check = true
+# Package validation
+validate_manifest = true
+validate_dependencies = true
+scan_for_vulnerabilities = true
+
+[security]
+# Security scanning
+enable_security_scan = true
 scan_timeout_seconds = 300
+vulnerability_db_update_hours = 24
+
+# Allowed file types
+allowed_extensions = [".tar.gz", ".zip", ".whl", ".deb", ".rpm"]
+
+# Signature verification
+require_gpg_signature = false
+trusted_keys_path = "/etc/neurolinux/gpg/trusted-keys"
 
 [registry]
-name = "NeuroStore"
-description = "NeuroLinux Package Registry"
-maintainer = "NeuroLinux Team"
-website = "https://neurolinux.org"
-allow_anonymous_downloads = true
-require_login_for_upload = true
+# Registry settings
+registry_name = "NeuroStore"
+registry_url = "https://neurostore.neurolinux.org"
+public_registry = false
 
-[federation]
-enable = true
-trusted_registries = []
-auto_proxy = false
-cache_external_packages = true
-cache_ttl_hours = 24
+# Package discovery
+enable_search = true
+search_index_update_minutes = 15
 
-[neurohub]
-url = "http://neurohub-backend:8000"
-api_key = "${API_SECRET_KEY}"
-connection_timeout_seconds = 5
+[versioning]
+# Version management
+version_scheme = "semver"  # semver, calver
+allow_prerelease = true
+allow_dev_versions = true
+
+# Dependency resolution
+resolve_dependencies = true
+max_dependency_depth = 10
+
+[compatibility]
+# Compatibility checking
+check_neurolinux_version = true
+check_python_version = true
+check_architecture = true
+
+# Supported platforms
+supported_architectures = ["x86_64", "aarch64", "armv7l"]
+supported_os = ["linux", "neurolinux"]
 
 [monitoring]
-prometheus_metrics = true
-health_check_interval_seconds = 30
-alert_on_error = true
-log_performance = true
+# Monitoring settings
+enable_prometheus = true
+prometheus_port = 9002
+
+# Metrics
+track_downloads = true
+track_search_queries = true
+track_upload_stats = true
+
+# Logging
+log_level = "info"
+log_format = "json"
+log_file = "/var/log/neurostore/neurostore.log"
+
+[api]
+# API rate limiting
+enable_rate_limiting = true
+rate_limit_per_minute = 60
+rate_limit_per_hour = 1000
+
+# Authentication
+require_auth_for_download = false
+require_auth_for_upload = true
+require_auth_for_delete = true
+
+[cdn]
+# CDN settings (optional)
+enable_cdn = false
+cdn_url = ""
+cdn_cache_ttl_seconds = 86400
+
+[notifications]
+# Notification settings
+enable_notifications = false
+notify_on_new_package = false
+notify_on_vulnerability = true
+webhook_url = ""
