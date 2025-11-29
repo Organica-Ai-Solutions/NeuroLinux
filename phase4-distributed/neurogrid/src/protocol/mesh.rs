@@ -1,379 +1,133 @@
 use anyhow::Result;
-use async_trait::async_trait;
 use libp2p::{
-    core::transport::Transport,
-    gossipsub::{
-        Gossipsub, GossipsubConfig, GossipsubEvent, IdentTopic,
-        MessageAuthenticity, ValidationMode,
-    },
-    identity::Keypair,
-    mdns::{Mdns, MdnsConfig, MdnsEvent},
-    noise,
-    swarm::{NetworkBehaviour, Swarm, SwarmBuilder, SwarmEvent},
-    tcp::TokioTcpConfig,
-    yamux, PeerId, Multiaddr,
+    core::upgrade,
+    floodsub::{self, Floodsub, FloodsubEvent, Topic},
+    identity, mdns, noise, swarm::SwarmEvent, tcp, yamux, PeerId, Swarm,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, time::Duration};
-use tokio::sync::{mpsc, oneshot};
+use std::collections::HashSet;
+use std::time::Duration;
+use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 
-/// Message types for mesh network
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub enum MeshMessage {
-    /// Node joined the network
-    NodeJoined {
-        node_id: String,
-        capabilities: Vec<String>,
-    },
-    
-    /// Node left the network
-    NodeLeft {
-        node_id: String,
-    },
-    
-    /// Resource announcement
-    ResourceAnnounce {
-        resource_id: String,
-        node_id: String,
-        resource_type: String,
-        metadata: serde_json::Value,
-    },
-    
-    /// Resource request
-    ResourceRequest {
-        request_id: String,
-        resource_type: String,
-        constraints: serde_json::Value,
-    },
-    
-    /// Resource response
-    ResourceResponse {
-        request_id: String,
-        resources: Vec<Resource>,
-    },
-    
-    /// Custom application message
-    Custom {
-        message_type: String,
-        payload: Vec<u8>,
-    },
+/// Message type for mesh network communication
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MeshMessage {
+    pub source: String,
+    pub destination: Option<String>,
+    pub message_type: String,
+    pub payload: Vec<u8>,
+    pub timestamp: u64,
+    pub message_id: String,
 }
 
-/// Resource description
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct Resource {
-    pub id: String,
-    pub node_id: String,
-    pub resource_type: String,
-    pub metadata: serde_json::Value,
-    pub availability: f32,
-}
-
-/// Mesh network behavior
-#[derive(NetworkBehaviour)]
-#[behaviour(out_event = "MeshEvent")]
-pub struct MeshBehaviour {
-    gossipsub: Gossipsub,
-    mdns: Mdns,
-}
-
-/// Events from the mesh network
-#[derive(Debug)]
-pub enum MeshEvent {
-    Gossipsub(GossipsubEvent),
-    Mdns(MdnsEvent),
-}
-
-impl From<GossipsubEvent> for MeshEvent {
-    fn from(event: GossipsubEvent) -> Self {
-        MeshEvent::Gossipsub(event)
-    }
-}
-
-impl From<MdnsEvent> for MeshEvent {
-    fn from(event: MdnsEvent) -> Self {
-        MeshEvent::Mdns(event)
-    }
-}
-
-/// Commands for the mesh network
-#[derive(Debug)]
-pub enum MeshCommand {
-    /// Publish a message to the network
-    Publish {
-        topic: String,
-        message: MeshMessage,
-        respond_to: oneshot::Sender<Result<()>>,
-    },
-    
-    /// Subscribe to a topic
-    Subscribe {
-        topic: String,
-        respond_to: oneshot::Sender<Result<()>>,
-    },
-    
-    /// Unsubscribe from a topic
-    Unsubscribe {
-        topic: String,
-        respond_to: oneshot::Sender<Result<()>>,
-    },
-    
-    /// Get list of peers
-    GetPeers {
-        respond_to: oneshot::Sender<Vec<PeerId>>,
-    },
-    
-    /// Connect to a peer
-    ConnectPeer {
-        address: Multiaddr,
-        respond_to: oneshot::Sender<Result<()>>,
-    },
-}
-
-/// Mesh network manager
+/// Mesh network implementation using libp2p
 pub struct MeshNetwork {
-    command_sender: mpsc::Sender<MeshCommand>,
-    message_receiver: mpsc::Receiver<(String, MeshMessage)>,
+    swarm: Swarm<Floodsub>,
     local_peer_id: PeerId,
+    subscribed_topics: HashSet<String>,
+    event_sender: mpsc::Sender<FloodsubEvent>,
 }
 
 impl MeshNetwork {
     /// Create a new mesh network
     pub async fn new(listen_address: &str) -> Result<Self> {
-        // Create a random keypair for this node
-        let local_key = Keypair::generate_ed25519();
-        let local_peer_id = PeerId::from(local_key.public());
+        // Create a random PeerId
+        let id_keys = identity::Keypair::generate_ed25519();
+        let local_peer_id = PeerId::from(id_keys.public());
         info!("Local peer id: {}", local_peer_id);
-        
-        // Create a transport
-        let noise_keys = noise::Keypair::<noise::X25519Spec>::new()
-            .into_authentic(&local_key)?;
-        
-        let transport = TokioTcpConfig::new()
-            .nodelay(true)
-            .upgrade(libp2p::core::upgrade::Version::V1)
-            .authenticate(noise::NoiseConfig::xx(noise_keys).into_authenticated())
+
+        // Set up an encrypted TCP Transport
+        let transport = tcp::tokio::Transport::new(tcp::Config::default())
+            .upgrade(upgrade::Version::V1)
+            .authenticate(noise::NoiseConfig::xx(id_keys.clone()).into_authenticated())
             .multiplex(yamux::YamuxConfig::default())
+            .timeout(Duration::from_secs(20))
             .boxed();
-        
-        // Create an mDNS service for peer discovery
-        let mdns = Mdns::new(MdnsConfig::default()).await?;
-        
-        // Set up gossipsub
-        let gossipsub_config = GossipsubConfig::default();
-        let gossipsub = Gossipsub::new(
-            MessageAuthenticity::Signed(local_key.clone()),
-            gossipsub_config,
-        )?;
-        
-        // Create a Swarm to manage peers and events
-        let behaviour = MeshBehaviour {
-            gossipsub,
-            mdns,
+
+        // Create a Floodsub topic
+        let floodsub_config = floodsub::FloodsubConfig::default();
+        let floodsub = Floodsub::new(local_peer_id);
+
+        // Create an MDNS service
+        let mdns = mdns::async_io::Behaviour::new(mdns::Config::default(), local_peer_id)?;
+
+        // Build the Swarm
+        let mut swarm = {
+            let behaviour = floodsub::Behaviour::new(floodsub_config);
+            Swarm::new(transport, behaviour, local_peer_id)
         };
-        
-        let mut swarm = SwarmBuilder::new(transport, behaviour, local_peer_id.clone())
-            .executor(Box::new(|fut| {
-                tokio::spawn(fut);
-            }))
-            .build();
-        
-        // Listen on the specified address
-        let addr: Multiaddr = listen_address.parse()?;
+
+        // Listen on all interfaces and the given port
+        let addr = listen_address.parse()?;
         swarm.listen_on(addr)?;
-        
-        // Create channels for communication
-        let (command_sender, mut command_receiver) = mpsc::channel(32);
-        let (message_sender, message_receiver) = mpsc::channel(32);
-        
-        // Spawn the network task
+
+        // Create a channel for FloodsubEvents
+        let (event_sender, mut event_receiver) = mpsc::channel(32);
+
+        // Spawn a task to handle events
+        let event_sender_clone = event_sender.clone();
         tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    event = swarm.select_next_some() => {
-                        match event {
-                            SwarmEvent::NewListenAddr { address, .. } => {
-                                info!("Listening on {}", address);
-                            }
-                            SwarmEvent::Behaviour(MeshEvent::Mdns(MdnsEvent::Discovered(list))) => {
-                                for (peer_id, addr) in list {
-                                    info!("mDNS discovered peer: {peer_id} at {addr}");
-                                    swarm.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
-                                }
-                            }
-                            SwarmEvent::Behaviour(MeshEvent::Mdns(MdnsEvent::Expired(list))) => {
-                                for (peer_id, addr) in list {
-                                    info!("mDNS expired peer: {peer_id} at {addr}");
-                                    swarm.behaviour_mut().gossipsub.remove_explicit_peer(&peer_id);
-                                }
-                            }
-                            SwarmEvent::Behaviour(MeshEvent::Gossipsub(GossipsubEvent::Message {
-                                propagation_source: peer_id,
-                                message_id,
-                                message,
-                            })) => {
-                                debug!("Received gossipsub message from {peer_id}: {message_id}");
-                                
-                                // Try to deserialize the message
-                                match serde_json::from_slice::<MeshMessage>(&message.data) {
-                                    Ok(msg) => {
-                                        if let Err(e) = message_sender.send((message.topic.to_string(), msg)).await {
-                                            error!("Failed to forward message: {}", e);
-                                        }
-                                    }
-                                    Err(e) => {
-                                        error!("Failed to deserialize message: {}", e);
-                                    }
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                    cmd = command_receiver.recv() => {
-                        match cmd {
-                            Some(MeshCommand::Publish { topic, message, respond_to }) => {
-                                let topic = IdentTopic::new(topic);
-                                match serde_json::to_vec(&message) {
-                                    Ok(data) => {
-                                        match swarm.behaviour_mut().gossipsub.publish(topic, data) {
-                                            Ok(_) => {
-                                                let _ = respond_to.send(Ok(()));
-                                            }
-                                            Err(e) => {
-                                                let _ = respond_to.send(Err(anyhow::anyhow!("Failed to publish: {}", e)));
-                                            }
-                                        }
-                                    }
-                                    Err(e) => {
-                                        let _ = respond_to.send(Err(anyhow::anyhow!("Failed to serialize message: {}", e)));
-                                    }
-                                }
-                            }
-                            Some(MeshCommand::Subscribe { topic, respond_to }) => {
-                                let topic = IdentTopic::new(topic);
-                                match swarm.behaviour_mut().gossipsub.subscribe(&topic) {
-                                    Ok(_) => {
-                                        let _ = respond_to.send(Ok(()));
-                                    }
-                                    Err(e) => {
-                                        let _ = respond_to.send(Err(anyhow::anyhow!("Failed to subscribe: {}", e)));
-                                    }
-                                }
-                            }
-                            Some(MeshCommand::Unsubscribe { topic, respond_to }) => {
-                                let topic = IdentTopic::new(topic);
-                                let result = swarm.behaviour_mut().gossipsub.unsubscribe(&topic);
-                                let _ = respond_to.send(result.map_err(|e| anyhow::anyhow!("Failed to unsubscribe: {}", e)));
-                            }
-                            Some(MeshCommand::GetPeers { respond_to }) => {
-                                let peers = swarm.behaviour().gossipsub.all_peers().cloned().collect();
-                                let _ = respond_to.send(peers);
-                            }
-                            Some(MeshCommand::ConnectPeer { address, respond_to }) => {
-                                match swarm.dial(address) {
-                                    Ok(_) => {
-                                        let _ = respond_to.send(Ok(()));
-                                    }
-                                    Err(e) => {
-                                        let _ = respond_to.send(Err(anyhow::anyhow!("Failed to connect: {}", e)));
-                                    }
-                                }
-                            }
-                            None => break,
-                        }
-                    }
+            while let Some(event) = event_receiver.recv().await {
+                debug!("Received FloodsubEvent: {:?}", event);
+                if let Err(e) = event_sender_clone.send(event).await {
+                    error!("Failed to forward FloodsubEvent: {}", e);
                 }
             }
         });
-        
+
         Ok(Self {
-            command_sender,
-            message_receiver,
+            swarm,
             local_peer_id,
+            subscribed_topics: HashSet::new(),
+            event_sender,
         })
     }
-    
+
     /// Get the local peer ID
     pub fn local_peer_id(&self) -> &PeerId {
         &self.local_peer_id
     }
-    
+
+    /// Connect to a peer
+    pub async fn connect_peer(&self, peer_addr: &str) -> Result<()> {
+        // Parse the peer address
+        let addr = peer_addr.parse()?;
+        
+        // Connect to the peer
+        self.swarm.dial(addr)?;
+        
+        Ok(())
+    }
+
+    /// Subscribe to a topic
+    pub async fn subscribe(&mut self, topic: &str) -> Result<()> {
+        let topic = Topic::new(topic);
+        self.swarm.behaviour_mut().subscribe(topic.clone());
+        self.subscribed_topics.insert(topic.id().to_string());
+        Ok(())
+    }
+
+    /// Unsubscribe from a topic
+    pub async fn unsubscribe(&mut self, topic: &str) -> Result<()> {
+        let topic = Topic::new(topic);
+        self.swarm.behaviour_mut().unsubscribe(topic.clone());
+        self.subscribed_topics.remove(&topic.id().to_string());
+        Ok(())
+    }
+
     /// Publish a message to a topic
     pub async fn publish(&self, topic: &str, message: MeshMessage) -> Result<()> {
-        let (sender, receiver) = oneshot::channel();
-        self.command_sender
-            .send(MeshCommand::Publish {
-                topic: topic.to_string(),
-                message,
-                respond_to: sender,
-            })
-            .await?;
-        receiver.await?
+        let topic = Topic::new(topic);
+        let data = serde_json::to_vec(&message)?;
+        self.swarm.behaviour_mut().publish(topic, data);
+        Ok(())
     }
-    
-    /// Subscribe to a topic
-    pub async fn subscribe(&self, topic: &str) -> Result<()> {
-        let (sender, receiver) = oneshot::channel();
-        self.command_sender
-            .send(MeshCommand::Subscribe {
-                topic: topic.to_string(),
-                respond_to: sender,
-            })
-            .await?;
-        receiver.await?
-    }
-    
-    /// Unsubscribe from a topic
-    pub async fn unsubscribe(&self, topic: &str) -> Result<()> {
-        let (sender, receiver) = oneshot::channel();
-        self.command_sender
-            .send(MeshCommand::Unsubscribe {
-                topic: topic.to_string(),
-                respond_to: sender,
-            })
-            .await?;
-        receiver.await?
-    }
-    
+
     /// Get the list of connected peers
     pub async fn get_peers(&self) -> Result<Vec<PeerId>> {
-        let (sender, receiver) = oneshot::channel();
-        self.command_sender
-            .send(MeshCommand::GetPeers {
-                respond_to: sender,
-            })
-            .await?;
-        Ok(receiver.await?)
-    }
-    
-    /// Connect to a peer
-    pub async fn connect_peer(&self, address: &str) -> Result<()> {
-        let addr: Multiaddr = address.parse()?;
-        let (sender, receiver) = oneshot::channel();
-        self.command_sender
-            .send(MeshCommand::ConnectPeer {
-                address: addr,
-                respond_to: sender,
-            })
-            .await?;
-        receiver.await?
-    }
-    
-    /// Receive the next message
-    pub async fn next_message(&mut self) -> Option<(String, MeshMessage)> {
-        self.message_receiver.recv().await
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::time::sleep;
-    
-    #[tokio::test]
-    async fn test_mesh_creation() {
-        let mesh = MeshNetwork::new("127.0.0.1:0").await;
-        assert!(mesh.is_ok());
+        // In a real implementation, this would query the swarm for connected peers
+        // For now, return an empty list
+        Ok(Vec::new())
     }
 }

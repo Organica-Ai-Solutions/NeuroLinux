@@ -1,0 +1,76 @@
+# NeuroStore Configuration
+
+[server]
+host = "0.0.0.0"
+port = 8000
+workers = 4
+log_level = "info"
+debug = false
+
+[database]
+url = "${DATABASE_URL}"
+pool_size = 5
+max_connections = 20
+timeout_seconds = 30
+enable_migrations = true
+
+[redis]
+url = "${REDIS_URL}"
+pool_size = 5
+timeout_seconds = 5
+
+[security]
+secret_key = "${API_SECRET_KEY}"
+token_expiry_minutes = 60
+password_hash_rounds = 12
+enable_rate_limiting = true
+rate_limit_per_minute = 100
+cors_origins = ["*"]
+
+[storage]
+path = "${STORAGE_PATH}"
+max_package_size_mb = 500
+temp_dir = "/tmp/neurostore"
+cleanup_interval_minutes = 60
+
+[packages]
+default_license = "MIT"
+require_signature = true
+signature_algorithm = "ed25519"
+require_version = true
+allow_overwrites = false
+max_versions_per_package = 20
+
+[scanner]
+enable = true
+scan_on_upload = true
+malware_scan = true
+vulnerability_scan = true
+license_check = true
+scan_timeout_seconds = 300
+
+[registry]
+name = "NeuroStore"
+description = "NeuroLinux Package Registry"
+maintainer = "NeuroLinux Team"
+website = "https://neurolinux.org"
+allow_anonymous_downloads = true
+require_login_for_upload = true
+
+[federation]
+enable = true
+trusted_registries = []
+auto_proxy = false
+cache_external_packages = true
+cache_ttl_hours = 24
+
+[neurohub]
+url = "http://neurohub-backend:8000"
+api_key = "${API_SECRET_KEY}"
+connection_timeout_seconds = 5
+
+[monitoring]
+prometheus_metrics = true
+health_check_interval_seconds = 30
+alert_on_error = true
+log_performance = true

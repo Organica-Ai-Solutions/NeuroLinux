@@ -36,14 +36,57 @@ else
     DOCKER_COMPOSE="docker-compose"
 fi
 
+# Auto-detect system resources and set defaults
+if [ -z "$DOCKER_CPUS" ]; then
+    if command -v nproc &> /dev/null; then
+        # Linux/WSL
+        AVAILABLE_CPUS=$(nproc)
+    elif command -v sysctl &> /dev/null; then
+        # macOS
+        AVAILABLE_CPUS=$(sysctl -n hw.ncpu)
+    else
+        AVAILABLE_CPUS=4
+    fi
+    
+    # Use 75% of available CPUs, minimum 2, maximum 16
+    DOCKER_CPUS=$(( AVAILABLE_CPUS * 3 / 4 ))
+    [ $DOCKER_CPUS -lt 2 ] && DOCKER_CPUS=2
+    [ $DOCKER_CPUS -gt 16 ] && DOCKER_CPUS=16
+    
+    export DOCKER_CPUS
+fi
+
+if [ -z "$DOCKER_MEMORY" ]; then
+    if [ -f /proc/meminfo ]; then
+        # Linux/WSL
+        TOTAL_MEM_KB=$(grep MemTotal /proc/meminfo | awk '{print $2}')
+        TOTAL_MEM_GB=$(( TOTAL_MEM_KB / 1024 / 1024 ))
+    elif command -v sysctl &> /dev/null; then
+        # macOS
+        TOTAL_MEM_B=$(sysctl -n hw.memsize)
+        TOTAL_MEM_GB=$(( TOTAL_MEM_B / 1024 / 1024 / 1024 ))
+    else
+        TOTAL_MEM_GB=8
+    fi
+    
+    # Use 75% of available memory, minimum 4GB, maximum 32GB
+    DOCKER_MEMORY=$(( TOTAL_MEM_GB * 3 / 4 ))
+    [ $DOCKER_MEMORY -lt 4 ] && DOCKER_MEMORY=4
+    [ $DOCKER_MEMORY -gt 32 ] && DOCKER_MEMORY=32
+    
+    export DOCKER_MEMORY="${DOCKER_MEMORY}G"
+fi
+
 # Configuration
 MACHINE="${MACHINE:-raspberrypi4-64}"
-IMAGE_NAME="neurolinux-image"
+IMAGE_NAME="${IMAGE_NAME:-neurolinux-image}"
 
 echo ""
 echo "Configuration:"
 echo "  Machine: $MACHINE"
 echo "  Image: $IMAGE_NAME"
+echo "  Docker CPU Limit: $DOCKER_CPUS CPUs"
+echo "  Docker Memory Limit: $DOCKER_MEMORY"
 echo ""
 
 # Build Docker image
@@ -102,8 +145,8 @@ $DOCKER_COMPOSE run --rm yocto-builder bash -c "
     
     # Configure build
     echo 'MACHINE = \"$MACHINE\"' >> conf/local.conf
-    echo 'BB_NUMBER_THREADS = \"4\"' >> conf/local.conf
-    echo 'PARALLEL_MAKE = \"-j 4\"' >> conf/local.conf
+    echo 'BB_NUMBER_THREADS = \"$DOCKER_CPUS\"' >> conf/local.conf
+    echo 'PARALLEL_MAKE = \"-j $DOCKER_CPUS\"' >> conf/local.conf
     
     echo ''
     echo 'Build configuration complete!'

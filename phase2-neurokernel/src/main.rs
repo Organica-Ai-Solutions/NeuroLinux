@@ -3,7 +3,7 @@ use anyhow::Result;
 use clap::Parser;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use tracing::{info, warn};
+use tracing::{info, warn, debug};
 use tracing_subscriber;
 
 mod agent_manager;
@@ -11,10 +11,13 @@ mod scheduler;
 mod monitoring;
 mod config;
 mod ipc;
+mod hal;
 
 use agent_manager::{AgentManager, AgentConfig, AgentPriority, ResourceLimits};
 use scheduler::Scheduler;
 use ipc::{ZeroMQHandler, SharedMemoryPool};
+use config::Config;
+use hal::NeuroHAL;
 
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
@@ -39,9 +42,24 @@ async fn main() -> Result<()> {
 
     info!("=== NeuroKernel Starting ===");
     info!("Version: {}", env!("CARGO_PKG_VERSION"));
+    
+    // Load configuration
+    let config = match Config::load(&args.config) {
+        Ok(config) => {
+            info!("✓ Configuration loaded from {}", args.config);
+            config
+        }
+        Err(_) => {
+            warn!("Failed to load configuration, using defaults");
+            Config::default_config()
+        }
+    };
 
     let (agent_manager, mut event_rx) = AgentManager::new();
-    let scheduler = Scheduler::new(80.0, 4 * 1024 * 1024 * 1024);
+    let scheduler = Scheduler::new(
+        config.scheduler.max_cpu_percent as f32,
+        config.scheduler.max_memory_mb as u64 * 1024 * 1024
+    );
     
     info!("Initializing IPC layer...");
     let zeromq = match ZeroMQHandler::new() {
@@ -55,8 +73,62 @@ async fn main() -> Result<()> {
         }
     };
     
-    let shared_mem = SharedMemoryPool::new(256);
+    let shared_mem = SharedMemoryPool::new(config.ipc.shared_memory_size_mb);
     info!("✓ Shared memory pool initialized");
+    
+    // Initialize hardware abstraction layer
+    info!("Initializing hardware abstraction layer...");
+    let hal = match NeuroHAL::init() {
+        Ok(hal) => {
+            info!("✓ Hardware abstraction layer initialized");
+            
+            // Detect sensors
+            match hal.get_device_count(hal::neurohal_device_type_t_NEUROHAL_DEVICE_SENSOR) {
+                Ok(count) => {
+                    info!("✓ Found {} sensor devices", count);
+                    for i in 0..count {
+                        match hal.get_device_info(hal::neurohal_device_type_t_NEUROHAL_DEVICE_SENSOR, i) {
+                            Ok(info) => {
+                                let name = unsafe { std::ffi::CStr::from_ptr(info.name.as_ptr()) };
+                                let vendor = unsafe { std::ffi::CStr::from_ptr(info.vendor.as_ptr()) };
+                                let model = unsafe { std::ffi::CStr::from_ptr(info.model.as_ptr()) };
+                                debug!("  Sensor {}: {} {} ({})", i, vendor.to_string_lossy(), 
+                                       model.to_string_lossy(), name.to_string_lossy());
+                            },
+                            Err(e) => warn!("  Failed to get sensor info for device {}: {}", i, e),
+                        }
+                    }
+                },
+                Err(e) => warn!("Failed to get sensor count: {}", e),
+            }
+            
+            // Detect cameras
+            match hal.get_device_count(hal::neurohal_device_type_t_NEUROHAL_DEVICE_CAMERA) {
+                Ok(count) => {
+                    info!("✓ Found {} camera devices", count);
+                    for i in 0..count {
+                        match hal.get_device_info(hal::neurohal_device_type_t_NEUROHAL_DEVICE_CAMERA, i) {
+                            Ok(info) => {
+                                let name = unsafe { std::ffi::CStr::from_ptr(info.name.as_ptr()) };
+                                let vendor = unsafe { std::ffi::CStr::from_ptr(info.vendor.as_ptr()) };
+                                let model = unsafe { std::ffi::CStr::from_ptr(info.model.as_ptr()) };
+                                debug!("  Camera {}: {} {} ({})", i, vendor.to_string_lossy(), 
+                                       model.to_string_lossy(), name.to_string_lossy());
+                            },
+                            Err(e) => warn!("  Failed to get camera info for device {}: {}", i, e),
+                        }
+                    }
+                },
+                Err(e) => warn!("Failed to get camera count: {}", e),
+            }
+            
+            Some(hal)
+        },
+        Err(e) => {
+            warn!("Hardware abstraction layer initialization failed: {}", e);
+            None
+        }
+    };
 
     info!("Registering cognitive agents...");
     
@@ -105,6 +177,15 @@ async fn main() -> Result<()> {
     shutdown_rx.recv().await;
 
     info!("Shutting down NeuroKernel...");
+    
+    // Shutdown HAL if initialized
+    if let Some(hal) = hal {
+        match hal.shutdown() {
+            Ok(_) => info!("✓ Hardware abstraction layer shutdown complete"),
+            Err(e) => warn!("Hardware abstraction layer shutdown failed: {}", e),
+        }
+    }
+    
     agent_manager.shutdown().await?;
     info!("NeuroKernel stopped");
 

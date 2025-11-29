@@ -1,7 +1,7 @@
 # NeuroLinux Yocto Build Environment
-# Based on crops/poky for cross-platform builds
+# Based on Ubuntu 22.04 for cross-platform builds
 
-FROM crops/poky:ubuntu-22.04
+FROM ubuntu:22.04
 
 LABEL maintainer="NeuroLinux Foundation"
 LABEL description="Yocto build environment for NeuroLinux"
@@ -9,18 +9,26 @@ LABEL description="Yocto build environment for NeuroLinux"
 # Set working directory
 WORKDIR /workdir
 
-# Install additional dependencies
+# Install Yocto dependencies
 USER root
 RUN apt-get update && apt-get install -y \
-    vim \
-    tmux \
-    tree \
-    && rm -rf /var/lib/apt/lists/*
+    gawk wget git diffstat unzip texinfo gcc build-essential chrpath socat cpio \
+    python3 python3-pip python3-pexpect xz-utils debianutils iputils-ping python3-git \
+    python3-jinja2 libegl1-mesa libsdl1.2-dev python3-subunit mesa-common-dev zstd \
+    liblz4-tool file locales libacl1 \
+    vim tmux tree sudo curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && localedef -i en_US -c -f UTF-8 -A /usr/share/locale/locale.alias en_US.UTF-8
 
-# Set up build user
-USER pokyuser
+# Create build user
+RUN useradd -m -s /bin/bash yoctouser && \
+    echo "yoctouser ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/yoctouser && \
+    chmod 0440 /etc/sudoers.d/yoctouser
 
-# Environment variables
+# Set ownership of working directory
+RUN chown -R yoctouser:yoctouser /workdir
+
+# Set environment variables
 ENV LANG=en_US.UTF-8
 ENV LC_ALL=en_US.UTF-8
 

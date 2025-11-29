@@ -1,127 +1,82 @@
-# NeuroLinux - NIS Protocol Integration Configuration
+# NIS Protocol Integration Configuration
 
-# System-wide settings
+# System configuration
 system:
-  name: "NeuroLinux-NIS"
-  version: "0.4.0"
-  log_level: "info"
-  data_dir: "/var/lib/neurolinux/nis-data"
-  temp_dir: "/tmp/neurolinux-nis"
-  enable_telemetry: true
+  log_level: ${LOG_LEVEL:-info}
+  log_file: /var/log/neurolinux/nis-bridge.log
+  data_dir: /var/lib/neurolinux/nis-bridge
 
-# NIS Protocol core settings
-nis_protocol:
-  enable_physics_validation: true
-  enable_voice: true
-  enable_analytics: true
-  enable_caching: true
-  enable_web_search: true
-  agent_max_concurrent: 10
-  agent_timeout: 120
-  memory_max_context_length: 4096
-  memory_embedding_dim: 768
-
-# NeuroGrid integration
+# NeuroGrid connection
 neurogrid:
   connection:
-    url: "http://localhost:8001"
-    api_key: "${NEUROGRID_API_KEY}"
-  mesh:
-    enable: true
-    protocol: "libp2p"
-    bootstrap_peers:
-      - "/ip4/127.0.0.1/tcp/4001/p2p/QmYyQSo1c1Ym7orWxLYvCrM2EmxFTANf8wXmmE7DWjhx5N"
-  consensus:
-    enable: true
-    algorithm: "raft"
-    timeout_ms: 5000
-  dht:
-    enable: true
-    algorithm: "kademlia"
-    replication_factor: 3
+    url: neurogrid:8001
+    api_key: ${NEUROGRID_API_KEY}
+    timeout_sec: 5
+    retry_attempts: 3
+  topics:
+    publish:
+      - nis.events
+      - nis.telemetry
+      - nis.results
+    subscribe:
+      - nis.commands
+      - system.events
 
-# NeuroHub integration
+# NeuroHub connection
 neurohub:
   connection:
-    url: "http://localhost:8000"
-    api_key: "${NEUROHUB_API_KEY}"
+    url: http://neurohub-backend:8000
+    api_key: ${NEUROHUB_API_KEY}
+    timeout_sec: 5
+    retry_attempts: 3
+  device:
+    id: ${DEVICE_ID}
+    name: ${DEVICE_NAME}
+    type: nis_device
   telemetry:
     interval_sec: 60
     metrics:
-      - "cpu_usage"
-      - "memory_usage"
-      - "disk_usage"
-      - "network_traffic"
-      - "agent_status"
-  device:
-    id: "${DEVICE_ID}"
-    name: "${DEVICE_NAME}"
-    type: "edge_device"
+      - cpu_usage
+      - memory_usage
+      - disk_usage
+      - network_traffic
+      - agent_status
 
-# LLM provider settings
-llm_providers:
-  openai:
-    api_key: "${OPENAI_API_KEY}"
-    default_model: "gpt-4o"
-    timeout_sec: 30
-  anthropic:
-    api_key: "${ANTHROPIC_API_KEY}"
-    default_model: "claude-3-sonnet-20240229"
-    timeout_sec: 30
-  google:
-    api_key: "${GOOGLE_API_KEY}"
-    default_model: "gemini-pro"
-    timeout_sec: 30
-
-# Protocol integrations
-protocols:
-  mcp:
-    enable: true
-    server_url: "http://localhost:3000"
-    timeout_sec: 30
-  a2a:
-    enable: true
-    base_url: "https://api.google.com/a2a/v1"
-    api_key: "${A2A_API_KEY}"
-    timeout_sec: 30
-  acp:
-    enable: true
-    base_url: "http://localhost:8080"
-    api_key: "${ACP_API_KEY}"
+# NIS Protocol configuration
+nis_protocol:
+  agents:
+    - name: vision
+      enabled: true
+      priority: high
+    - name: memory
+      enabled: true
+      priority: medium
+    - name: reasoning
+      enabled: true
+      priority: high
+    - name: emotion
+      enabled: true
+      priority: low
+    - name: action
+      enabled: true
+      priority: high
+  api_keys:
+    openai: ${OPENAI_API_KEY}
+    anthropic: ${ANTHROPIC_API_KEY}
+    google: ${GOOGLE_API_KEY}
+  settings:
+    max_tokens: 4096
+    temperature: 0.7
+    top_p: 0.9
+    frequency_penalty: 0.0
+    presence_penalty: 0.0
     timeout_sec: 30
 
-# Voice processing
-voice:
-  tts:
-    provider: "elevenlabs"  # Options: elevenlabs, bark, system
-    api_key: "${ELEVENLABS_API_KEY}"
-    voice_id: "v2/en_speaker_6"
-  stt:
-    provider: "whisper"  # Options: whisper, system
-    model: "base"
-
-# Agent configuration
-agents:
-  consciousness:
-    enable: true
-    monitoring_interval_ms: 500
-  physics:
-    enable: true
-    auto_correction: true
-  research:
-    enable: true
-    max_search_results: 10
-  robotics:
-    enable: true
-    control_mode: "hybrid"  # Options: direct, hybrid, autonomous
-    streaming_rate_hz: 50
-
-# Security settings
-security:
-  jwt:
-    secret_key: "${JWT_SECRET_KEY}"
-    algorithm: "HS256"
-    expiration_sec: 86400
-  cors:
-    origins: "*"
-    allow_credentials: true
+# Integration settings
+integration:
+  auto_reconnect: true
+  reconnect_interval_sec: 5
+  max_reconnect_attempts: 10
+  health_check_interval_sec: 30
+  cache_size_mb: 100
+  enable_compression: true

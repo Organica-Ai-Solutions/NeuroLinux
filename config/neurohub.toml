@@ -1,0 +1,66 @@
+# NeuroHub Configuration
+
+[server]
+host = "0.0.0.0"
+port = 8000
+workers = 4
+log_level = "info"
+debug = false
+
+[database]
+url = "${DATABASE_URL}"
+pool_size = 5
+max_connections = 20
+timeout_seconds = 30
+enable_migrations = true
+
+[redis]
+url = "${REDIS_URL}"
+pool_size = 5
+timeout_seconds = 5
+
+[security]
+secret_key = "${API_SECRET_KEY}"
+token_expiry_minutes = 60
+password_hash_rounds = 12
+enable_rate_limiting = true
+rate_limit_per_minute = 100
+cors_origins = ["*"]
+
+[storage]
+path = "/var/lib/neurohub/storage"
+max_file_size_mb = 100
+allowed_extensions = ["jpg", "jpeg", "png", "gif", "pdf", "zip"]
+
+[telemetry]
+collection_interval_seconds = 60
+retention_days = 30
+enable_metrics = true
+
+[neurogrid]
+url = "http://neurogrid:8001"
+api_key = "${NEUROGRID_API_KEY}"
+connection_timeout_seconds = 5
+retry_attempts = 3
+
+[neurostore]
+url = "http://neurostore-api:8000"
+api_key = "${API_SECRET_KEY}"
+connection_timeout_seconds = 5
+
+[nis_protocol]
+enable_integration = true
+bridge_url = "http://nis-bridge:8000"
+api_key = "${API_SECRET_KEY}"
+
+[updates]
+check_interval_hours = 24
+auto_download = true
+auto_install = false
+notification_enabled = true
+
+[monitoring]
+prometheus_metrics = true
+health_check_interval_seconds = 30
+alert_on_error = true
+log_performance = true

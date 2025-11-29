@@ -1,30 +1,25 @@
-version: '3.8'
-
 services:
   yocto-builder:
-    build:
-      context: .
-      dockerfile: Dockerfile.yocto
-    image: neurolinux/yocto-builder:latest
+    # Use a pre-built image instead of building from scratch
+    image: crops/poky:ubuntu-22.04
     container_name: neurolinux-yocto
     volumes:
       - ./:/workdir
       - yocto-downloads:/workdir/downloads
       - yocto-sstate:/workdir/sstate-cache
     environment:
-      - MACHINE=raspberrypi4-64
+      - MACHINE=${MACHINE:-raspberrypi4-64}
       - DISTRO=poky
-      - USER_ID=${UID:-1000}
-      - GROUP_ID=${GID:-1000}
+      - TEMPLATECONF=/workdir/meta-neurolinux/conf
     working_dir: /workdir
     tty: true
     stdin_open: true
-    # Resource limits (adjust based on your system)
+    # Resource limits (configurable via environment variables)
     deploy:
       resources:
         limits:
-          cpus: '4'
-          memory: 8G
+          cpus: '${DOCKER_CPUS:-4}'
+          memory: ${DOCKER_MEMORY:-8G}
 
 volumes:
   yocto-downloads:

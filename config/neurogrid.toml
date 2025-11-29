@@ -1,0 +1,48 @@
+# NeuroGrid Configuration
+
+[node]
+id = "${NODE_ID}"
+name = "NeuroGrid Node"
+description = "Distributed communication node for NeuroLinux"
+
+[network]
+listen_address = "0.0.0.0:8001"
+p2p_port = 4001
+bootstrap_nodes = []
+max_connections = 50
+connection_timeout_ms = 5000
+
+[security]
+api_key = "${NEUROGRID_API_KEY}"
+enable_tls = false
+certificate_path = ""
+private_key_path = ""
+
+[storage]
+path = "/var/lib/neurogrid"
+max_size_gb = 10
+enable_persistence = true
+
+[dht]
+enable = true
+replication_factor = 3
+ttl_hours = 24
+
+[consensus]
+algorithm = "raft"
+election_timeout_ms = 1000
+heartbeat_interval_ms = 500
+max_log_entries = 1000
+
+[logging]
+level = "info"
+file = "/var/log/neurogrid/neurogrid.log"
+max_size_mb = 10
+max_backups = 3
+
+[api]
+enable = true
+port = 8001
+cors_origins = ["*"]
+rate_limit = 100
+timeout_ms = 5000

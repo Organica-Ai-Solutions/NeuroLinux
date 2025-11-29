@@ -1,0 +1,198 @@
+version: '3.8'
+
+services:
+  # Phase 0: Foundation
+  nis-protocol:
+    build:
+      context: ./phase0-foundation
+    image: neurolinux/phase0-nis-protocol:latest
+    container_name: neurolinux-phase0
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - nis-data:/data/nis
+    networks:
+      - neurolinux-net
+
+  # Phase 1: Runtime
+  yocto-runtime:
+    build:
+      context: ./phase1-runtime
+    image: neurolinux/phase1-runtime:latest
+    container_name: neurolinux-phase1
+    tty: true
+    stdin_open: true
+    volumes:
+      - yocto-data:/workdir
+    networks:
+      - neurolinux-net
+
+  # Phase 2: NeuroKernel
+  neurokernel:
+    build:
+      context: ./phase2-neurokernel
+    image: neurolinux/phase2-neurokernel:latest
+    container_name: neurolinux-phase2
+    restart: unless-stopped
+    ports:
+      - "5555:5555"
+      - "5556:5556"
+    networks:
+      - neurolinux-net
+
+  # Phase 3: System
+  system-services:
+    build:
+      context: ./phase3-system
+    image: neurolinux/phase3-system:latest
+    container_name: neurolinux-phase3
+    restart: unless-stopped
+    networks:
+      - neurolinux-net
+
+  # Phase 4: Distributed Components
+  neurogrid:
+    build:
+      context: ./phase4-distributed/neurogrid
+    image: neurolinux/neurogrid:latest
+    container_name: neurogrid
+    restart: unless-stopped
+    networks:
+      - neurolinux-net
+    ports:
+      - "4001:4001"
+
+  neurohub-backend:
+    build:
+      context: ./phase4-distributed/neurohub/backend
+    image: neurolinux/neurohub-backend:latest
+    container_name: neurohub-backend
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      - DATABASE_URL=postgresql://neurohub:neurohub_db_password@postgres:5432/neurohub
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${API_SECRET_KEY:-your_neurohub_api_secret_key}
+    networks:
+      - neurolinux-net
+
+  neurohub-frontend:
+    build:
+      context: ./phase4-distributed/neurohub/frontend
+    image: neurolinux/neurohub-frontend:latest
+    container_name: neurohub-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - neurohub-backend
+    networks:
+      - neurolinux-net
+
+  neurostore-api:
+    build:
+      context: ./phase4-distributed/neurostore/api
+    image: neurolinux/neurostore-api:latest
+    container_name: neurostore-api
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      - DATABASE_URL=postgresql://neurostore:neurostore_db_password@postgres:5432/neurostore
+      - REDIS_URL=redis://redis:6379/1
+      - SECRET_KEY=${API_SECRET_KEY:-your_neurohub_api_secret_key}
+    networks:
+      - neurolinux-net
+
+  neurostore-frontend:
+    build:
+      context: ./phase4-distributed/neurostore/frontend
+    image: neurolinux/neurostore-frontend:latest
+    container_name: neurostore-frontend
+    restart: unless-stopped
+    ports:
+      - "81:80"
+    depends_on:
+      - neurostore-api
+    networks:
+      - neurolinux-net
+
+  nis-bridge:
+    build:
+      context: ./phase4-distributed/nis-integration
+    image: neurolinux/nis-bridge:latest
+    container_name: nis-bridge
+    restart: unless-stopped
+    depends_on:
+      - neurogrid
+      - neurohub-backend
+    volumes:
+      - ./phase4-distributed/nis-integration/config/integration.yaml:/etc/neurolinux/nis-integration.yaml:ro
+    environment:
+      - NEUROGRID_API_KEY=${NEUROGRID_API_KEY:-default-key}
+      - NEUROHUB_API_KEY=${NEUROHUB_API_KEY:-default-key}
+      - DEVICE_ID=${DEVICE_ID:-docker-device}
+      - DEVICE_NAME=${DEVICE_NAME:-Docker NeuroLinux}
+    networks:
+      - neurolinux-net
+
+  # Infrastructure services
+  postgres:
+    image: postgres:14-alpine
+    container_name: neurolinux-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-neurohub_db_password}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+      - neurolinux-net
+
+  redis:
+    image: redis:alpine
+    container_name: neurolinux-redis
+    restart: unless-stopped
+    networks:
+      - neurolinux-net
+
+  # Monitoring services
+  prometheus:
+    image: prom/prometheus
+    container_name: neurolinux-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - neurolinux-net
+
+  grafana:
+    image: grafana/grafana
+    container_name: neurolinux-grafana
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - neurolinux-net
+    depends_on:
+      - prometheus
+
+networks:
+  neurolinux-net:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  prometheus-data:
+  grafana-data:
+  nis-data:
+  yocto-data:

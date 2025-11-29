@@ -132,6 +132,35 @@ class ReasoningResult:
     interpretability_data: Dict[str, Any] = field(default_factory=dict)
     symbolic_functions: List[str] = field(default_factory=list)
     reasoning_trace: List[str] = field(default_factory=list)
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to JSON-serializable dictionary"""
+        # Helper function to convert numpy arrays recursively
+        def convert_value(val):
+            if isinstance(val, np.ndarray):
+                return val.tolist()
+            elif isinstance(val, (np.integer, np.floating)):
+                return val.item()
+            elif isinstance(val, dict):
+                return {k: convert_value(v) for k, v in val.items()}
+            elif isinstance(val, (list, tuple)):
+                return [convert_value(item) for item in val]
+            return val
+        
+        return {
+            "result": convert_value(self.result),
+            "confidence": float(self.confidence) if self.confidence is not None else None,
+            "reasoning_mode": self.reasoning_mode.value if hasattr(self.reasoning_mode, 'value') else str(self.reasoning_mode),
+            "strategy": self.strategy.value if hasattr(self.strategy, 'value') else str(self.strategy),
+            "execution_time": float(self.execution_time),
+            "physics_validity": bool(self.physics_validity),
+            "conservation_check": convert_value(self.conservation_check),
+            "model_used": str(self.model_used),
+            "timestamp": float(self.timestamp),
+            "interpretability_data": convert_value(self.interpretability_data),
+            "symbolic_functions": self.symbolic_functions,
+            "reasoning_trace": self.reasoning_trace
+        }
 
 @dataclass
 class NemotronConfig:
@@ -708,13 +737,30 @@ def get_model_info(self) -> Dict[str, Any]:
 
 def get_component_analysis(self, input_idx: int, output_idx: int) -> Dict[str, Any]:
         """Analyze a specific input-output connection"""
-        # Simplified component analysis
+        # Calculate connection strength from model weights
+        strength = 0.5
+        complexity = 0.5
+        
+        if hasattr(self, 'model') and hasattr(self.model, 'weights'):
+            weights = self.model.weights
+            if len(weights) > 0:
+                # Connection strength = normalized weight magnitude
+                w = weights[0] if len(weights[0].shape) == 2 else weights[0].flatten()
+                if input_idx < w.shape[0] and output_idx < w.shape[-1]:
+                    weight_val = abs(w[input_idx, output_idx] if len(w.shape) > 1 else w[input_idx])
+                    max_weight = np.max(np.abs(w)) + 1e-10
+                    strength = float(weight_val / max_weight)
+                
+                # Complexity = number of active connections / total
+                active = np.sum(np.abs(w) > 0.01)
+                complexity = float(active / (w.size + 1e-10))
+        
         return {
-            'activation': 'spline',  # Most common in KAN
+            'activation': 'spline',
             'input_index': input_idx,
             'output_index': output_idx,
-            'strength': 0.8,  # Placeholder
-            'complexity': 0.5  # Placeholder
+            'strength': strength,
+            'complexity': min(1.0, complexity)
         }
 
 def _train_kan_function(self, input_data: np.ndarray, target_data: np.ndarray) -> 'KANModel':

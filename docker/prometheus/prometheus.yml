@@ -1,38 +1,23 @@
 global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
-
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets:
-          # - alertmanager:9093
-
-rule_files:
-  # - "first_rules.yml"
-  # - "second_rules.yml"
+  scrape_interval: 15s # Set the scrape interval to every 15 seconds. Default is every 1 minute.
+  evaluation_interval: 15s # Evaluate rules every 15 seconds. Default is every 1 minute.
 
 scrape_configs:
-  - job_name: "prometheus"
+  - job_name: 'prometheus'
     static_configs:
-      - targets: ["localhost:9090"]
+      - targets: ['localhost:9090']
 
-  - job_name: "neurogrid"
-    metrics_path: /metrics
+  - job_name: 'neurohub-backend'
+    metrics_path: '/health' # Assuming /health endpoint provides basic metrics or can be extended
     static_configs:
-      - targets: ["neurogrid:8001"]
+      - targets: ['neurohub-backend:8000']
 
-  - job_name: "neurohub"
-    metrics_path: /metrics
+  - job_name: 'neurostore-api'
+    metrics_path: '/health' # Assuming /health endpoint provides basic metrics or can be extended
     static_configs:
-      - targets: ["neurohub-backend:8000"]
+      - targets: ['neurostore-api:8000']
 
-  - job_name: "neurostore"
-    metrics_path: /metrics
+  - job_name: 'neurogrid'
+    metrics_path: '/metrics' 
     static_configs:
-      - targets: ["neurostore-api:8000"]
-
-  - job_name: "nis-bridge"
-    metrics_path: /metrics
-    static_configs:
-      - targets: ["nis-bridge:8000"]
+      - targets: ['neurogrid:4001']

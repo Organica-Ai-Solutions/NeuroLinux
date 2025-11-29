@@ -23,8 +23,18 @@ import logging
 import os
 import json
 from typing import Dict, List, Optional, Any, Union
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# BitNet local model imports
+try:
+    import torch
+    from transformers import AutoTokenizer, AutoModelForCausalLM
+    TORCH_AVAILABLE = True
+except ImportError:
+    TORCH_AVAILABLE = False
+    logger.warning("torch/transformers not available - BitNet local inference disabled")
 
 # Try to import HTTP clients for real API calls
 try:
@@ -64,21 +74,46 @@ class GeneralLLMProvider:
     
     def __init__(self, providers: Optional[Dict[str, Any]] = None):
         self.providers = providers or {}
-        self.default_provider = "openai"
+        # Default provider - Anthropic with fresh key
+        self.default_provider = os.getenv("DEFAULT_LLM_PROVIDER", "anthropic")
         
         # Load API keys from environment
         self.api_keys = {
             "openai": os.getenv("OPENAI_API_KEY", ""),
             "anthropic": os.getenv("ANTHROPIC_API_KEY", ""),
             "google": os.getenv("GOOGLE_API_KEY", ""),
+            "deepseek": os.getenv("DEEPSEEK_API_KEY", ""),
+            "kimi": os.getenv("MOONSHOT_API_KEY", ""),  # Kimi K2 from Moonshot
+            "nvidia": os.getenv("NVIDIA_API_KEY", ""),  # NVIDIA NIM
+            "bitnet": "local",  # BitNet uses local model
         }
         
+        # BitNet local model path
+        self.bitnet_model_path = os.getenv("BITNET_MODEL_PATH", "models/bitnet/models/bitnet")
+        self.bitnet_model = None
+        self.bitnet_tokenizer = None
+        self._bitnet_loaded = False
+        
+        # Training data collector (for BitNet learning from LLMs)
+        self.training_collector = None
+        self.collect_training_data = os.getenv("BITNET_COLLECT_TRAINING", "true").lower() == "true"
+        
         # Check which providers are available
+        bitnet_available = self._check_bitnet_available()
         self.real_providers = {
             "openai": bool(self.api_keys["openai"]) and AIOHTTP_AVAILABLE,
             "anthropic": bool(self.api_keys["anthropic"]) and AIOHTTP_AVAILABLE,
             "google": bool(self.api_keys["google"]) and AIOHTTP_AVAILABLE,
+            "deepseek": bool(self.api_keys["deepseek"]) and AIOHTTP_AVAILABLE,
+            "kimi": bool(self.api_keys["kimi"]) and AIOHTTP_AVAILABLE,
+            "nvidia": bool(self.api_keys["nvidia"]) and AIOHTTP_AVAILABLE,
+            "bitnet": bitnet_available,
         }
+        
+        # Pre-load BitNet model at startup (avoids deadlock during async requests)
+        if bitnet_available and os.getenv("BITNET_PRELOAD", "false").lower() == "true":
+            logger.info("🔄 Pre-loading BitNet model at startup...")
+            self._load_bitnet_model()
         
         active_providers = [p for p, avail in self.real_providers.items() if avail]
         if active_providers:
@@ -90,8 +125,139 @@ class GeneralLLMProvider:
         self.endpoints = {
             "openai": "https://api.openai.com/v1/chat/completions",
             "anthropic": "https://api.anthropic.com/v1/messages",
-            "google": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent"
+            "google": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent",
+            "deepseek": "https://api.deepseek.com/chat/completions",
+            "kimi": "https://api.moonshot.cn/v1/chat/completions",
+            "nvidia": "https://integrate.api.nvidia.com/v1/chat/completions",
+            "bitnet": "local",  # BitNet runs locally
         }
+    
+    def _check_bitnet_available(self) -> bool:
+        """Check if BitNet local model is available"""
+        if not TORCH_AVAILABLE:
+            return False
+        model_path = Path(self.bitnet_model_path)
+        # Check for model files
+        has_model = (model_path / "config.json").exists() or \
+                    (model_path / "pytorch_model.bin").exists() or \
+                    (model_path / "model.safetensors").exists()
+        if has_model:
+            logger.info(f"🧠 BitNet local model found at {model_path}")
+        return has_model
+    
+    def _load_bitnet_model(self):
+        """Lazy load BitNet model using subprocess to avoid async deadlock"""
+        if self._bitnet_loaded or not TORCH_AVAILABLE:
+            return self._bitnet_loaded
+        
+        try:
+            import gc
+            import os as _os
+            import subprocess
+            import sys
+            
+            # Disable tokenizer parallelism to avoid deadlocks
+            _os.environ["TOKENIZERS_PARALLELISM"] = "false"
+            _os.environ["OMP_NUM_THREADS"] = "1"
+            _os.environ["MKL_NUM_THREADS"] = "1"
+            
+            # STRATEGY: Copy to /tmp to avoid VirtioFS deadlock on macOS Docker
+            # Reading large files (safetensors) from mounted volumes often causes deadlock
+            import shutil
+            import tempfile
+            
+            load_path = self.bitnet_model_path
+            temp_dir = "/tmp/bitnet_model_cache"
+            
+            if Path("/.dockerenv").exists() or _os.path.exists(temp_dir):
+                logger.info(f"📦 Docker/Deadlock Protection: Copying model to {temp_dir}...")
+                try:
+                    if not _os.path.exists(temp_dir):
+                        _os.makedirs(temp_dir, exist_ok=True)
+                        # Copy critical files only
+                        for file_name in ["config.json", "tokenizer.json", "tokenizer_config.json", "model.safetensors", "generation_config.json", "special_tokens_map.json"]:
+                            src = Path(self.bitnet_model_path) / file_name
+                            dst = Path(temp_dir) / file_name
+                            if src.exists() and not dst.exists():
+                                logger.info(f"   Copying {file_name}...")
+                                shutil.copy2(src, dst)
+                    
+                    load_path = temp_dir
+                    logger.info(f"✅ Model files ready in {load_path}")
+                except Exception as copy_err:
+                    logger.warning(f"⚠️ Failed to copy model to temp: {copy_err}. Trying direct load...")
+            
+            logger.info(f"🔄 Loading BitNet model from {load_path}...")
+            
+            # First, verify files are readable using subprocess (avoids deadlock)
+            verify_script = f'''
+import os
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
+os.environ["OMP_NUM_THREADS"] = "1"
+path = "{load_path}"
+import json
+with open(f"{{path}}/config.json", "r") as f:
+    config = json.load(f)
+print("OK:" + str(config.get("model_type", "unknown")))
+'''
+            result = subprocess.run(
+                [sys.executable, "-c", verify_script],
+                capture_output=True,
+                text=True,
+                timeout=60
+            )
+            if result.returncode != 0 or not result.stdout.startswith("OK:"):
+                raise Exception(f"Model verification failed: {result.stderr}")
+            
+            logger.info(f"✅ Model files verified: {result.stdout.strip()}")
+            
+            # Now load in main process with protections
+            torch.set_num_threads(1)
+            
+            from transformers import AutoTokenizer as AT
+            self.bitnet_tokenizer = AT.from_pretrained(
+                load_path,
+                trust_remote_code=True,
+                local_files_only=True,
+                use_fast=True
+            )
+            if self.bitnet_tokenizer.pad_token is None:
+                self.bitnet_tokenizer.pad_token = self.bitnet_tokenizer.eos_token
+            
+            logger.info("✅ Tokenizer loaded, loading model weights...")
+            
+            from transformers import AutoModelForCausalLM as AMLM
+            self.bitnet_model = AMLM.from_pretrained(
+                load_path,
+                torch_dtype=torch.float32,
+                device_map=None,
+                trust_remote_code=True,
+                low_cpu_mem_usage=True,
+                local_files_only=True
+            )
+            self.bitnet_model = self.bitnet_model.to("cpu")
+            self.bitnet_model.eval()
+            
+            gc.collect()
+            
+            self._bitnet_loaded = True
+            logger.info("✅ BitNet model loaded successfully")
+            return True
+        except subprocess.TimeoutExpired:
+            logger.error("❌ BitNet model verification timed out (Docker file system issue)")
+            self._bitnet_loaded = False
+            return False
+        except Exception as e:
+            logger.error(f"❌ Failed to load BitNet model: {e}")
+            import traceback
+            logger.error(f"Traceback: {traceback.format_exc()}")
+            self._bitnet_loaded = False
+            return False
+    
+    def set_training_collector(self, collector):
+        """Set the training collector for BitNet learning"""
+        self.training_collector = collector
+        logger.info("📚 BitNet training collector registered")
     
     async def generate_response(
         self, 
@@ -109,18 +275,64 @@ class GeneralLLMProvider:
         """Generate a response using real API or mock fallback"""
         provider = requested_provider or self.default_provider
         
-        # Try real API if available
-        if self.real_providers.get(provider, False):
-            try:
-                return await self._call_real_api(
-                    provider,
-                    messages,
-                    temperature,
-                    token_limit
-                )
-            except Exception as e:
-                logger.error(f"Real API call failed for {provider}: {e}, falling back to mock")
-                # Fall through to mock response
+        # Map model names to provider names
+        provider_mapping = {
+            "gpt-4": "openai",
+            "gpt-4-turbo": "openai",
+            "gpt-4-turbo-preview": "openai",
+            "claude-3-opus": "anthropic",
+            "claude-3-sonnet": "anthropic",
+            "claude-3-haiku": "anthropic",
+            "gemini-pro": "google"
+        }
+        
+        # Use mapping if provider is a model name
+        if provider in provider_mapping:
+            provider = provider_mapping[provider]
+        
+        # Try real API with smart fallback
+        providers_to_try = [provider]
+        # Add fallback providers (working providers first, BitNet last for offline)
+        fallback_order = ["anthropic", "deepseek", "nvidia", "kimi", "google", "openai", "bitnet"]
+        for fb in fallback_order:
+            if fb != provider and self.real_providers.get(fb, False):
+                providers_to_try.append(fb)
+        
+        last_error = None
+        for try_provider in providers_to_try:
+            if self.real_providers.get(try_provider, False):
+                try:
+                    tools = additional_options.get("tools")
+                    result = await self._call_real_api(
+                        try_provider,
+                        messages,
+                        temperature,
+                        token_limit,
+                        tools=tools
+                    )
+                    if try_provider != provider:
+                        logger.info(f"✅ Used fallback provider {try_provider} (primary {provider} failed)")
+                    
+                    # 📚 Capture training data for BitNet learning
+                    await self._capture_training_data(messages, result)
+                    
+                    return result
+                except Exception as e:
+                    last_error = e
+                    error_str = str(e)
+                    logger.error(f"❌ {try_provider} API error: {error_str[:500]}")  # Log full error
+                    # Try fallback for recoverable errors (quota, rate limit, model not found, auth)
+                    recoverable = any(x in error_str for x in ["429", "404", "401", "403"]) or \
+                                  any(x in error_str.lower() for x in ["quota", "rate", "not_found", "unauthorized", "invalid"])
+                    if recoverable:
+                        logger.warning(f"⚠️ {try_provider} error ({error_str[:100]}...), trying fallback...")
+                        continue
+                    else:
+                        logger.error(f"Real API call failed for {try_provider}: {e}")
+                        break
+        
+        if last_error:
+            logger.error(f"All providers failed. Last error: {last_error}, falling back to mock")
         
         # Mock response fallback
         return await self._generate_mock_response(
@@ -135,7 +347,8 @@ class GeneralLLMProvider:
         provider: str,
         messages: Union[str, List[Dict[str, str]]],
         temperature: float,
-        max_tokens: Optional[int]
+        max_tokens: Optional[int],
+        tools: Optional[List[Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
         """Call real LLM API"""
         # Format messages
@@ -145,11 +358,19 @@ class GeneralLLMProvider:
             formatted_messages = messages
         
         if provider == "openai":
-            return await self._call_openai(formatted_messages, temperature, max_tokens)
+            return await self._call_openai(formatted_messages, temperature, max_tokens, tools)
         elif provider == "anthropic":
-            return await self._call_anthropic(formatted_messages, temperature, max_tokens)
+            return await self._call_anthropic(formatted_messages, temperature, max_tokens, tools)
         elif provider == "google":
-            return await self._call_google(formatted_messages, temperature, max_tokens)
+            return await self._call_google(formatted_messages, temperature, max_tokens, tools)
+        elif provider == "deepseek":
+            return await self._call_deepseek(formatted_messages, temperature, max_tokens, tools)
+        elif provider == "kimi":
+            return await self._call_kimi(formatted_messages, temperature, max_tokens, tools)
+        elif provider == "nvidia":
+            return await self._call_nvidia(formatted_messages, temperature, max_tokens, tools)
+        elif provider == "bitnet":
+            return await self._call_bitnet(formatted_messages, temperature, max_tokens)
         else:
             raise ValueError(f"Unknown provider: {provider}")
     
@@ -157,7 +378,8 @@ class GeneralLLMProvider:
         self,
         messages: List[Dict[str, str]],
         temperature: float,
-        max_tokens: Optional[int]
+        max_tokens: Optional[int],
+        tools: Optional[List[Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
         """Call OpenAI API"""
         async with aiohttp.ClientSession() as session:
@@ -167,12 +389,16 @@ class GeneralLLMProvider:
             }
             
             payload = {
-                "model": "gpt-4-turbo-preview",
+                "model": "gpt-4o",  # Use gpt-4o (available in tier 1)
                 "messages": messages,
                 "temperature": temperature
             }
             if max_tokens:
                 payload["max_tokens"] = max_tokens
+            
+            if tools:
+                payload["tools"] = tools
+                payload["tool_choice"] = "auto"
             
             async with session.post(self.endpoints["openai"], headers=headers, json=payload) as resp:
                 if resp.status != 200:
@@ -182,7 +408,7 @@ class GeneralLLMProvider:
                 data = await resp.json()
                 choice = data["choices"][0]
                 
-                return {
+                result = {
                     "content": choice["message"]["content"],
                     "provider": "openai",
                     "model": data["model"],
@@ -191,12 +417,18 @@ class GeneralLLMProvider:
                     "tokens_used": data["usage"]["total_tokens"],
                     "real_ai": True
                 }
+                
+                if choice["message"].get("tool_calls"):
+                    result["tool_calls"] = choice["message"]["tool_calls"]
+                
+                return result
     
     async def _call_anthropic(
         self,
         messages: List[Dict[str, str]],
         temperature: float,
-        max_tokens: Optional[int]
+        max_tokens: Optional[int],
+        tools: Optional[List[Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
         """Call Anthropic Claude API"""
         async with aiohttp.ClientSession() as session:
@@ -216,13 +448,16 @@ class GeneralLLMProvider:
                     user_messages.append(msg)
             
             payload = {
-                "model": "claude-3-5-sonnet-20241022",
+                "model": "claude-sonnet-4-20250514",  # Latest Claude Sonnet 4
                 "messages": user_messages,
                 "temperature": temperature,
                 "max_tokens": max_tokens or 4096
             }
             if system_msg:
                 payload["system"] = system_msg
+            
+            if tools:
+                logger.warning("Tool use not fully implemented for Anthropic in this version - ignoring tools")
             
             async with session.post(self.endpoints["anthropic"], headers=headers, json=payload) as resp:
                 if resp.status != 200:
@@ -245,7 +480,8 @@ class GeneralLLMProvider:
         self,
         messages: List[Dict[str, str]],
         temperature: float,
-        max_tokens: Optional[int]
+        max_tokens: Optional[int],
+        tools: Optional[List[Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
         """Call Google Gemini API"""
         async with aiohttp.ClientSession() as session:
@@ -286,6 +522,254 @@ class GeneralLLMProvider:
                     "real_ai": True
                 }
     
+    async def _call_deepseek(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: Optional[int],
+        tools: Optional[List[Dict[str, Any]]] = None
+    ) -> Dict[str, Any]:
+        """Call DeepSeek API (OpenAI-compatible)"""
+        async with aiohttp.ClientSession() as session:
+            headers = {
+                "Authorization": f"Bearer {self.api_keys['deepseek']}",
+                "Content-Type": "application/json"
+            }
+            
+            payload = {
+                "model": "deepseek-chat",  # DeepSeek V3
+                "messages": messages,
+                "temperature": temperature
+            }
+            if max_tokens:
+                payload["max_tokens"] = max_tokens
+            
+            async with session.post(self.endpoints["deepseek"], headers=headers, json=payload) as resp:
+                if resp.status != 200:
+                    error_text = await resp.text()
+                    raise Exception(f"DeepSeek API error {resp.status}: {error_text}")
+                
+                data = await resp.json()
+                choice = data["choices"][0]
+                
+                return {
+                    "content": choice["message"]["content"],
+                    "provider": "deepseek",
+                    "model": data.get("model", "deepseek-chat"),
+                    "success": True,
+                    "confidence": 0.92,
+                    "tokens_used": data.get("usage", {}).get("total_tokens", 0),
+                    "real_ai": True
+                }
+    
+    async def _call_kimi(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: Optional[int],
+        tools: Optional[List[Dict[str, Any]]] = None
+    ) -> Dict[str, Any]:
+        """Call Kimi K2 API (Moonshot - OpenAI-compatible)"""
+        async with aiohttp.ClientSession() as session:
+            headers = {
+                "Authorization": f"Bearer {self.api_keys['kimi']}",
+                "Content-Type": "application/json"
+            }
+            
+            payload = {
+                "model": "kimi-k2-0711-preview",  # Kimi K2 model
+                "messages": messages,
+                "temperature": temperature
+            }
+            if max_tokens:
+                payload["max_tokens"] = max_tokens
+            
+            async with session.post(self.endpoints["kimi"], headers=headers, json=payload) as resp:
+                if resp.status != 200:
+                    error_text = await resp.text()
+                    raise Exception(f"Kimi API error {resp.status}: {error_text}")
+                
+                data = await resp.json()
+                choice = data["choices"][0]
+                
+                return {
+                    "content": choice["message"]["content"],
+                    "provider": "kimi",
+                    "model": data.get("model", "kimi-k2"),
+                    "success": True,
+                    "confidence": 0.91,
+                    "tokens_used": data.get("usage", {}).get("total_tokens", 0),
+                    "real_ai": True
+                }
+    
+    async def _call_nvidia(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: Optional[int],
+        tools: Optional[List[Dict[str, Any]]] = None
+    ) -> Dict[str, Any]:
+        """Call NVIDIA NIM API (OpenAI-compatible)"""
+        async with aiohttp.ClientSession() as session:
+            headers = {
+                "Authorization": f"Bearer {self.api_keys['nvidia']}",
+                "Content-Type": "application/json"
+            }
+            
+            # NVIDIA NIM offers multiple models - using Llama 3.1 70B as default
+            payload = {
+                "model": "meta/llama-3.1-70b-instruct",  # NVIDIA hosted Llama 3.1
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens or 1024
+            }
+            
+            async with session.post(self.endpoints["nvidia"], headers=headers, json=payload) as resp:
+                if resp.status != 200:
+                    error_text = await resp.text()
+                    raise Exception(f"NVIDIA NIM API error {resp.status}: {error_text}")
+                
+                data = await resp.json()
+                choice = data["choices"][0]
+                
+                return {
+                    "content": choice["message"]["content"],
+                    "provider": "nvidia",
+                    "model": data.get("model", "llama-3.1-70b"),
+                    "success": True,
+                    "confidence": 0.94,  # High quality NVIDIA models
+                    "tokens_used": data.get("usage", {}).get("total_tokens", 0),
+                    "real_ai": True
+                }
+    
+    async def _call_bitnet(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: Optional[int]
+    ) -> Dict[str, Any]:
+        """Call local BitNet model for offline inference"""
+        import time
+        start_time = time.time()
+        
+        # Lazy load model
+        if not self._load_bitnet_model():
+            raise Exception("BitNet model not available or failed to load")
+        
+        try:
+            # Format conversation for model
+            conversation = ""
+            for msg in messages:
+                role = msg.get("role", "user")
+                content = msg.get("content", "")
+                if role == "system":
+                    conversation += f"System: {content}\n\n"
+                elif role == "user":
+                    conversation += f"Human: {content}\n\n"
+                elif role == "assistant":
+                    conversation += f"Assistant: {content}\n\n"
+            
+            conversation += "Assistant:"
+            
+            # Tokenize
+            inputs = self.bitnet_tokenizer(
+                conversation,
+                return_tensors="pt",
+                truncation=True,
+                max_length=2048
+            )
+            
+            # Generate
+            with torch.no_grad():
+                outputs = self.bitnet_model.generate(
+                    inputs.input_ids,
+                    max_new_tokens=max_tokens or 512,
+                    temperature=max(0.1, temperature),  # Avoid temperature=0
+                    do_sample=temperature > 0,
+                    top_p=0.9,
+                    pad_token_id=self.bitnet_tokenizer.pad_token_id,
+                    eos_token_id=self.bitnet_tokenizer.eos_token_id
+                )
+            
+            # Decode response
+            response = self.bitnet_tokenizer.decode(
+                outputs[0][inputs.input_ids.shape[1]:],
+                skip_special_tokens=True
+            ).strip()
+            
+            # Clean up response
+            if "Human:" in response:
+                response = response.split("Human:")[0].strip()
+            
+            inference_time = time.time() - start_time
+            tokens_used = outputs.shape[1]
+            
+            logger.info(f"🧠 BitNet inference: {tokens_used} tokens in {inference_time:.2f}s")
+            
+            return {
+                "content": response,
+                "provider": "bitnet",
+                "model": "bitnet-local",
+                "success": True,
+                "confidence": 0.85,  # Local model confidence
+                "tokens_used": tokens_used,
+                "real_ai": True,
+                "local_inference": True,
+                "inference_time_ms": int(inference_time * 1000)
+            }
+            
+        except Exception as e:
+            logger.error(f"❌ BitNet inference error: {e}")
+            raise Exception(f"BitNet inference failed: {e}")
+    
+    async def _capture_training_data(
+        self,
+        messages: Union[str, List[Dict[str, str]]],
+        response: Dict[str, Any]
+    ):
+        """Capture successful LLM responses for BitNet training"""
+        if not self.collect_training_data or not self.training_collector:
+            return
+        
+        # Only capture real AI responses (not mock)
+        if not response.get("real_ai", False):
+            return
+        
+        # Don't train on BitNet's own responses
+        if response.get("provider") == "bitnet":
+            return
+        
+        try:
+            # Extract prompt
+            if isinstance(messages, str):
+                prompt = messages
+            elif isinstance(messages, list):
+                user_msgs = [m.get("content", "") for m in messages if m.get("role") == "user"]
+                prompt = user_msgs[-1] if user_msgs else ""
+            else:
+                return
+            
+            # Get response content
+            content = response.get("content", "")
+            if not content or not prompt:
+                return
+            
+            # Add to training collector
+            await self.training_collector.add_training_example(
+                prompt=prompt,
+                response=content,
+                user_feedback=None,  # Will be updated if user provides feedback
+                additional_context={
+                    "source_provider": response.get("provider"),
+                    "source_model": response.get("model"),
+                    "confidence": response.get("confidence", 0.9)
+                }
+            )
+            logger.debug(f"📚 Captured training data from {response.get('provider')}")
+            
+        except Exception as e:
+            logger.warning(f"⚠️ Failed to capture training data: {e}")
+    
     async def _generate_mock_response(
         self,
         messages: Union[str, List[Dict[str, str]]],
@@ -301,9 +785,9 @@ class GeneralLLMProvider:
                 user_message = messages
             elif isinstance(messages, list):
                 # Extract user message (last user role message)
-                user_messages = [msg.get("content", "") for msg in messages if msg.get("role") == "user"]
+                user_messages = [str(msg.get("content") or "") for msg in messages if msg.get("role") == "user"]
                 user_message = user_messages[-1] if user_messages else "Hello"
-                prompt = " ".join([msg.get("content", "") for msg in messages if msg.get("content")])
+                prompt = " ".join([str(msg.get("content") or "") for msg in messages])
             else:
                 prompt = str(messages)
                 user_message = str(messages)
@@ -324,21 +808,61 @@ class GeneralLLMProvider:
             
             # Generate a dynamic response based on user message
             response_content = ""
+            tool_calls = []
             
-            if "help" in user_message.lower() or "what can you do" in user_message.lower():
+            user_msg_lower = user_message.lower()
+            
+            # Mock Tool Calling Logic
+            if "bitnet" in user_msg_lower and ("status" in user_msg_lower or "check" in user_msg_lower):
+                tool_calls.append({
+                    "function": {
+                        "name": "check_bitnet_status",
+                        "arguments": "{}"
+                    }
+                })
+                response_content = "I'll check the current status of the BitNet training system for you."
+            
+            elif "train" in user_msg_lower and "bitnet" in user_msg_lower:
+                tool_calls.append({
+                    "function": {
+                        "name": "start_bitnet_training",
+                        "arguments": "{\"reason\": \"User requested training via chat\"}"
+                    }
+                })
+                response_content = "Initiating BitNet training session..."
+
+            elif ("robot" in user_msg_lower or "drone" in user_msg_lower) and ("status" in user_msg_lower or "check" in user_msg_lower):
+                tool_calls.append({
+                    "function": {
+                        "name": "check_robotics_status",
+                        "arguments": "{}"
+                    }
+                })
+                response_content = "Retrieving robotics subsystem status..."
+
+            elif ("move" in user_msg_lower or "rotate" in user_msg_lower) and ("robot" in user_msg_lower or "drone" in user_msg_lower):
+                tool_calls.append({
+                    "function": {
+                        "name": "validate_motion_safety",
+                        "arguments": "{\"action_type\": \"move\", \"parameters\": {\"target\": \"simulation\"}}"
+                    }
+                })
+                response_content = "Validating motion command safety protocols..."
+            
+            elif "help" in user_msg_lower or "what can you do" in user_msg_lower:
                 response_content = "I can help you with system monitoring, agent coordination, analysis tasks, and more. What specific information or assistance do you need today?"
-            elif "status" in user_message.lower() or "health" in user_message.lower():
+            elif "status" in user_msg_lower or "health" in user_msg_lower:
                 response_content = "The NIS Protocol system is currently operational with all core agents active. Would you like me to provide a detailed status report?"
-            elif "agent" in user_message.lower() or "brain" in user_message.lower():
+            elif "agent" in user_msg_lower or "brain" in user_msg_lower:
                 response_content = "The NIS Protocol brain orchestration system includes 14 specialized agents across core, specialized, protocol, and learning categories. Which specific agent would you like to know more about?"
-            elif "physics" in user_message.lower() or "validation" in user_message.lower():
+            elif "physics" in user_msg_lower or "validation" in user_msg_lower:
                 response_content = "The physics validation system is active with support for classical mechanics, thermodynamics, electromagnetism, and quantum mechanics domains. What specific physics validation would you like to perform?"
-            elif "research" in user_message.lower() or "search" in user_message.lower():
+            elif "research" in user_msg_lower or "search" in user_msg_lower:
                 response_content = "The research capabilities include academic paper analysis, web search, and multi-source synthesis. What topic would you like me to research?"
             else:
                 response_content = f"I've received your message about '{user_message}'. How can I assist you with the NIS Protocol system today?"
             
-            return {
+            result = {
                 "content": response_content,
                 "provider": provider or self.default_provider,
                 "success": True,
@@ -356,6 +880,11 @@ class GeneralLLMProvider:
                     }
                 }
             }
+            
+            if tool_calls:
+                result["tool_calls"] = tool_calls
+            
+            return result
         except Exception as e:
             logger.error(f"LLM generation failed: {e}")
             # Calculate confidence based on error type and severity

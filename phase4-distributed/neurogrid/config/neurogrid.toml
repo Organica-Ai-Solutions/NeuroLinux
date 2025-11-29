@@ -1,0 +1,11 @@
+[node]
+id = "neurogrid-node-1"
+listen_address = "0.0.0.0:4001"
+bootstrap_peers = []
+
+[network]
+protocol_version = "1.0"
+max_peers = 100
+
+[dht]
+replication_factor = 3
