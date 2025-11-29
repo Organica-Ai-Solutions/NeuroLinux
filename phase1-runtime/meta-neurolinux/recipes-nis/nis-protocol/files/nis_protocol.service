@@ -6,9 +6,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
+User=nis
+Group=nis
 WorkingDirectory=/usr/lib/nis_protocol
-ExecStartPre=/bin/sleep 2
+ExecStartPre=/bin/mkdir -p /var/log/neurolinux /var/cache/neurolinux
+ExecStartPre=/bin/chown -R nis:nis /var/log/neurolinux /var/cache/neurolinux
 ExecStart=/usr/bin/neurobridge
 Restart=on-failure
 RestartSec=10
@@ -22,6 +24,15 @@ CPUQuota=80%
 # Security
 NoNewPrivileges=true
 PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/log/neurolinux /var/cache/neurolinux
+CapabilityBoundingSet=
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
 
 [Install]
 WantedBy=multi-user.target
