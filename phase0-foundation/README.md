@@ -2,7 +2,7 @@
 
 ## Overview
 
-This phase establishes the foundation by integrating the existing NIS Protocol v3.2.x as the core cognitive layer for NeuroLinux.
+This phase establishes the foundation by integrating the existing NIS Protocol v4.0 as the core cognitive layer for NeuroLinux.
 
 ## Goals
 
@@ -13,7 +13,7 @@ This phase establishes the foundation by integrating the existing NIS Protocol v
 
 ## NIS Protocol Components
 
-Based on the NIS Protocol v3.2.x architecture:
+Based on the NIS Protocol v4.0 architecture:
 
 ### Core Modules
 - **Vision**: Multi-modal perception (visual, audio, sensor data)
@@ -42,7 +42,7 @@ Based on the NIS Protocol v3.2.x architecture:
 │         - Service Orchestrator                          │
 │         - IPC Handler                                   │
 ├─────────────────────────────────────────────────────────┤
-│                NIS Protocol v3.2.x                      │
+│                NIS Protocol v4.0                        │
 │  ┌──────────┬──────────┬──────────┬──────────┐         │
 │  │ Vision   │ Memory   │Reasoning │ Emotion  │         │
 │  └──────────┴──────────┴──────────┴──────────┘         │

@@ -137,7 +137,7 @@ NeuroLinux/
 ## 🎓 Learning Resources
 
 ### Integrated in Project
-- NIS Protocol v3.2.x (linked from Desktop)
+- NIS Protocol v4.0 (linked from Desktop)
 - Example code in each phase
 - Comprehensive README files
 - Setup and build scripts
@@ -212,7 +212,7 @@ NeuroLinux aims to revolutionize how we think about operating systems by:
 - Supporting distributed multi-agent systems
 - Providing a foundation for the next generation of robotics
 
-**Built on**: NIS Protocol v3.2.x cognitive architecture  
+**Built on**: NIS Protocol v4.0 cognitive architecture  
 **License**: MIT  
 **Status**: Alpha - Active Development
 

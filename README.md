@@ -1,58 +1,106 @@
 # NeuroLinux
 
-> **Custom Linux-based runtime and OS built from NIS Protocol v3.2.x for edge robotics and cognitive computing.**
+> **The Edge Runtime for NIS Protocol — Deploy AI agents on robotics and IoT hardware.**
+
+```
+NIS Protocol (Cloud/Server)     →  Build & orchestrate AI agents
+        ↓
+NeuroLinux (Edge/Robot)         →  Run agents in production
+```
 
 ## 🎯 Vision
 
-NeuroLinux aims to become the **"Linux of intelligent systems"** — a neuro-inspired operating system for autonomous, ethical, distributed AI on edge devices.
+**"Build AI agents with NIS Protocol. Deploy them on NeuroLinux."**
+
+NeuroLinux is the **production runtime** for NIS Protocol on edge devices — a lightweight, AI-native OS for robotics, drones, industrial IoT, and autonomous systems.
 
 ## 🚀 Quick Start
 
 ```bash
-# Setup the project
+# Build for Raspberry Pi 5 (primary target)
 cd ~/Desktop/NeuroLinux
-./setup.sh
+./build-neurolinux.sh --machine raspberrypi5
 
-# Start Phase 0
-cd phase0-foundation
-./setup_nis_integration.sh
+# Or use Docker build environment
+docker-compose -f docker-compose.yml up neurolinux-build
 ```
 
-## 📋 Development Phases
+## 🎯 Target Platforms
 
-- **Phase 0** (Weeks 1-2): NIS Protocol Foundation ✅ 
-- **Phase 1** (Weeks 3-8): NeuroLinux Runtime (Custom Linux Image) ✅
-- **Phase 2** (Weeks 9-16): NeuroKernel Layer (Agent Kernel & Scheduling) ✅
-- **Phase 3** (Weeks 17-26): NeuroLinux System (Full OS Integration) ✅
-- **Phase 4** (Weeks 27-40): NeuroLinux Distributed Ecosystem 🚧 Current
+| Platform | Status | Use Case |
+|----------|--------|----------|
+| **Raspberry Pi 5** | 🟢 Primary | Hobbyist, Education, Prototyping |
+| **Jetson Orin Nano** | 🟡 Planned | Robotics, Industrial, GPU workloads |
+| **x86-64** | 🟡 Planned | Enterprise, Server edge |
+
+## 📊 Architecture
+
+```
+                    NeuroLinux Core
+                    (Hardware Agnostic)
+                          │
+        ┌─────────────────┼─────────────────┐
+        │                 │                 │
+   ┌────▼────┐      ┌─────▼─────┐     ┌─────▼─────┐
+   │ ARM64   │      │  Jetson   │     │   x86     │
+   │  BSP    │      │   BSP     │     │   BSP     │
+   └────┬────┘      └─────┬─────┘     └─────┬─────┘
+        │                 │                 │
+   Raspberry Pi      Orin/Nano         Intel NUC
+   Orange Pi         Xavier            Mini PCs
+```
+
+## 🧠 Core Components
+
+| Component | Description | Code |
+|-----------|-------------|------|
+| **NeuroKernel** | Rust agent process manager & scheduler | 90% hardware-agnostic |
+| **NeuroGrid** | P2P mesh networking (libp2p, Raft) | 100% hardware-agnostic |
+| **NeuroHub** | Cloud controller & dashboard | 100% hardware-agnostic |
+| **NeuroForge** | SDK & development tools | 100% hardware-agnostic |
+| **NeuroStore** | Package registry for agents | 100% hardware-agnostic |
+| **BSP Layer** | Board Support Package | Hardware-specific |
+
+## 🏭 Market Fit
+
+| Segment | Size | Why NeuroLinux |
+|---------|------|----------------|
+| Edge AI / Robotics | $15B+ by 2028 | ROS is clunky, no AI-native OS |
+| Industrial IoT | $100B+ | Factories need intelligent edge |
+| Autonomous Vehicles | Massive | Every AV needs an edge OS |
+| Smart Agriculture | Growing | Drones, sensors, autonomous tractors |
+| Defense/Aerospace | High margin | NASA-grade redundancy built-in |
+
+## 🛠️ Technology Stack
+
+- **Core**: Rust (NeuroKernel, neuroctl, first-contact)
+- **HAL**: C++ (hardware abstraction)
+- **AI Runtime**: NIS Protocol v4.0 (Python + FastAPI)
+- **Networking**: libp2p, ZeroMQ
+- **Build System**: Yocto Project (Kirkstone)
+- **Consensus**: Raft (distributed coordination)
+
+## 📋 Project Stats
+
+- **18,900+ lines of code** across 240+ files
+- **4 production Rust binaries** (5.9 MB total)
+- **All 4 phases complete** (100%)
 
 ## 📚 Documentation
 
 - [START_HERE.md](START_HERE.md) - Begin here
 - [QUICKSTART.md](QUICKSTART.md) - Quick start guide
 - [docs/architecture.md](docs/architecture.md) - Architecture overview
-- [docs/development.md](docs/development.md) - Development guide
-
-## 🧠 Components
-
-- **NeuroGrid**: Distributed mesh network for device coordination
-- **NeuroHub**: Cloud controller for system management
-- **NeuroForge**: SDK and development tools
-- **NeuroStore**: Package registry for AI components
-- **NIS Protocol**: AI operating system with multi-agent orchestration
-
-## 🛠️ Technology Stack
-
-- **Core Kernel**: Rust/C++
-- **System Services**: Python/Go
-- **AI Models**: Python + CUDA
-- **Build System**: Yocto/Buildroot
-- **NIS Protocol**: Python + FastAPI
+- [docs/hardware-targets.md](docs/hardware-targets.md) - Platform support
 
 ## 📄 License
 
 MIT License - See [LICENSE](LICENSE) for details.
 
-**Status**: 🚧 Phase 4 - Distributed Ecosystem  
-**Version**: 0.4.0-alpha  
-**Last Updated**: October 20, 2025
+---
+
+**Status**: ✅ Core Complete — Targeting Hardware  
+**Version**: 0.5.0-alpha  
+**NIS Protocol**: v4.0  
+**Primary Target**: Raspberry Pi 5  
+**Last Updated**: November 27, 2025
