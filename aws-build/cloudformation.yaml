@@ -1,0 +1,149 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'NeuroLinux Build Server - Yocto build environment for Pi 5'
+
+Parameters:
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Description: SSH key pair for EC2 access
+  
+  InstanceType:
+    Type: String
+    Default: c5.4xlarge
+    AllowedValues:
+      - c5.xlarge
+      - c5.2xlarge
+      - c5.4xlarge
+      - c5.9xlarge
+    Description: EC2 instance type (c5.4xlarge recommended)
+  
+  VolumeSize:
+    Type: Number
+    Default: 100
+    MinValue: 50
+    MaxValue: 500
+    Description: EBS volume size in GB
+
+  UseSpotInstance:
+    Type: String
+    Default: 'true'
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Description: Use spot instance for cost savings (60-70% cheaper)
+
+Conditions:
+  UseSpot: !Equals [!Ref UseSpotInstance, 'true']
+
+Resources:
+  BuildSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: NeuroLinux Build Server Security Group
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: neurolinux-build-sg
+
+  BuildInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !FindInMap [RegionMap, !Ref 'AWS::Region', AMI]
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyName
+      SecurityGroups:
+        - !Ref BuildSecurityGroup
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: !Ref VolumeSize
+            VolumeType: gp3
+            Iops: 3000
+            Throughput: 125
+            DeleteOnTermination: true
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -e
+          
+          # Log output
+          exec > >(tee /var/log/neurolinux-setup.log) 2>&1
+          
+          echo "=== NeuroLinux Build Server Setup ==="
+          
+          # Update system
+          apt-get update
+          apt-get upgrade -y
+          
+          # Install Yocto dependencies
+          apt-get install -y \
+            gawk wget git diffstat unzip texinfo gcc build-essential \
+            chrpath socat cpio python3 python3-pip python3-pexpect \
+            xz-utils debianutils iputils-ping python3-git python3-jinja2 \
+            libegl1-mesa libsdl1.2-dev pylint xterm python3-subunit \
+            mesa-common-dev zstd liblz4-tool file locales libacl1
+          
+          # Set locale
+          locale-gen en_US.UTF-8
+          
+          # Create build user
+          useradd -m -s /bin/bash builder || true
+          echo "builder ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
+          
+          # Setup as builder user
+          su - builder << 'EOF'
+          mkdir -p ~/bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo 'export PATH=~/bin:$PATH' >> ~/.bashrc
+          
+          git config --global user.email "build@neurolinux.org"
+          git config --global user.name "NeuroLinux Builder"
+          
+          mkdir -p ~/neurolinux-build
+          cd ~/neurolinux-build
+          
+          git clone -b kirkstone git://git.yoctoproject.org/poky.git
+          git clone -b kirkstone git://git.yoctoproject.org/meta-raspberrypi.git
+          git clone -b kirkstone git://git.openembedded.org/meta-openembedded
+          EOF
+          
+          echo "=== Setup Complete ==="
+      Tags:
+        - Key: Name
+          Value: neurolinux-build-server
+
+Mappings:
+  RegionMap:
+    us-east-1:
+      AMI: ami-0c7217cdde317cfec  # Ubuntu 22.04 LTS
+    us-east-2:
+      AMI: ami-05fb0b8c1424f266b
+    us-west-1:
+      AMI: ami-0ce2cb35386fc22e9
+    us-west-2:
+      AMI: ami-008fe2fc65df48dac
+    eu-west-1:
+      AMI: ami-0905a3c97561e0b69
+    eu-central-1:
+      AMI: ami-0faab6bdbac9486fb
+
+Outputs:
+  InstanceId:
+    Description: Build server instance ID
+    Value: !Ref BuildInstance
+  
+  PublicIP:
+    Description: Public IP address
+    Value: !GetAtt BuildInstance.PublicIp
+  
+  SSHCommand:
+    Description: SSH command to connect
+    Value: !Sub 'ssh -i ${KeyName}.pem ubuntu@${BuildInstance.PublicIp}'
+  
+  EstimatedCost:
+    Description: Estimated hourly cost
+    Value: !If [UseSpot, '$0.20-0.25/hr (spot)', '$0.68/hr (on-demand)']
