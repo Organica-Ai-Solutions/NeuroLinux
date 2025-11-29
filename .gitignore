@@ -76,3 +76,4 @@ secrets/
 
 # NIS Protocol (linked, not copied)
 nis_protocol_copy/
+images/
