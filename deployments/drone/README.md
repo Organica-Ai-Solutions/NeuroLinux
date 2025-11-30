@@ -1,6 +1,23 @@
 # NeuroLinux Drone Deployment
 
-Deploy NIS Protocol AI agents on autonomous drones.
+Deploy NIS Protocol v4.0 AI agents on autonomous drones with full CAN Bus integration.
+
+## 🆕 NIS Protocol v4.0 CAN Bus Integration
+
+NeuroLinux now integrates with NIS Protocol's production-grade CAN Bus system:
+
+- **DroneCAN/UAVCAN** - Standard drone protocol
+- **CANopen** - Industrial robotics
+- **J1939** - Vehicle systems
+- **NIS Custom Protocol** - AI/Consciousness messaging
+
+### CAN Bus Features
+
+- 400Hz motor control loop
+- Extended Kalman Filter state estimation
+- Multi-sensor fusion (IMU, GPS, Baro, Mag)
+- Priority-based message handling
+- Watchdog and health monitoring
 
 ## Supported Hardware
 
@@ -8,10 +25,11 @@ Deploy NIS Protocol AI agents on autonomous drones.
 |-----------|-------------|--------|
 | **Compute** | Raspberry Pi 5 (8GB) | Pi 5 (4GB) |
 | **Flight Controller** | Pixhawk 6C | Pixhawk 4 Mini |
+| **CAN Interface** | UAVCAN Node | CANable |
 | **GPS** | Here3 | BN-880 |
 | **Frame** | S500 Quadcopter | F450 |
 | **Motors** | 2216 920KV | 2212 920KV |
-| **ESC** | 30A BLHeli_32 | 30A SimonK |
+| **ESC** | 30A BLHeli_32 (CAN) | 30A PWM |
 | **Battery** | 4S 5000mAh | 3S 3000mAh |
 | **Camera** | Pi Camera 3 | Pi Camera 2 |
 
