@@ -1,0 +1,18 @@
+[Unit]
+Description=NIS Car Telemetry Server
+After=network.target redis.service
+Wants=redis.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/NeuroLinux/deployments/automotive
+ExecStart=/usr/bin/python3 /home/pi/NeuroLinux/deployments/automotive/telemetry_server.py
+Restart=on-failure
+RestartSec=5
+Environment=REDIS_HOST=localhost
+Environment=REDIS_PORT=6379
+Environment=TELEMETRY_PORT=8002
+
+[Install]
+WantedBy=multi-user.target

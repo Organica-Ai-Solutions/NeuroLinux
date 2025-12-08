@@ -1,0 +1,16 @@
+[Unit]
+Description=NIS Car Dashboard (Development Server)
+After=network.target nis-car-telemetry.service
+Wants=nis-car-telemetry.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/NeuroLinux/deployments/automotive/dashboard
+ExecStart=/usr/bin/npm run dev
+Restart=on-failure
+RestartSec=5
+Environment=NODE_ENV=development
+
+[Install]
+WantedBy=multi-user.target

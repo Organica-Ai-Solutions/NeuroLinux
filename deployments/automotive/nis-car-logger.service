@@ -1,0 +1,18 @@
+[Unit]
+Description=NIS Car Data Logger
+After=network.target redis.service
+Wants=redis.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/NeuroLinux/deployments/automotive
+ExecStart=/usr/bin/python3 /home/pi/NeuroLinux/deployments/automotive/data_logger.py
+Restart=on-failure
+RestartSec=5
+Environment=REDIS_HOST=localhost
+Environment=REDIS_PORT=6379
+Environment=DATA_LOGGER_DB=/home/pi/NeuroLinux/data/telemetry.db
+
+[Install]
+WantedBy=multi-user.target

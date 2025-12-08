@@ -1,0 +1,17 @@
+[Unit]
+Description=NeuroLinux Action Agent
+After=network.target redis.service reasoning-agent.service
+Wants=redis.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/NeuroLinux/scripts/agents
+ExecStart=/usr/bin/python3 /home/pi/NeuroLinux/scripts/agents/action_agent.py
+Restart=always
+RestartSec=5
+Environment=REDIS_HOST=localhost
+Environment=REDIS_PORT=6379
+
+[Install]
+WantedBy=multi-user.target

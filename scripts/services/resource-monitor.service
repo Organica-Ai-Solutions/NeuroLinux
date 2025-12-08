@@ -1,0 +1,15 @@
+[Unit]
+Description=NeuroLinux Resource Monitor
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/NeuroLinux/scripts
+ExecStart=/usr/bin/python3 /home/pi/NeuroLinux/scripts/resource-monitor.py
+Restart=always
+RestartSec=5
+Environment=MONITOR_PORT=8080
+
+[Install]
+WantedBy=multi-user.target

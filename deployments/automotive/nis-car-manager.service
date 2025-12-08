@@ -1,0 +1,18 @@
+[Unit]
+Description=NIS Car Agent Manager
+After=network.target redis.service
+Wants=redis.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/NeuroLinux/deployments/automotive
+ExecStart=/usr/bin/python3 /home/pi/NeuroLinux/deployments/automotive/agent_manager.py
+Restart=on-failure
+RestartSec=5
+Environment=REDIS_HOST=localhost
+Environment=REDIS_PORT=6379
+Environment=MANAGER_PORT=8003
+
+[Install]
+WantedBy=multi-user.target

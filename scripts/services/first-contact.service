@@ -1,0 +1,13 @@
+[Unit]
+Description=NeuroLinux First-Contact Security Daemon
+After=network.target
+Before=neurokernel.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/first-contact --config /etc/neurolinux/first-contact.toml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -117,6 +117,51 @@
    - Validate CAN message parsing
    - Stream telemetry to Kafka
 
+### Recently Completed (Dec 6, 2025)
+- [x] **NIS Car Dashboard** - React + TailwindCSS telemetry UI
+  - Circular gauges (Speed, RPM, Temp, Fuel)
+  - Real-time charts (Speed/RPM history, Temperature)
+  - System status monitoring
+  - DTC display panel
+  - Location: `deployments/automotive/dashboard/`
+- [x] **OBD-II Agent** - Python agent for CAN bus telemetry
+  - Supports Longan Serial CAN, MCP2515, ELM327
+  - Kafka/Redis streaming
+  - Simulation mode for testing
+  - Location: `deployments/automotive/obd2_agent.py`
+- [x] **Pi Build Scripts** - Native ARM64 compilation
+  - `scripts/build-pi.sh` - Build all Rust binaries
+  - `scripts/install-pi.sh` - Install binaries and services
+- [x] **Telemetry Server** - FastAPI WebSocket bridge
+  - Real-time WebSocket streaming to dashboard
+  - Redis pub/sub integration
+  - GPS location simulation
+  - Location: `deployments/automotive/telemetry_server.py`
+- [x] **GPS Agent** - NMEA/gpsd location tracking
+  - Serial NMEA parsing (NEO-M8N compatible)
+  - gpsd daemon support
+  - Redis location publishing
+  - Location: `deployments/automotive/gps_agent.py`
+- [x] **Map View Component** - Dashboard GPS visualization
+  - OpenStreetMap integration
+  - Heading compass indicator
+  - Location: `deployments/automotive/dashboard/src/components/MapView.jsx`
+- [x] **Camera Agent** - Computer vision for driving assistance
+  - Lane detection (Canny + Hough transform)
+  - Object detection ready (YOLO integration point)
+  - Dashcam recording to MP4
+  - Location: `deployments/automotive/camera_agent.py`
+- [x] **Voice Agent** - Hands-free voice control
+  - Wake word detection ("Hey NIS")
+  - Vosk offline speech recognition
+  - pyttsx3 text-to-speech
+  - Commands: navigation, media, climate, dashcam
+  - Location: `deployments/automotive/voice_agent.py`
+- [x] **Systemd Services** - Production service management
+  - nis-car-telemetry, nis-car-dashboard
+  - nis-car-gps, nis-car-camera, nis-car-voice
+  - Master installer: `install-services.sh`
+
 ---
 
 ## 📋 TODO / Roadmap
@@ -124,12 +169,12 @@
 ### Short Term (Next 2 Weeks)
 - [ ] Complete CAN bus hardware wiring with level shifter
 - [ ] Test OBD-II communication with real vehicle
-- [ ] Add Pi Camera for computer vision
-- [ ] Implement voice commands with USB microphone
-- [ ] Create dashboard UI for vehicle telemetry
+- [x] Add Pi Camera for computer vision ✅ (Dec 6, 2025)
+- [x] Implement voice commands with USB microphone ✅ (Dec 6, 2025)
+- [x] Create dashboard UI for vehicle telemetry ✅ (Dec 6, 2025)
 
 ### Medium Term (Next Month)
-- [ ] GPS integration for location tracking
+- [x] GPS integration for location tracking ✅ (Dec 6, 2025)
 - [ ] 4G/LTE connectivity for cloud sync
 - [ ] Predictive maintenance algorithms
 - [ ] Mobile app for remote monitoring

@@ -1,0 +1,19 @@
+[Unit]
+Description=NIS-HUB Client - Device Registration and Heartbeat
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/NeuroLinux/scripts
+ExecStart=/usr/bin/python3 /home/pi/NeuroLinux/scripts/nis-hub-client.py
+Restart=always
+RestartSec=10
+Environment=NIS_HUB_URL=http://192.168.1.100:8003
+Environment=DEVICE_ID=neurolinux-pi-001
+Environment=PRODUCT_TYPE=nis-generic
+Environment=HEARTBEAT_INTERVAL=30
+
+[Install]
+WantedBy=multi-user.target

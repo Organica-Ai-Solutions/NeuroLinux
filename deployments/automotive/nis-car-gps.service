@@ -1,0 +1,19 @@
+[Unit]
+Description=NIS Car GPS Agent
+After=network.target redis.service
+Wants=redis.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/NeuroLinux/deployments/automotive
+ExecStart=/usr/bin/python3 /home/pi/NeuroLinux/deployments/automotive/gps_agent.py
+Restart=on-failure
+RestartSec=5
+Environment=REDIS_HOST=localhost
+Environment=REDIS_PORT=6379
+Environment=GPS_PORT=/dev/ttyUSB0
+Environment=GPS_BAUDRATE=9600
+
+[Install]
+WantedBy=multi-user.target

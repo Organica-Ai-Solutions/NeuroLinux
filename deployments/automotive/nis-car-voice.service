@@ -1,0 +1,18 @@
+[Unit]
+Description=NIS Car Voice Agent
+After=network.target redis.service sound.target
+Wants=redis.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/NeuroLinux/deployments/automotive
+ExecStart=/usr/bin/python3 /home/pi/NeuroLinux/deployments/automotive/voice_agent.py
+Restart=on-failure
+RestartSec=5
+Environment=REDIS_HOST=localhost
+Environment=REDIS_PORT=6379
+Environment=VOSK_MODEL=/home/pi/vosk-model-small-en-us
+
+[Install]
+WantedBy=multi-user.target

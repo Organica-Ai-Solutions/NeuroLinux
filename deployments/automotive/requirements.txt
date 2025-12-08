@@ -1,0 +1,26 @@
+# NIS Car - OBD-II Agent Dependencies
+python-can>=4.0.0
+aiokafka>=0.8.0
+redis>=4.5.0
+
+# Telemetry Server
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+websockets>=12.0
+
+# GPS Agent
+pyserial>=3.5
+pyserial-asyncio>=0.6
+gps>=3.19  # gpsd client (optional)
+
+# Camera Agent
+opencv-python>=4.8.0
+numpy>=1.24.0
+
+# Voice Agent
+sounddevice>=0.4.6
+vosk>=0.3.45
+pyttsx3>=2.90
+
+# Agent Manager
+psutil>=5.9.0
