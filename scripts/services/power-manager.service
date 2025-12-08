@@ -1,0 +1,26 @@
+[Unit]
+Description=NeuroLinux Power Manager
+After=network.target redis.service
+Before=shutdown.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 /opt/neurolinux/scripts/power_manager.py --ups auto
+Restart=always
+RestartSec=5
+
+# Environment
+Environment=PYTHONUNBUFFERED=1
+Environment=SHUTDOWN_BATTERY_PERCENT=10
+Environment=WARNING_BATTERY_PERCENT=25
+Environment=IGNITION_SHUTDOWN_DELAY=30
+EnvironmentFile=-/etc/neurolinux/power.env
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=neurolinux-power
+
+[Install]
+WantedBy=multi-user.target

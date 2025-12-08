@@ -1,0 +1,36 @@
+# NeuroLinux Voice Agent Image
+# Whisper STT + TTS (~4GB)
+# Build: docker build -f Dockerfile.voice -t neurolinux/voice:latest .
+
+FROM neurolinux/core:latest AS voice
+
+USER root
+
+# Install audio system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    libsndfile1 \
+    portaudio19-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+# Voice-specific Python packages
+COPY docker/requirements/voice.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt
+
+USER neurolinux
+
+# Models mounted at runtime (Whisper models are large)
+VOLUME ["/app/models/whisper", "/app/models/tts"]
+
+ENV NEUROLINUX_AGENT_TYPE=voice
+ENV WHISPER_MODEL_PATH=/app/models/whisper
+ENV TTS_MODEL_PATH=/app/models/tts
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+    CMD curl -f http://localhost:8002/health || exit 1
+
+EXPOSE 8002
+
+CMD ["python", "-m", "src.agents.voice_agent"]

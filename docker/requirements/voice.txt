@@ -1,0 +1,23 @@
+# NeuroLinux Voice Agent Requirements (~3GB installed)
+# Whisper STT + TTS
+
+# PyTorch (CPU-only for edge)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.4.0,<3.0.0
+torchaudio>=2.4.0,<3.0.0
+
+# Speech-to-Text
+faster-whisper>=1.0.0,<2.0.0
+ctranslate2>=4.4.0,<5.0.0
+
+# Audio Processing
+librosa>=0.10.0,<1.0.0
+soundfile>=0.12.0,<1.0.0
+pydub>=0.25.0,<1.0.0
+resampy>=0.4.0,<1.0.0
+
+# Text-to-Speech (lightweight)
+gTTS>=2.5.0,<3.0.0
+
+# Numpy for audio arrays
+numpy>=1.26.0,<2.0.0

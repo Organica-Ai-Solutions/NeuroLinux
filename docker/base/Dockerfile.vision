@@ -1,0 +1,41 @@
+# NeuroLinux Vision Agent Image
+# YOLO/OpenCV for computer vision (~3GB)
+# Build: docker build -f Dockerfile.vision -t neurolinux/vision:latest .
+
+FROM neurolinux/core:latest AS vision
+
+USER root
+
+# Install OpenCV system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+# Vision-specific Python packages
+COPY docker/requirements/vision.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt
+
+# Pre-download YOLO model to cache (optional - can mount instead)
+# RUN python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')"
+
+USER neurolinux
+
+# Models mounted at runtime
+VOLUME ["/app/models/vision"]
+
+ENV NEUROLINUX_AGENT_TYPE=vision
+ENV YOLO_MODEL_PATH=/app/models/vision/yolov8n.pt
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8001/health || exit 1
+
+EXPOSE 8001
+
+CMD ["python", "-m", "src.agents.vision_agent"]

@@ -1,0 +1,27 @@
+[Unit]
+Description=NIS Car LTE Connectivity Agent
+After=network.target ModemManager.service
+Wants=ModemManager.service
+PartOf=nis-car.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/neurolinux/automotive
+ExecStart=/usr/bin/python3 /opt/neurolinux/automotive/lte_agent.py
+Restart=always
+RestartSec=10
+
+# Environment
+Environment=PYTHONUNBUFFERED=1
+Environment=NIS_HUB_URL=https://hub.neurolinux.io
+Environment=LTE_APN=internet
+EnvironmentFile=-/etc/neurolinux/lte.env
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nis-car-lte
+
+[Install]
+WantedBy=multi-user.target

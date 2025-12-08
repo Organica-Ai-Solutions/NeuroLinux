@@ -1,0 +1,55 @@
+# NeuroLinux Jetson Requirements
+# Optimized for Jetson Orin Nano with GPU acceleration
+# Note: PyTorch comes pre-installed in L4T base image
+
+# Web Framework
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+pydantic>=2.9.0,<3.0.0
+
+# Async & Networking
+aiohttp>=3.10.0,<4.0.0
+httpx>=0.27.0,<1.0.0
+websockets>=13.0.0,<14.0.0
+
+# Message Queue
+redis>=5.0.0,<6.0.0
+aiokafka>=0.11.0,<1.0.0
+
+# Computer Vision (GPU-accelerated)
+opencv-python>=4.10.0,<5.0.0
+ultralytics>=8.3.0,<9.0.0
+pillow>=11.0.0,<12.0.0
+
+# Audio Processing
+faster-whisper>=1.0.0,<2.0.0
+librosa>=0.10.0,<1.0.0
+soundfile>=0.12.0,<1.0.0
+
+# LLM & Transformers (GPU-optimized)
+transformers>=4.46.0,<5.0.0
+accelerate>=1.0.0,<2.0.0
+huggingface_hub>=0.26.0,<1.0.0
+bitsandbytes>=0.44.0,<1.0.0
+
+# Vector Store
+chromadb>=0.5.0,<1.0.0
+sentence-transformers>=3.2.0,<4.0.0
+
+# Scientific
+numpy>=1.26.0,<2.0.0
+scipy>=1.14.0,<2.0.0
+pandas>=2.2.0,<3.0.0
+scikit-learn>=1.5.0,<2.0.0
+
+# Utilities
+python-dotenv>=1.0.0,<2.0.0
+structlog>=24.0.0,<25.0.0
+orjson>=3.10.0,<4.0.0
+
+# Monitoring
+prometheus-client>=0.21.0,<1.0.0
+psutil>=6.0.0,<7.0.0
+
+# CAN Bus
+python-can>=4.4.0,<5.0.0

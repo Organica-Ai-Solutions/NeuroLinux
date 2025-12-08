@@ -1,0 +1,29 @@
+# NeuroLinux Reasoning Agent Image
+# LLM inference with Transformers (~5GB)
+# Build: docker build -f Dockerfile.reasoning -t neurolinux/reasoning:latest .
+
+FROM neurolinux/core:latest AS reasoning
+
+USER root
+
+# Reasoning-specific Python packages
+COPY docker/requirements/reasoning.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt
+
+USER neurolinux
+
+# Models mounted at runtime (LLMs are huge)
+VOLUME ["/app/models/llm", "/app/models/embeddings"]
+
+ENV NEUROLINUX_AGENT_TYPE=reasoning
+ENV LLM_MODEL_PATH=/app/models/llm
+ENV EMBEDDING_MODEL_PATH=/app/models/embeddings
+ENV HF_HOME=/app/models/huggingface
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD curl -f http://localhost:8003/health || exit 1
+
+EXPOSE 8003
+
+CMD ["python", "-m", "src.agents.reasoning_agent"]

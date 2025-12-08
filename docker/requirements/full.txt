@@ -1,0 +1,29 @@
+# NeuroLinux Full Requirements (~10GB installed)
+# All agents combined - for development/testing only
+# Production should use individual agent images!
+
+# Include all modular requirements
+-r core.txt
+-r vision.txt
+-r voice.txt
+-r reasoning.txt
+
+# Additional full-stack dependencies
+
+# CAN Bus (Automotive)
+python-can>=4.4.0,<5.0.0
+
+# Database
+sqlalchemy>=2.0.0,<3.0.0
+
+# Visualization (dev only)
+matplotlib>=3.9.0,<4.0.0
+plotly>=5.24.0,<6.0.0
+
+# Testing
+pytest>=8.3.0,<9.0.0
+pytest-asyncio>=0.24.0,<1.0.0
+
+# Web scraping (for research agent)
+beautifulsoup4>=4.12.0,<5.0.0
+duckduckgo-search>=6.3.0,<7.0.0

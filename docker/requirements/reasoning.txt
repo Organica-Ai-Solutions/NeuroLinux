@@ -1,0 +1,29 @@
+# NeuroLinux Reasoning Agent Requirements (~4GB installed)
+# LLM inference + embeddings
+
+# PyTorch (CPU-only for edge)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.4.0,<3.0.0
+
+# Transformers & LLM
+transformers>=4.46.0,<5.0.0
+tokenizers>=0.20.0,<1.0.0
+accelerate>=1.0.0,<2.0.0
+huggingface_hub>=0.26.0,<1.0.0
+
+# Vector Store & Embeddings
+chromadb>=0.5.0,<1.0.0
+sentence-transformers>=3.2.0,<4.0.0
+
+# LangChain (minimal)
+langchain-core>=0.3.0,<1.0.0
+
+# OpenAI API (for cloud fallback)
+openai>=1.50.0,<2.0.0
+tiktoken>=0.8.0,<1.0.0
+
+# Scientific
+numpy>=1.26.0,<2.0.0
+scipy>=1.14.0,<2.0.0
+pandas>=2.2.0,<3.0.0
+scikit-learn>=1.5.0,<2.0.0
