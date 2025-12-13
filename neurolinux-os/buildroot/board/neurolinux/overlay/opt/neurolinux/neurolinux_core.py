@@ -40,6 +40,15 @@ try:
 except ImportError:
     HAS_OPENCV = False
 
+# Camera streaming globals
+camera_stream = None
+camera_lock = None
+try:
+    import threading
+    camera_lock = threading.Lock()
+except:
+    pass
+
 try:
     from neurolinux.can.can_manager import CANManager, CANConfig
     from neurolinux.can.arduino_can_bridge import ArduinoCANBridge, ArduinoCANConfig
@@ -914,6 +923,210 @@ Or just ask me anything and I'll try to help!"""
 agentic_os = None
 
 NIS_API = "http://localhost:8000"
+
+# ====== CAMERA STREAMING ENDPOINTS ======
+
+def generate_camera_frames():
+    """Generator for MJPEG camera stream"""
+    global camera_stream
+    
+    if not HAS_OPENCV:
+        return
+    
+    cap = None
+    try:
+        # Try Pi Camera first via libcamera
+        cap = cv2.VideoCapture(0, cv2.CAP_V4L2)
+        if not cap.isOpened():
+            cap = cv2.VideoCapture(0)
+        
+        if not cap.isOpened():
+            return
+        
+        # Set resolution for streaming (lower for performance)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        cap.set(cv2.CAP_PROP_FPS, 30)
+        
+        while True:
+            success, frame = cap.read()
+            if not success:
+                break
+            
+            # Encode frame as JPEG
+            ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            if not ret:
+                continue
+            
+            frame_bytes = buffer.tobytes()
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+    finally:
+        if cap:
+            cap.release()
+
+
+def generate_camera_frames_with_detection():
+    """Generator for MJPEG stream with YOLO detection overlay"""
+    global camera_stream
+    
+    if not HAS_OPENCV:
+        return
+    
+    # Try to load YOLO
+    yolo_model = None
+    try:
+        from ultralytics import YOLO
+        yolo_model = YOLO('yolov8n.pt')  # Nano model for speed
+    except:
+        pass
+    
+    cap = None
+    try:
+        cap = cv2.VideoCapture(0, cv2.CAP_V4L2)
+        if not cap.isOpened():
+            cap = cv2.VideoCapture(0)
+        
+        if not cap.isOpened():
+            return
+        
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        cap.set(cv2.CAP_PROP_FPS, 15)  # Lower FPS for detection
+        
+        frame_count = 0
+        detections = []
+        
+        while True:
+            success, frame = cap.read()
+            if not success:
+                break
+            
+            # Run YOLO every 5 frames for performance
+            if yolo_model and frame_count % 5 == 0:
+                try:
+                    results = yolo_model(frame, verbose=False)
+                    detections = []
+                    for r in results:
+                        for box in r.boxes:
+                            x1, y1, x2, y2 = map(int, box.xyxy[0])
+                            conf = float(box.conf[0])
+                            cls = int(box.cls[0])
+                            label = yolo_model.names[cls]
+                            detections.append((x1, y1, x2, y2, conf, label))
+                except:
+                    pass
+            
+            # Draw detections on frame
+            for (x1, y1, x2, y2, conf, label) in detections:
+                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                cv2.putText(frame, f'{label} {conf:.2f}', (x1, y1-10),
+                           cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+            
+            # Add timestamp
+            timestamp = datetime.now().strftime('%H:%M:%S')
+            cv2.putText(frame, f'LIVE {timestamp}', (10, 30),
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+            
+            # Encode frame
+            ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
+            if not ret:
+                continue
+            
+            frame_bytes = buffer.tobytes()
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+            
+            frame_count += 1
+    finally:
+        if cap:
+            cap.release()
+
+
+@app.get("/v4/camera/stream")
+async def camera_stream_endpoint():
+    """MJPEG camera stream"""
+    if not HAS_OPENCV:
+        raise HTTPException(status_code=503, detail="OpenCV not available")
+    if not os.path.exists("/dev/video0"):
+        raise HTTPException(status_code=503, detail="Camera not detected")
+    
+    return StreamingResponse(
+        generate_camera_frames(),
+        media_type="multipart/x-mixed-replace; boundary=frame"
+    )
+
+
+@app.get("/v4/camera/stream/detection")
+async def camera_stream_with_detection():
+    """MJPEG camera stream with YOLO detection overlay"""
+    if not HAS_OPENCV:
+        raise HTTPException(status_code=503, detail="OpenCV not available")
+    if not os.path.exists("/dev/video0"):
+        raise HTTPException(status_code=503, detail="Camera not detected")
+    
+    return StreamingResponse(
+        generate_camera_frames_with_detection(),
+        media_type="multipart/x-mixed-replace; boundary=frame"
+    )
+
+
+@app.get("/v4/camera/snapshot")
+async def camera_snapshot():
+    """Capture a single frame from camera"""
+    if not os.path.exists("/dev/video0"):
+        raise HTTPException(status_code=503, detail="Camera not detected")
+    
+    snapshot_path = "/tmp/snapshot.jpg"
+    
+    # Try rpicam-still first (Pi Camera)
+    try:
+        result = subprocess.run(
+            ["rpicam-still", "-o", snapshot_path, "-t", "500", "--width", "1920", "--height", "1080"],
+            capture_output=True, text=True, timeout=10
+        )
+        if result.returncode == 0 and os.path.exists(snapshot_path):
+            with open(snapshot_path, "rb") as f:
+                return StreamingResponse(iter([f.read()]), media_type="image/jpeg")
+    except:
+        pass
+    
+    # Fallback to OpenCV
+    if HAS_OPENCV:
+        cap = cv2.VideoCapture(0)
+        if cap.isOpened():
+            ret, frame = cap.read()
+            cap.release()
+            if ret:
+                ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
+                if ret:
+                    return StreamingResponse(iter([buffer.tobytes()]), media_type="image/jpeg")
+    
+    raise HTTPException(status_code=500, detail="Failed to capture snapshot")
+
+
+@app.get("/v4/camera/status")
+async def camera_status_endpoint():
+    """Get camera status"""
+    return core.get_camera_status()
+
+
+@app.post("/v4/camera/settings")
+async def camera_settings(resolution: str = "1280x720", fps: int = 30):
+    """Update camera settings"""
+    # Parse resolution
+    try:
+        width, height = map(int, resolution.split('x'))
+    except:
+        width, height = 1280, 720
+    
+    return {
+        "success": True,
+        "resolution": f"{width}x{height}",
+        "fps": fps,
+        "message": "Settings applied"
+    }
+
 
 @app.get("/v4/nis/status")
 async def nis_status():

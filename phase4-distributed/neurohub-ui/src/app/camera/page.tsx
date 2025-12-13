@@ -217,12 +217,20 @@ export default function CameraPage() {
                 <div className="relative aspect-video bg-black rounded-lg overflow-hidden">
                   {streaming ? (
                     <>
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="text-green-500 font-mono text-sm">
-                          LIVE • {settings.resolution} @ {settings.fps}fps
-                        </div>
+                      {/* Real MJPEG Stream from Pi Camera */}
+                      <img 
+                        src={`${getApiBase()}/v4/camera/stream`}
+                        alt="Live Camera Feed"
+                        className="w-full h-full object-contain"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                      <div className="absolute top-2 left-2 bg-red-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
+                        <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
+                        LIVE • {settings.resolution} @ {settings.fps}fps
                       </div>
-                      {/* Detection overlays */}
+                      {/* Detection overlays - these come from the stream with YOLO */}
                       {detections.map((det, i) => (
                         <div
                           key={i}
@@ -284,14 +292,52 @@ export default function CameraPage() {
 
         {/* YOLO Detection Tab */}
         <TabsContent value="detection" className="space-y-4">
+          {/* Live Detection Stream */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2">
+                <Eye className="h-5 w-5" />
+                Live Detection Feed
+              </CardTitle>
+              <CardDescription>Real-time YOLO detection overlay on camera stream</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="relative aspect-video bg-black rounded-lg overflow-hidden">
+                {settings.yoloEnabled ? (
+                  <>
+                    <img 
+                      src={`${getApiBase()}/v4/camera/stream/detection`}
+                      alt="YOLO Detection Feed"
+                      className="w-full h-full object-contain"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '';
+                      }}
+                    />
+                    <div className="absolute top-2 left-2 bg-green-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
+                      <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
+                      YOLO Active • {settings.modelSize}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-center h-full text-muted-foreground">
+                    <div className="text-center">
+                      <Eye className="h-16 w-16 mx-auto mb-4 opacity-30" />
+                      <p>Enable YOLO detection to see live feed</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Eye className="h-5 w-5" />
-                  YOLO Object Detection
+                  <Settings className="h-5 w-5" />
+                  Detection Settings
                 </CardTitle>
-                <CardDescription>Real-time object detection using YOLOv8</CardDescription>
+                <CardDescription>Configure YOLOv8 detection parameters</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between">
