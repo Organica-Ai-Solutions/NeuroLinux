@@ -2,6 +2,70 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.1] - 2025-12-13
+
+### 🔒 Safety & Accountability Release
+
+> **What this enables:** NeuroLinux now provides full audit trails, command safety classification, and health-gated OTA updates — making it suitable for environments where accountability and failure recovery matter.
+
+#### Added
+- ✅ **Permissioned Cognition** - Command safety classification system
+  - `SafetyLevel` enum: safe, privileged, hardware, critical
+  - All commands classified and logged with safety level
+  - Critical actions require explicit confirmation
+- ✅ **Audit Logging with Causality Tracking**
+  - Every command logged with `audit_id`, timestamp, duration, rationale
+  - Causality chains explain "why did this happen?"
+  - Persistent logging to `/var/log/neurolinux/audit.jsonl`
+- ✅ **Explainability Endpoints**
+  - `GET /v4/explainability/action/{action}` - Explain what any action does
+  - `GET /v4/audit/causality/{id}` - Trace decision chains
+  - `GET /v4/safety/levels` - View all safety classifications
+- ✅ **Health-Gated OTA Updates**
+  - Pre-update health checks (CPU, memory, disk, temperature)
+  - Updates blocked if system unhealthy (>90% CPU/mem, >95% disk, >80°C)
+  - Confirmation flow for all OTA operations
+  - Rollback endpoint for failed updates
+- ✅ **Camera Streaming** - Real MJPEG stream from Pi Camera 3
+  - `picamera2` integration for Pi Camera 3 (IMX708)
+  - Test pattern fallback when camera unavailable
+  - Live stream at `/v4/camera/stream`
+
+#### Changed
+- 📝 README reframed as "Agentic AI Operating Layer" (not OS)
+- 📝 Added "What This Is / What This Is Not" section
+- 📝 Added API command safety levels table
+- 📝 Added OTA safety guarantees documentation
+- 🔧 All chat commands now return `audit_id` and `safety_level`
+
+#### Documentation
+- ✅ Created `docs/SAFETY.md` - Threat model, safety levels, OTA guarantees
+- ✅ Updated `docs/API.md` - Added safety level classifications
+- ✅ Updated `docs/architecture.md` - Component responsibilities clarified
+- 🗑️ Removed 11 outdated progress/milestone docs (~91KB)
+
+#### New API Endpoints
+| Endpoint | Description |
+|----------|-------------|
+| `GET /v4/audit/recent` | Recent audit log entries |
+| `GET /v4/audit/entry/{id}` | Specific entry details |
+| `GET /v4/audit/causality/{id}` | Causality chain for explainability |
+| `GET /v4/permissions/pending` | Pending confirmation requests |
+| `POST /v4/permissions/confirm/{id}` | Confirm critical action |
+| `GET /v4/safety/levels` | Command safety classifications |
+| `GET /v4/explainability/action/{action}` | Explain action implications |
+| `GET /v4/ota/health` | Pre-update health check |
+| `POST /v4/ota/update` | Health-gated update with confirmation |
+| `POST /v4/ota/rollback/{component}` | Rollback to previous version |
+| `GET /v4/camera/stream` | Live MJPEG camera stream |
+
+#### Known Limitations
+- BitNet service runs in simulation mode (no model loaded by default)
+- CAN bus requires Arduino MCP2515 hardware to be connected
+- Camera streaming requires physical ribbon cable to be properly seated
+
+---
+
 ## [0.5.0] - 2025-11-09
 
 ### 🎉 Major Release - Production Ready
