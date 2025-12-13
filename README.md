@@ -1,6 +1,6 @@
 # NeuroLinux
 
-> **The World's First Agentic AI Operating System** — A neuro-inspired OS powered by NIS Protocol v4.0 for edge robotics, cognitive computing, and autonomous AI systems.
+> **An Agentic AI Operating Layer for Linux-Based Edge Systems** — A neuro-inspired, AI-native control plane built on NIS Protocol v4.0 for edge robotics, cognitive computing, and autonomous AI systems.
 
 [![Version](https://img.shields.io/badge/version-0.5.0--alpha-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
 [![NIS Protocol](https://img.shields.io/badge/NIS%20Protocol-v4.0.1-green.svg)](https://github.com/Organica-Ai-Solutions/NIS_Protocol)
@@ -8,7 +8,31 @@
 
 ## 🎯 Vision
 
-NeuroLinux is the **"Linux of intelligent systems"** — control your entire system with natural language, powered by real AI (Anthropic Claude, OpenAI, Google, and more via NIS Protocol).
+NeuroLinux turns Linux-based edge devices into **AI-operable systems**, where cognition is a first-class runtime, not an add-on. Control your entire system with natural language, powered by real AI (Anthropic Claude, OpenAI, Google, and more via NIS Protocol).
+
+## 📖 What This Is / What This Is Not
+
+### ✅ What NeuroLinux IS
+
+| Capability | Description |
+|------------|-------------|
+| **Agentic Control Plane** | Natural language → system action with accountability |
+| **Cognitive Supervisor** | AI-native init system that understands *why* things happen |
+| **Multi-Agent Runtime** | 5 specialized agents with bounded domains |
+| **Hardware Abstraction** | Unified interface to CAN bus, cameras, sensors |
+| **Intent → Action Bridge** | Operator expresses intent, system executes safely |
+
+### ❌ What NeuroLinux is NOT
+
+| Not This | Explanation |
+|----------|-------------|
+| A replacement kernel | We build *on* Linux, not *instead of* it |
+| A ROS2 competitor | ROS2 handles control loops; we handle cognition |
+| AGI or consciousness | Just systems getting incrementally more capable |
+| Magic | Every action has a trace, every decision has a rationale |
+
+**The honest elevator pitch:**
+> Linux runs the machine. NeuroLinux runs *why* the machine does things.
 
 ## ✨ Features
 
@@ -53,9 +77,9 @@ npm install && npm run dev
 
 ## 📋 Architecture
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────┐
-│                    NeuroLinux OS                            │
+│                    NeuroLinux Stack                         │
 ├─────────────────────────────────────────────────────────────┤
 │  NeuroHub UI (React/Next.js)          Port 3000            │
 │  NeuroLinux Core (FastAPI)            Port 8080            │
@@ -69,6 +93,27 @@ npm install && npm run dev
 └─────────────────────────────────────────────────────────────┘
 ```
 
+### Component Responsibilities
+
+| Layer | Role |
+|-------|------|
+| **NeuroLinux Core** | Privileged mediation layer between Linux system resources and NIS Protocol's cognitive agents |
+| **NIS Protocol** | Orchestrates cognition, routes intent to agents, maintains context and history |
+| **Agents** | Bounded-domain executors (each agent has a narrow worldview, reports up, asks permission to cross domains) |
+| **Infrastructure** | Message transport (Kafka), state (Redis), containerization (Docker) |
+
+### Agent Architecture (Neuro-Inspired)
+
+| Agent | Biological Analog | Domain |
+|-------|-------------------|--------|
+| CAN Bus | Peripheral nervous system | Vehicle/robot communication |
+| Camera | Sensory cortex | Visual input processing |
+| Vision | Visual processing | Object detection, scene understanding |
+| Robotics | Motor cortex | Physical actuation commands |
+| Data Collector | Memory encoding | Metrics, logs, telemetry |
+
+> **Design principle:** Agents are isolated, report upward, and never talk sideways without permission. This prevents chaos and enables future sandboxing.
+
 ## 🛠️ Services
 
 | Service | Port | Description |
@@ -80,7 +125,16 @@ npm install && npm run dev
 
 ## 📡 API Endpoints
 
+### Command Safety Levels
+
+| Level | Commands | Description |
+|-------|----------|-------------|
+| 🟢 **Safe** | `system status`, `list services`, `help`, metrics | Read-only, no side effects |
+| 🟡 **Privileged** | `restart <service>`, `run command`, OTA | Mutates state, requires confirmation |
+| 🔴 **Hardware-Critical** | CAN send, robotics commands | Direct hardware control |
+
 ### Agentic AI
+
 ```bash
 # Natural language commands
 POST /v4/nis/chat?message=<command>
@@ -94,6 +148,7 @@ POST /v4/nis/chat?message=<command>
 ```
 
 ### System
+
 ```bash
 GET  /health                    # Health check
 GET  /v4/system/metrics         # System metrics
@@ -102,24 +157,36 @@ GET  /v4/agents                 # List AI agents
 ```
 
 ### Hardware
+
 ```bash
 GET  /v4/can/status             # CAN bus status
 POST /v4/can/connect            # Connect to CAN
 POST /v4/can/send               # Send CAN message
 GET  /v4/camera/status          # Camera status
+GET  /v4/camera/stream          # MJPEG live stream
 POST /v4/camera/snapshot        # Take snapshot
 ```
 
 ### OTA Updates
+
 ```bash
 GET  /v4/ota/status             # Update status
 GET  /v4/ota/check              # Check for updates
 POST /v4/ota/backup/{component} # Backup component
 ```
 
+### OTA Safety Guarantees
+
+| Guarantee | Implementation |
+|-----------|----------------|
+| **Atomic Updates** | Components update as a unit or not at all |
+| **Rollback Strategy** | Automatic rollback on health check failure |
+| **Staged Deployment** | Backup → Update → Verify → Commit |
+| **Health-Gated** | Updates blocked if system unhealthy |
+
 ## 📁 Project Structure
 
-```
+```text
 NeuroLinux/
 ├── phase4-distributed/
 │   └── neurohub-ui/           # React/Next.js dashboard
@@ -170,6 +237,19 @@ ssh pi@neurolinux.local "sudo systemctl restart neurohub-ui"
 - [docs/API.md](docs/API.md) - API reference
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - System architecture
 - [docs/HARDWARE.md](docs/HARDWARE.md) - Hardware setup
+
+## 🗺️ Roadmap
+
+| Phase | Feature | Status |
+|-------|---------|--------|
+| ✅ v0.5 | Core agentic control, dashboard, 5 agents | Complete |
+| 🔄 v0.6 | Permissioned cognition ("agent may observe but not act") | In Progress |
+| 📋 v0.7 | Explainability hooks (every action has a trace) | Planned |
+| 📋 v0.8 | Multi-device coordination (edge swarm) | Planned |
+| 📋 v0.9 | Offline-first intelligence (degraded but functional without cloud) | Planned |
+| 📋 v1.0 | Production-ready with safety certifications | Planned |
+
+**Target platforms:** Raspberry Pi 5 (current), Jetson, x86 edge devices, industrial ARM targets (planned).
 
 ## 🤝 Contributing
 
