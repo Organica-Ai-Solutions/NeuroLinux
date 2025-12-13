@@ -1,11 +1,12 @@
 "use client"
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Terminal, Send, Trash2 } from "lucide-react"
-import { useState, useRef, useEffect } from "react"
+import { Badge } from "@/components/ui/badge"
+import { Terminal, Send, Trash2, History, Shield, Clock } from "lucide-react"
+import { useState, useRef, useEffect, useCallback } from "react"
 
 // Dynamic API URL based on current hostname
 const getApiBase = () => {
@@ -16,15 +17,28 @@ const getApiBase = () => {
 }
 const API_BASE = getApiBase()
 
+interface AuditEntry {
+  id: string
+  timestamp: string
+  command: string
+  action: string
+  safety_level: string
+  success: boolean
+}
+
 export default function TerminalPage() {
   const [command, setCommand] = useState("")
   const [loading, setLoading] = useState(false)
   const [history, setHistory] = useState([
-    { type: 'system', text: 'NeuroLinux Terminal v0.5.0' },
-    { type: 'system', text: 'Connected to Agentic AI OS' },
+    { type: 'system', text: 'NeuroLinux Terminal v0.5.1' },
+    { type: 'system', text: 'Connected to Agentic AI OS with Audit Logging' },
     { type: 'system', text: 'Type commands or natural language. Try: "help", "system status", "list agents"' },
   ])
+  const [commandHistory, setCommandHistory] = useState<string[]>([])
+  const [historyIndex, setHistoryIndex] = useState(-1)
+  const [auditLog, setAuditLog] = useState<AuditEntry[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -32,9 +46,51 @@ export default function TerminalPage() {
     }
   }, [history])
 
+  // Fetch audit log
+  useEffect(() => {
+    const fetchAudit = async () => {
+      try {
+        const resp = await fetch(`${API_BASE}/v4/audit/recent?limit=10`)
+        const data = await resp.json()
+        setAuditLog(data.entries || [])
+      } catch (e) {
+        console.error('Failed to fetch audit log:', e)
+      }
+    }
+    fetchAudit()
+    const interval = setInterval(fetchAudit, 5000)
+    return () => clearInterval(interval)
+  }, [])
+
+  // Handle up/down arrow for command history
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (commandHistory.length > 0 && historyIndex < commandHistory.length - 1) {
+        const newIndex = historyIndex + 1
+        setHistoryIndex(newIndex)
+        setCommand(commandHistory[commandHistory.length - 1 - newIndex])
+      }
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      if (historyIndex > 0) {
+        const newIndex = historyIndex - 1
+        setHistoryIndex(newIndex)
+        setCommand(commandHistory[commandHistory.length - 1 - newIndex])
+      } else if (historyIndex === 0) {
+        setHistoryIndex(-1)
+        setCommand('')
+      }
+    }
+  }, [commandHistory, historyIndex])
+
   const executeCommand = async (cmd: string) => {
     setLoading(true)
     setHistory(prev => [...prev, { type: 'input', text: `$ ${cmd}` }])
+    
+    // Add to command history
+    setCommandHistory(prev => [...prev, cmd])
+    setHistoryIndex(-1)
     
     try {
       // Use the agentic AI to process commands
@@ -42,6 +98,11 @@ export default function TerminalPage() {
         method: 'POST'
       })
       const data = await response.json()
+      
+      // Show safety level and audit ID
+      if (data.audit_id) {
+        setHistory(prev => [...prev, { type: 'system', text: `[${data.safety_level || 'safe'}] audit:${data.audit_id}` }])
+      }
       
       // Parse the response
       const output = data.response || data.error || JSON.stringify(data)
@@ -117,9 +178,11 @@ export default function TerminalPage() {
           <form onSubmit={handleSubmit} className="border-t border-zinc-800 p-4 flex gap-2">
             <span className="text-green-500 font-mono">$</span>
             <Input
+              ref={inputRef}
               value={command}
               onChange={(e) => setCommand(e.target.value)}
-              placeholder="Enter command..."
+              onKeyDown={handleKeyDown}
+              placeholder="Enter command... (↑↓ for history)"
               className="flex-1 bg-transparent border-none text-zinc-300 font-mono focus-visible:ring-0"
             />
             <Button type="submit" size="sm">
@@ -129,37 +192,86 @@ export default function TerminalPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Quick Commands</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-2">
-            {[
-              'system status',
-              'list services',
-              'list agents',
-              'temperature',
-              'cpu usage',
-              'memory usage',
-              'camera status',
-              'run command uptime',
-              'run command df -h',
-              'help',
-            ].map((cmd) => (
-              <Button 
-                key={cmd} 
-                variant="outline" 
-                size="sm"
-                onClick={() => executeCommand(cmd)}
-                disabled={loading}
-              >
-                {cmd}
-              </Button>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Terminal className="h-4 w-4" />
+              Quick Commands
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2">
+              {[
+                'system status',
+                'list services',
+                'list agents',
+                'temperature',
+                'cpu usage',
+                'memory usage',
+                'camera status',
+                'run command uptime',
+                'run command df -h',
+                'help',
+              ].map((cmd) => (
+                <Button 
+                  key={cmd} 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => executeCommand(cmd)}
+                  disabled={loading}
+                >
+                  {cmd}
+                </Button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <History className="h-4 w-4" />
+              Audit Log
+            </CardTitle>
+            <CardDescription>Recent command executions with safety levels</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[200px]">
+              <div className="space-y-2">
+                {auditLog.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No audit entries yet</p>
+                ) : (
+                  auditLog.map((entry) => (
+                    <div key={entry.id} className="flex items-center justify-between p-2 rounded border text-sm">
+                      <div className="flex items-center gap-2">
+                        <Badge variant={
+                          entry.safety_level === 'safe' ? 'default' :
+                          entry.safety_level === 'privileged' ? 'secondary' :
+                          entry.safety_level === 'critical' ? 'destructive' : 'outline'
+                        }>
+                          {entry.safety_level}
+                        </Badge>
+                        <span className="font-mono text-xs truncate max-w-[150px]">{entry.command}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {entry.success ? (
+                          <Shield className="h-3 w-3 text-green-500" />
+                        ) : (
+                          <Shield className="h-3 w-3 text-red-500" />
+                        )}
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(entry.timestamp).toLocaleTimeString()}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }
