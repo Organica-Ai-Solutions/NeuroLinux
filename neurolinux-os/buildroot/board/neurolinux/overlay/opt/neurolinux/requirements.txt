@@ -1,0 +1,37 @@
+# NeuroLinux Python Requirements
+# Core AI/ML packages for edge deployment
+
+# Core
+numpy>=1.24.0
+pillow>=10.0.0
+
+# Serial/Hardware
+pyserial>=3.5
+
+# Web/API
+fastapi>=0.100.0
+uvicorn>=0.23.0
+httpx>=0.24.0
+
+# Async
+aiofiles>=23.0.0
+
+# Configuration
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+toml>=0.10.0
+
+# Logging
+structlog>=23.0.0
+
+# Optional: Vision (install separately due to size)
+# opencv-python-headless>=4.8.0
+# ultralytics>=8.0.0
+
+# Optional: Audio
+# librosa>=0.10.0
+# soundfile>=0.12.0
+
+# Optional: LLM
+# transformers>=4.30.0
+# torch>=2.0.0

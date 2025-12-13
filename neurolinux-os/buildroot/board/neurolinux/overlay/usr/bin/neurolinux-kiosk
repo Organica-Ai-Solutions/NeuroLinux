@@ -1,0 +1,39 @@
+#!/bin/bash
+# NeuroLinux Kiosk Launcher
+# Starts Chromium in kiosk mode pointing to NeuroHub UI
+
+# Wait for UI service to be ready
+echo "Waiting for NeuroHub UI..."
+for i in {1..30}; do
+    if curl -s http://localhost:3000 >/dev/null 2>&1; then
+        echo "NeuroHub UI is ready"
+        break
+    fi
+    sleep 1
+done
+
+# Get kiosk URL from config or use default
+KIOSK_URL=$(grep 'kiosk_url' /etc/neurolinux/neurolinux.conf 2>/dev/null | cut -d'=' -f2 | tr -d ' ' || echo "http://localhost:3000")
+
+# Launch Chromium in kiosk mode
+exec chromium-browser \
+    --kiosk \
+    --noerrdialogs \
+    --disable-infobars \
+    --disable-session-crashed-bubble \
+    --disable-restore-session-state \
+    --no-first-run \
+    --start-fullscreen \
+    --disable-translate \
+    --disable-features=TranslateUI \
+    --disable-sync \
+    --disable-background-networking \
+    --disable-default-apps \
+    --disable-extensions \
+    --disable-component-update \
+    --disable-domain-reliability \
+    --disable-client-side-phishing-detection \
+    --autoplay-policy=no-user-gesture-required \
+    --check-for-update-interval=31536000 \
+    --ozone-platform=wayland \
+    "$KIOSK_URL"

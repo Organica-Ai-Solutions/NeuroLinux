@@ -1,5 +1,15 @@
 // NIS Protocol v4.0 API Client
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+// Use port 8080 for NeuroLinux Metrics API (real system data)
+// Dynamically determine API URL based on current hostname
+const getApiBase = () => {
+  if (typeof window !== 'undefined') {
+    // In browser - use same hostname but port 8080
+    const hostname = window.location.hostname;
+    return `http://${hostname}:8080`;
+  }
+  return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+};
+const API_BASE = getApiBase();
 
 export interface Agent {
   id: string;

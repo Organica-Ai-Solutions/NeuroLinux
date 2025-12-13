@@ -1,0 +1,12 @@
+config BR2_PACKAGE_NEUROKERNEL
+	bool "neurokernel"
+	depends on BR2_PACKAGE_PYTHON3
+	select BR2_PACKAGE_PYTHON_NUMPY
+	select BR2_PACKAGE_PYTHON_PILLOW
+	help
+	  NeuroLinux Kernel - AI Agent Runtime
+	  
+	  Manages cognitive agents, sensor fusion, and
+	  hardware abstraction for edge AI applications.
+
+	  https://github.com/Organica-Ai-Solutions/NeuroLinux

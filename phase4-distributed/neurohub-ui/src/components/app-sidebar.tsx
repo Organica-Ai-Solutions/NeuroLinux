@@ -23,7 +23,11 @@ import {
   Network,
   Package,
   Shield,
-  Brain
+  Brain,
+  Cable,
+  Camera,
+  Wrench,
+  Sparkles
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -31,8 +35,10 @@ import { Badge } from "@/components/ui/badge"
 
 const mainNavItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "Agents", url: "/agents", icon: Bot, badge: "3" },
-  { title: "Devices", url: "/devices", icon: Server, badge: "2" },
+  { title: "Agents", url: "/agents", icon: Bot, badge: "5" },
+  { title: "Devices", url: "/devices", icon: Server },
+  { title: "CAN Bus", url: "/can", icon: Cable },
+  { title: "Camera", url: "/camera", icon: Camera },
   { title: "Telemetry", url: "/telemetry", icon: Activity },
 ]
 
@@ -40,10 +46,12 @@ const systemNavItems = [
   { title: "NeuroKernel", url: "/neurokernel", icon: Cpu },
   { title: "NeuroGrid", url: "/neurogrid", icon: Network },
   { title: "NeuroStore", url: "/neurostore", icon: Package },
+  { title: "BitNet Models", url: "/models", icon: Sparkles },
 ]
 
 const toolsNavItems = [
   { title: "Terminal", url: "/terminal", icon: Terminal },
+  { title: "MCP Tools", url: "/tools", icon: Wrench },
   { title: "Security", url: "/security", icon: Shield },
   { title: "Settings", url: "/settings", icon: Settings },
 ]

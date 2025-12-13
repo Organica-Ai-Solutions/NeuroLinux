@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -7,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Badge } from "@/components/ui/badge"
 import { 
   Settings, 
   Server, 
@@ -14,10 +16,60 @@ import {
   Bell, 
   Palette,
   Save,
-  RefreshCw
+  RefreshCw,
+  CheckCircle,
+  XCircle
 } from "lucide-react"
 
+// Dynamic API URL based on current hostname
+const getApiBase = () => {
+  if (typeof window !== 'undefined') {
+    return `http://${window.location.hostname}:8080`
+  }
+  return 'http://localhost:8080'
+}
+const API_BASE = getApiBase()
+
 export default function SettingsPage() {
+  const [apiEndpoint, setApiEndpoint] = useState('http://localhost:8080')
+  const [nisEndpoint, setNisEndpoint] = useState('http://localhost:8000')
+  const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle')
+  const [systemInfo, setSystemInfo] = useState<any>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    // Fetch system info on load
+    fetch(`${API_BASE}/v4/system/metrics`)
+      .then(r => r.json())
+      .then(d => setSystemInfo(d))
+      .catch(() => {})
+  }, [])
+
+  const testConnection = async () => {
+    setConnectionStatus('testing')
+    try {
+      const resp = await fetch(`${apiEndpoint}/health`)
+      if (resp.ok) {
+        setConnectionStatus('success')
+      } else {
+        setConnectionStatus('error')
+      }
+    } catch {
+      setConnectionStatus('error')
+    }
+  }
+
+  const saveSettings = async () => {
+    setSaving(true)
+    try {
+      // Save to localStorage for now
+      localStorage.setItem('neurolinux_api_endpoint', apiEndpoint)
+      localStorage.setItem('neurolinux_nis_endpoint', nisEndpoint)
+      alert('Settings saved!')
+    } finally {
+      setSaving(false)
+    }
+  }
   return (
     <div className="space-y-6">
       <div>
@@ -70,8 +122,16 @@ export default function SettingsPage() {
                   <Input value="4.0.0" disabled />
                 </div>
                 <div className="space-y-2">
-                  <Label>Build Date</Label>
-                  <Input value="November 28, 2025" disabled />
+                  <Label>CPU Usage</Label>
+                  <Input value={systemInfo ? `${systemInfo.cpu_usage?.toFixed(1)}%` : 'Loading...'} disabled />
+                </div>
+                <div className="space-y-2">
+                  <Label>Memory Usage</Label>
+                  <Input value={systemInfo ? `${systemInfo.memory_usage?.toFixed(1)}%` : 'Loading...'} disabled />
+                </div>
+                <div className="space-y-2">
+                  <Label>Temperature</Label>
+                  <Input value={systemInfo ? `${systemInfo.temperature?.toFixed(1)}°C` : 'Loading...'} disabled />
                 </div>
                 <div className="space-y-2">
                   <Label>Target Platform</Label>
@@ -127,30 +187,28 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label>API Endpoint</Label>
-                <Input defaultValue="http://localhost:8000" />
+                <Label>NeuroLinux Core API</Label>
+                <Input value={apiEndpoint} onChange={e => setApiEndpoint(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>API Key</Label>
-                <Input type="password" placeholder="Enter API key" />
+                <Label>NIS Protocol API</Label>
+                <Input value={nisEndpoint} onChange={e => setNisEndpoint(e.target.value)} />
               </div>
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Use HTTPS</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Enable secure connection
-                  </p>
-                </div>
-                <Switch />
+              <div className="flex items-center gap-2">
+                <Label>Connection Status:</Label>
+                {connectionStatus === 'idle' && <Badge variant="outline">Not tested</Badge>}
+                {connectionStatus === 'testing' && <Badge variant="outline">Testing...</Badge>}
+                {connectionStatus === 'success' && <Badge className="bg-green-500"><CheckCircle className="h-3 w-3 mr-1" />Connected</Badge>}
+                {connectionStatus === 'error' && <Badge variant="destructive"><XCircle className="h-3 w-3 mr-1" />Failed</Badge>}
               </div>
               <div className="flex gap-2">
-                <Button variant="outline">
+                <Button variant="outline" onClick={testConnection} disabled={connectionStatus === 'testing'}>
                   <RefreshCw className="mr-2 h-4 w-4" />
                   Test Connection
                 </Button>
-                <Button>
+                <Button onClick={saveSettings} disabled={saving}>
                   <Save className="mr-2 h-4 w-4" />
-                  Save
+                  {saving ? 'Saving...' : 'Save'}
                 </Button>
               </div>
             </CardContent>

@@ -1,0 +1,28 @@
+[Unit]
+Description=NeuroLinux Kiosk Mode
+After=graphical.target neurohub-ui.service
+Wants=neurohub-ui.service
+
+[Service]
+Type=simple
+User=neuro
+Group=neuro
+Environment=DISPLAY=:0
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+ExecStartPre=/bin/sleep 3
+ExecStart=/usr/bin/chromium-browser \
+    --kiosk \
+    --noerrdialogs \
+    --disable-infobars \
+    --disable-session-crashed-bubble \
+    --disable-restore-session-state \
+    --no-first-run \
+    --start-fullscreen \
+    --ozone-platform=wayland \
+    http://localhost:3000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target

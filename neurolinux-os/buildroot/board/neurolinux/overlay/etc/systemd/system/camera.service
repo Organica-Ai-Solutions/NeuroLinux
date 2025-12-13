@@ -1,0 +1,18 @@
+[Unit]
+Description=NeuroLinux Camera Service
+After=network.target
+
+[Service]
+Type=simple
+User=neuro
+Group=video
+WorkingDirectory=/opt/neurolinux
+Environment=PYTHONPATH=/opt/neurolinux
+ExecStart=/usr/bin/python3 -m neurolinux.camera.service
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

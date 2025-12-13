@@ -1,0 +1,8 @@
+{
+  "interface": "arduino",
+  "arduino_port": "/dev/ttyACM0",
+  "longan_port": "/dev/serial0",
+  "socketcan_interface": "can0",
+  "can_bitrate": 500000,
+  "auto_connect": false
+}

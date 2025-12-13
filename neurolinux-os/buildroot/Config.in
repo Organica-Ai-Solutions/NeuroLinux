@@ -1,0 +1,10 @@
+# NeuroLinux packages configuration
+
+menu "NeuroLinux packages"
+
+source "$BR2_EXTERNAL_NEUROLINUX_PATH/package/neurokernel/Config.in"
+source "$BR2_EXTERNAL_NEUROLINUX_PATH/package/nis-protocol/Config.in"
+source "$BR2_EXTERNAL_NEUROLINUX_PATH/package/neurohub-ui/Config.in"
+source "$BR2_EXTERNAL_NEUROLINUX_PATH/package/neurolinux-can/Config.in"
+
+endmenu

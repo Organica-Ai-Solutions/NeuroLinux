@@ -26,6 +26,8 @@ const agentIcons: Record<string, React.ElementType> = {
   'Data Collector': Database,
   'Reasoning Agent': Brain,
   'Memory Agent': Brain,
+  'CAN Bus Agent': Cog,
+  'Camera Agent': Eye,
 }
 
 const statusColors: Record<string, string> = {
@@ -58,6 +60,7 @@ export default function AgentsPage() {
 
   const embodimentAgents = agents.filter(a => a.type === 'embodiment')
   const cognitiveAgents = agents.filter(a => a.type === 'cognitive')
+  const hardwareAgents = agents.filter(a => a.type === 'hardware' || a.type === 'sensor')
 
   return (
     <div className="space-y-6">
@@ -68,7 +71,19 @@ export default function AgentsPage() {
             Manage and monitor NIS Protocol v4.0 agents
           </p>
         </div>
-        <Button>
+        <Button onClick={async () => {
+          const name = prompt('Agent name:')
+          if (!name) return
+          const type = prompt('Agent type (embodiment/cognitive/hardware):') || 'embodiment'
+          try {
+            const apiBase = typeof window !== 'undefined' ? `http://${window.location.hostname}:8080` : 'http://localhost:8080'
+            await fetch(`${apiBase}/v4/nis/agents/create?name=${encodeURIComponent(name)}&agent_type=${type}`, { method: 'POST' })
+            alert(`Agent "${name}" creation requested via Genesis`)
+            window.location.reload()
+          } catch (e) {
+            alert('Failed to create agent')
+          }
+        }}>
           <Plus className="mr-2 h-4 w-4" />
           Create Agent
         </Button>
@@ -78,6 +93,7 @@ export default function AgentsPage() {
         <TabsList>
           <TabsTrigger value="all">All Agents ({agents.length})</TabsTrigger>
           <TabsTrigger value="embodiment">Embodiment ({embodimentAgents.length})</TabsTrigger>
+          <TabsTrigger value="hardware">Hardware ({hardwareAgents.length})</TabsTrigger>
           <TabsTrigger value="cognitive">Cognitive ({cognitiveAgents.length})</TabsTrigger>
         </TabsList>
 
@@ -149,6 +165,31 @@ export default function AgentsPage() {
                       {agent.name === 'Robotics Agent' && 'TMR + Inverse Kinematics for motor control'}
                       {agent.name === 'Vision Agent' && 'YOLO + WALDO for object detection'}
                       {agent.name === 'Data Collector' && '76K+ trajectories collected'}
+                    </p>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="hardware" className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {hardwareAgents.map((agent) => {
+              const Icon = agentIcons[agent.name] || Bot
+              return (
+                <Card key={agent.id}>
+                  <CardHeader className="flex flex-row items-center gap-2">
+                    <Icon className="h-5 w-5 text-primary" />
+                    <CardTitle className="text-base">{agent.name}</CardTitle>
+                    <Badge variant={agent.status === 'active' ? 'default' : 'secondary'}>
+                      {agent.status}
+                    </Badge>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm text-muted-foreground">
+                      {agent.name === 'CAN Bus Agent' && `Arduino MCP2515 on ${(agent.metrics as any)?.port || '/dev/ttyACM0'}`}
+                      {agent.name === 'Camera Agent' && `${(agent.metrics as any)?.model || 'Pi Camera'}`}
                     </p>
                   </CardContent>
                 </Card>

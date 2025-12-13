@@ -1,0 +1,9 @@
+config BR2_PACKAGE_NEUROHUB_UI
+	bool "neurohub-ui"
+	help
+	  NeuroHub Web Dashboard
+	  
+	  Next.js-based web interface for monitoring and
+	  controlling NeuroLinux agents and devices.
+
+	  https://github.com/Organica-Ai-Solutions/NeuroLinux

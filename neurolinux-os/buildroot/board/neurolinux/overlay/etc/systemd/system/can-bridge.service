@@ -1,0 +1,22 @@
+[Unit]
+Description=NeuroLinux CAN Bus Service
+After=network.target
+# Don't bind to specific device - manager handles detection
+
+[Service]
+Type=simple
+User=neuro
+Group=dialout
+WorkingDirectory=/opt/neurolinux
+Environment=PYTHONPATH=/opt/neurolinux
+ExecStart=/usr/bin/python3 -m neurolinux.can.can_service
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# Only start if CAN is configured
+ExecStartPre=/bin/sh -c 'test -f /etc/neurolinux/can.conf && grep -v "none" /etc/neurolinux/can.conf | grep -q interface_type || exit 1'
+
+[Install]
+WantedBy=multi-user.target

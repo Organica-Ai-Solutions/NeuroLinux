@@ -1,0 +1,37 @@
+# NeuroLinux Plymouth Boot Script
+# Simple text-based boot splash
+
+# Background color (dark blue)
+Window.SetBackgroundTopColor(0.10, 0.10, 0.18);
+Window.SetBackgroundBottomColor(0.05, 0.05, 0.12);
+
+# Logo text
+logo_text = "NeuroLinux";
+logo = Image.Text(logo_text, 0.0, 0.8, 1.0, 1, "Sans Bold 48");
+logo.sprite = Sprite(logo);
+logo.sprite.SetX(Window.GetWidth() / 2 - logo.GetWidth() / 2);
+logo.sprite.SetY(Window.GetHeight() / 2 - 60);
+
+# Subtitle
+subtitle_text = "Edge AI Runtime";
+subtitle = Image.Text(subtitle_text, 0.6, 0.6, 0.7, 1, "Sans 18");
+subtitle.sprite = Sprite(subtitle);
+subtitle.sprite.SetX(Window.GetWidth() / 2 - subtitle.GetWidth() / 2);
+subtitle.sprite.SetY(Window.GetHeight() / 2 + 20);
+
+# Progress indicator
+progress = 0;
+fun refresh_callback() {
+    progress++;
+    if (progress > 100) progress = 0;
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# Boot message
+fun message_callback(text) {
+    msg = Image.Text(text, 0.5, 0.5, 0.5, 1, "Sans 12");
+    msg.sprite = Sprite(msg);
+    msg.sprite.SetX(Window.GetWidth() / 2 - msg.GetWidth() / 2);
+    msg.sprite.SetY(Window.GetHeight() - 50);
+}
+Plymouth.SetMessageFunction(message_callback);

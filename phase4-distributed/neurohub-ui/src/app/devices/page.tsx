@@ -276,15 +276,27 @@ export default function DevicesPage() {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" onClick={() => window.open(`/terminal`, '_self')}>
                   <Terminal className="mr-2 h-4 w-4" />
-                  SSH
+                  Terminal
                 </Button>
-                <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" onClick={async () => {
+                  if (confirm('Reboot this device?')) {
+                    const apiBase = typeof window !== 'undefined' ? `http://${window.location.hostname}:8080` : 'http://localhost:8080'
+                    await fetch(`${apiBase}/v4/nis/chat?message=reboot`, { method: 'POST' })
+                    alert('Reboot command sent')
+                  }
+                }}>
                   <RefreshCw className="mr-2 h-4 w-4" />
                   Reboot
                 </Button>
-                <Button variant="destructive" size="sm">
+                <Button variant="destructive" size="sm" onClick={async () => {
+                  if (confirm('Shutdown this device? This will power off the system.')) {
+                    const apiBase2 = typeof window !== 'undefined' ? `http://${window.location.hostname}:8080` : 'http://localhost:8080'
+                    await fetch(`${apiBase2}/v4/nis/chat?message=shutdown`, { method: 'POST' })
+                    alert('Shutdown command sent')
+                  }
+                }}>
                   <Power className="mr-2 h-4 w-4" />
                   Shutdown
                 </Button>

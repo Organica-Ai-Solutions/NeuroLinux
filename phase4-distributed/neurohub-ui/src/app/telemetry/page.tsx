@@ -1,30 +1,84 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
-import { Activity, Cpu, MemoryStick, Network, HardDrive } from "lucide-react"
+import { Activity, Cpu, MemoryStick, Network, HardDrive, Thermometer, RefreshCw } from "lucide-react"
 import { SystemChart } from "@/components/dashboard/system-chart"
+import { Button } from "@/components/ui/button"
+
+interface Metrics {
+  cpu_usage: number
+  memory_usage: number
+  disk_usage: number
+  temperature: number
+  uptime: number
+  network_in: number
+  network_out: number
+}
+
+// Dynamic API URL based on current hostname
+const getApiBase = () => {
+  if (typeof window !== 'undefined') {
+    return `http://${window.location.hostname}:8080`
+  }
+  return 'http://localhost:8080'
+}
+const API_BASE = getApiBase()
 
 export default function TelemetryPage() {
+  const [metrics, setMetrics] = useState<Metrics | null>(null)
+  const [history, setHistory] = useState<Metrics[]>([])
+
+  const fetchMetrics = async () => {
+    try {
+      const resp = await fetch(`${API_BASE}/v4/system/metrics`)
+      const data = await resp.json()
+      setMetrics(data)
+      setHistory(prev => [...prev.slice(-29), data])
+    } catch (error) {
+      console.error("Failed to fetch metrics:", error)
+    }
+  }
+
+  useEffect(() => {
+    fetchMetrics()
+    const interval = setInterval(fetchMetrics, 3000)
+    return () => clearInterval(interval)
+  }, [])
+
+  const formatUptime = (seconds: number) => {
+    const days = Math.floor(seconds / 86400)
+    const hours = Math.floor((seconds % 86400) / 3600)
+    const mins = Math.floor((seconds % 3600) / 60)
+    return `${days}d ${hours}h ${mins}m`
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight">Telemetry</h2>
-        <p className="text-muted-foreground">
-          Real-time system metrics and performance monitoring
-        </p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight">Telemetry</h2>
+          <p className="text-muted-foreground">
+            Real-time system metrics and performance monitoring
+          </p>
+        </div>
+        <Button variant="outline" onClick={fetchMetrics}>
+          <RefreshCw className="mr-2 h-4 w-4" />
+          Refresh
+        </Button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-5">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">CPU Load</CardTitle>
             <Cpu className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">23%</div>
-            <p className="text-xs text-muted-foreground">4 cores active</p>
+            <div className="text-2xl font-bold">{metrics?.cpu_usage || 0}%</div>
+            <p className="text-xs text-muted-foreground">4 cores @ 2.4GHz</p>
           </CardContent>
         </Card>
         <Card>
@@ -33,28 +87,40 @@ export default function TelemetryPage() {
             <MemoryStick className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">4.2 GB</div>
-            <p className="text-xs text-muted-foreground">of 8 GB used</p>
+            <div className="text-2xl font-bold">{metrics?.memory_usage || 0}%</div>
+            <p className="text-xs text-muted-foreground">of 2 GB used</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Network I/O</CardTitle>
-            <Network className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">12 MB/s</div>
-            <p className="text-xs text-muted-foreground">↑ 3 MB/s ↓ 9 MB/s</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Disk I/O</CardTitle>
+            <CardTitle className="text-sm font-medium">Disk</CardTitle>
             <HardDrive className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">45 MB/s</div>
-            <p className="text-xs text-muted-foreground">SSD healthy</p>
+            <div className="text-2xl font-bold">{metrics?.disk_usage || 0}%</div>
+            <p className="text-xs text-muted-foreground">SD Card</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Temperature</CardTitle>
+            <Thermometer className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className={`text-2xl font-bold ${(metrics?.temperature || 0) > 70 ? 'text-red-500' : (metrics?.temperature || 0) > 55 ? 'text-yellow-500' : ''}`}>
+              {metrics?.temperature || 0}°C
+            </div>
+            <p className="text-xs text-muted-foreground">CPU temp</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Uptime</CardTitle>
+            <Activity className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatUptime(metrics?.uptime || 0)}</div>
+            <p className="text-xs text-muted-foreground">since boot</p>
           </CardContent>
         </Card>
       </div>
@@ -132,15 +198,15 @@ export default function TelemetryPage() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span>Total Received</span>
-                  <span className="font-medium">2.4 GB</span>
+                  <span className="font-medium">{metrics?.network_in?.toFixed(1) || 0} MB</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Total Sent</span>
-                  <span className="font-medium">1.1 GB</span>
+                  <span className="font-medium">{metrics?.network_out?.toFixed(1) || 0} MB</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Active Connections</span>
-                  <span className="font-medium">12</span>
+                  <span>Interface</span>
+                  <span className="font-medium">eth0 / wlan0</span>
                 </div>
               </div>
             </CardContent>

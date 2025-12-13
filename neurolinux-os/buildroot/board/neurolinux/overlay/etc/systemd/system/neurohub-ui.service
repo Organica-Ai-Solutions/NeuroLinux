@@ -1,0 +1,20 @@
+[Unit]
+Description=NeuroHub Web UI
+After=network-online.target nis-protocol.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=neuro
+Group=neuro
+WorkingDirectory=/opt/neurolinux/neurohub-ui
+Environment=NODE_ENV=production
+Environment=PORT=3000
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

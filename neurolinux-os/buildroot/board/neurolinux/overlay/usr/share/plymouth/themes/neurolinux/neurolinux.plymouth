@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NeuroLinux
+Description=NeuroLinux Boot Splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/neurolinux
+ScriptFile=/usr/share/plymouth/themes/neurolinux/neurolinux.script

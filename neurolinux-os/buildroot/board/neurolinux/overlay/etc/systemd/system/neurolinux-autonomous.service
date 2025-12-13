@@ -1,0 +1,16 @@
+[Unit]
+Description=NeuroLinux Autonomous Task System
+After=network.target neurolinux-core.service
+Requires=neurolinux-core.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/neurolinux
+ExecStart=/usr/bin/python3 /opt/neurolinux/autonomous_service.py
+Restart=always
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
