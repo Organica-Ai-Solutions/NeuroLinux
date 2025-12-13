@@ -926,6 +926,52 @@ NIS_API = "http://localhost:8000"
 
 # ====== CAMERA STREAMING ENDPOINTS ======
 
+def generate_test_pattern():
+    """Generate a test pattern when camera is unavailable"""
+    import time
+    import numpy as np
+    
+    width, height = 640, 480
+    frame_count = 0
+    
+    while True:
+        # Create test pattern frame
+        frame = np.zeros((height, width, 3), dtype=np.uint8)
+        
+        # Color bars
+        bar_width = width // 8
+        colors = [
+            (255, 255, 255),  # White
+            (255, 255, 0),    # Yellow
+            (0, 255, 255),    # Cyan
+            (0, 255, 0),      # Green
+            (255, 0, 255),    # Magenta
+            (255, 0, 0),      # Red
+            (0, 0, 255),      # Blue
+            (0, 0, 0),        # Black
+        ]
+        for i, color in enumerate(colors):
+            frame[:, i*bar_width:(i+1)*bar_width] = color
+        
+        # Add text overlay
+        timestamp = datetime.now().strftime('%H:%M:%S')
+        cv2.putText(frame, 'TEST PATTERN', (width//2-100, height//2-20),
+                   cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+        cv2.putText(frame, f'Camera I/O Error - Check Cable', (width//2-150, height//2+20),
+                   cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+        cv2.putText(frame, timestamp, (width//2-50, height//2+60),
+                   cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+        
+        # Encode frame
+        ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if ret:
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
+        
+        frame_count += 1
+        time.sleep(0.1)  # 10 fps for test pattern
+
+
 def generate_camera_frames():
     """Generator for MJPEG camera stream"""
     global camera_stream
@@ -933,37 +979,60 @@ def generate_camera_frames():
     if not HAS_OPENCV:
         return
     
-    cap = None
+    # Try libcamera-based capture first using rpicam-vid
     try:
-        # Try Pi Camera first via libcamera
-        cap = cv2.VideoCapture(0, cv2.CAP_V4L2)
-        if not cap.isOpened():
-            cap = cv2.VideoCapture(0)
+        import subprocess
+        import time
         
-        if not cap.isOpened():
-            return
+        # Start rpicam-vid streaming to stdout
+        proc = subprocess.Popen(
+            ['rpicam-vid', '-t', '0', '--codec', 'mjpeg', '-o', '-', 
+             '--nopreview', '--width', '640', '--height', '480', '--framerate', '15'],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL
+        )
         
-        # Set resolution for streaming (lower for performance)
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-        cap.set(cv2.CAP_PROP_FPS, 30)
+        # Read MJPEG frames from stdout
+        buffer = b''
+        start_marker = b'\xff\xd8'
+        end_marker = b'\xff\xd9'
         
+        start_time = time.time()
         while True:
-            success, frame = cap.read()
-            if not success:
+            chunk = proc.stdout.read(4096)
+            if not chunk:
+                # Check if process died quickly (camera error)
+                if time.time() - start_time < 2:
+                    proc.terminate()
+                    # Fall back to test pattern
+                    yield from generate_test_pattern()
+                    return
                 break
             
-            # Encode frame as JPEG
-            ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
-            if not ret:
-                continue
+            buffer += chunk
             
-            frame_bytes = buffer.tobytes()
-            yield (b'--frame\r\n'
-                   b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-    finally:
-        if cap:
-            cap.release()
+            # Find complete JPEG frames
+            while True:
+                start = buffer.find(start_marker)
+                if start == -1:
+                    break
+                end = buffer.find(end_marker, start)
+                if end == -1:
+                    break
+                
+                # Extract frame
+                frame_data = buffer[start:end+2]
+                buffer = buffer[end+2:]
+                
+                yield (b'--frame\r\n'
+                       b'Content-Type: image/jpeg\r\n\r\n' + frame_data + b'\r\n')
+        
+        proc.terminate()
+        
+    except Exception as e:
+        print(f"Camera stream error: {e}")
+        # Fall back to test pattern
+        yield from generate_test_pattern()
 
 
 def generate_camera_frames_with_detection():

@@ -223,7 +223,26 @@ export default function CameraPage() {
                         alt="Live Camera Feed"
                         className="w-full h-full object-contain"
                         onError={(e) => {
-                          (e.target as HTMLImageElement).style.display = 'none';
+                          const img = e.target as HTMLImageElement;
+                          img.style.display = 'none';
+                          // Show error overlay
+                          const parent = img.parentElement;
+                          if (parent && !parent.querySelector('.stream-error')) {
+                            const errorDiv = document.createElement('div');
+                            errorDiv.className = 'stream-error absolute inset-0 flex flex-col items-center justify-center text-center p-4';
+                            errorDiv.innerHTML = `
+                              <div class="text-red-500 text-6xl mb-4">📷</div>
+                              <div class="text-white text-lg font-bold mb-2">Camera Stream Unavailable</div>
+                              <div class="text-gray-400 text-sm max-w-md">
+                                The Pi Camera 3 is detected but experiencing I/O errors.<br/>
+                                <span class="text-yellow-500">Check the ribbon cable connection.</span>
+                              </div>
+                            `;
+                            parent.appendChild(errorDiv);
+                          }
+                        }}
+                        onLoad={(e) => {
+                          (e.target as HTMLImageElement).style.display = 'block';
                         }}
                       />
                       <div className="absolute top-2 left-2 bg-red-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
