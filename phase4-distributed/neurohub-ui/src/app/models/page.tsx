@@ -170,26 +170,72 @@ export default function ModelsPage() {
 
   const downloadModel = async (modelName: string) => {
     setDownloading(modelName)
-    // Simulate download
-    await new Promise(resolve => setTimeout(resolve, 3000))
-    setModels(prev => prev.map(m => 
-      m.name === modelName ? { ...m, downloaded: true } : m
-    ))
-    setDownloading(null)
+    try {
+      const API_BASE = getApiBase()
+      // Map model name to model ID
+      const modelMap: Record<string, string> = {
+        "BitNet b1.58 700M": "bitnet-700m",
+        "BitNet b1.58 1.3B": "bitnet-1.3b",
+        "BitNet b1.58 3B": "bitnet-3b"
+      }
+      const modelId = modelMap[modelName] || "bitnet-700m"
+      
+      const resp = await fetch(`${API_BASE}/v4/bitnet/load?model=${modelId}`, { method: 'POST' })
+      const data = await resp.json()
+      
+      if (data.success || data.loaded) {
+        setModels(prev => prev.map(m => 
+          m.name === modelName ? { ...m, downloaded: true, active: true } : { ...m, active: false }
+        ))
+      } else {
+        alert(data.error || 'Failed to load model')
+      }
+    } catch (e) {
+      console.error('Failed to download model:', e)
+      alert('Failed to download model - check console for details')
+    } finally {
+      setDownloading(null)
+    }
   }
 
-  const activateModel = (modelName: string) => {
-    setModels(prev => prev.map(m => ({
-      ...m,
-      active: m.name === modelName && m.downloaded
-    })))
+  const activateModel = async (modelName: string) => {
+    try {
+      const API_BASE = getApiBase()
+      const modelMap: Record<string, string> = {
+        "BitNet b1.58 700M": "bitnet-700m",
+        "BitNet b1.58 1.3B": "bitnet-1.3b",
+        "BitNet b1.58 3B": "bitnet-3b"
+      }
+      const modelId = modelMap[modelName] || "bitnet-700m"
+      
+      const resp = await fetch(`${API_BASE}/v4/bitnet/load?model=${modelId}`, { method: 'POST' })
+      const data = await resp.json()
+      
+      if (data.success || data.loaded) {
+        setModels(prev => prev.map(m => ({
+          ...m,
+          active: m.name === modelName
+        })))
+        await fetchBitnetStatus()
+      }
+    } catch (e) {
+      console.error('Failed to activate model:', e)
+    }
   }
 
-  const deleteModel = (modelName: string) => {
-    if (confirm(`Delete ${modelName}? This will remove the downloaded model files.`)) {
-      setModels(prev => prev.map(m => 
-        m.name === modelName ? { ...m, downloaded: false, active: false } : m
-      ))
+  const deleteModel = async (modelName: string) => {
+    if (confirm(`Delete ${modelName}? This will unload the model.`)) {
+      try {
+        const API_BASE = getApiBase()
+        // Unload by loading nothing or calling unload endpoint
+        await fetch(`${API_BASE}/v4/bitnet/offline/disable`, { method: 'POST' })
+        setModels(prev => prev.map(m => 
+          m.name === modelName ? { ...m, downloaded: false, active: false } : m
+        ))
+        await fetchBitnetStatus()
+      } catch (e) {
+        console.error('Failed to delete model:', e)
+      }
     }
   }
 
@@ -220,10 +266,13 @@ export default function ModelsPage() {
 
     try {
       const API_BASE = getApiBase()
-      const resp = await fetch(`${API_BASE}/v4/bitnet/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: userMessage.content, max_tokens: 256, temperature: 0.7 })
+      const params = new URLSearchParams({
+        prompt: userMessage.content,
+        max_tokens: '256',
+        temperature: '0.7'
+      })
+      const resp = await fetch(`${API_BASE}/v4/bitnet/generate?${params}`, {
+        method: 'POST'
       })
       const data = await resp.json()
       

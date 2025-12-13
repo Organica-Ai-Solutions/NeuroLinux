@@ -45,18 +45,22 @@ export default function SecurityPage() {
     setScanning(true)
     setScanResult(null)
     try {
-      // Run actual security checks via agentic AI
-      const resp = await fetch(`${API_BASE}/v4/nis/chat?message=run%20command%20sudo%20ss%20-tlnp`, { method: 'POST' })
+      // Use the real security scan endpoint
+      const resp = await fetch(`${API_BASE}/v4/security/scan`, { method: 'POST' })
       const data = await resp.json()
-      setScanResult(data.response || 'Scan complete - no issues found')
+      
+      // Format scan results
+      const checks = data.checks || []
+      const summary = checks.map((c: any) => `${c.name}: ${c.status}`).join('\n')
+      setScanResult(`Security Scan Results:\n${summary}\n\nOverall: ${data.overall || 'completed'}`)
       
       // Add scan event
       setSecurityEvents(prev => [
-        { id: Date.now(), type: 'success', message: 'Security scan completed', time: 'Just now' },
+        { id: Date.now(), type: data.overall === 'passed' ? 'success' : 'warning', message: 'Security scan completed', time: 'Just now' },
         ...prev
       ])
     } catch (e) {
-      setScanResult('Scan failed')
+      setScanResult('Scan failed - check console for details')
     } finally {
       setScanning(false)
     }
