@@ -1,8 +1,43 @@
 # NeuroLinux Architecture
 
+> **Version**: 0.5.0 | **NIS Protocol**: v4.0.1 | **Last Updated**: December 2025
+
 ## System Overview
 
-NeuroLinux is a custom Linux-based operating system designed for edge robotics and cognitive computing, built on top of the NIS Protocol v3.2.x cognitive architecture.
+NeuroLinux is an **agentic AI operating layer** for Linux-based edge systems. It is not a replacement kernel—it builds *on* Linux to provide cognitive orchestration, natural language control, and multi-agent coordination.
+
+**The honest elevator pitch:**
+> Linux runs the machine. NeuroLinux runs *why* the machine does things.
+
+## What This Is / What This Is Not
+
+### ✅ What NeuroLinux IS
+
+| Capability | Description |
+|------------|-------------|
+| **Agentic Control Plane** | Natural language → system action with accountability |
+| **Cognitive Supervisor** | AI-native init system that understands *why* things happen |
+| **Multi-Agent Runtime** | 5 specialized agents with bounded domains |
+| **Hardware Abstraction** | Unified interface to CAN bus, cameras, sensors |
+| **Intent → Action Bridge** | Operator expresses intent, system executes safely |
+
+### ❌ What NeuroLinux is NOT
+
+| Not This | Explanation |
+|----------|-------------|
+| A replacement kernel | We build *on* Linux, not *instead of* it |
+| A ROS2 competitor | ROS2 handles control loops; we handle cognition |
+| AGI or consciousness | Just systems getting incrementally more capable |
+| Magic | Every action has a trace, every decision has a rationale |
+
+## Component Responsibilities
+
+| Layer | Role |
+|-------|------|
+| **NeuroLinux Core** | Privileged mediation layer between Linux system resources and NIS Protocol's cognitive agents |
+| **NIS Protocol** | Orchestrates cognition, routes intent to agents, maintains context and history |
+| **Agents** | Bounded-domain executors (each agent has a narrow worldview, reports up, asks permission to cross domains) |
+| **Infrastructure** | Message transport (Kafka), state (Redis), containerization (Docker) |
 
 ## Architectural Layers
 

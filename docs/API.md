@@ -2,12 +2,28 @@
 
 > Complete API documentation for NeuroLinux Core (port 8080) and NIS Protocol (port 8000)
 
+**Version**: 0.5.0 | **Last Updated**: December 2025
+
 ## Base URLs
 
 | Service | URL | Description |
 |---------|-----|-------------|
 | NeuroLinux Core | `http://neurolinux.local:8080` | System control, hardware, AgenticOS |
 | NIS Protocol | `http://neurolinux.local:8000` | AI/LLM, agents, consciousness |
+
+---
+
+## Command Safety Levels
+
+All API endpoints are classified by safety level:
+
+| Level | Icon | Description | Examples |
+|-------|------|-------------|----------|
+| **Safe** | 🟢 | Read-only, no side effects | `GET /health`, `GET /v4/system/metrics` |
+| **Privileged** | 🟡 | Mutates state, logged | `POST /v4/nis/chat?message=restart%20docker` |
+| **Hardware-Critical** | 🔴 | Direct hardware control | `POST /v4/can/send`, `POST /v4/robotics/command` |
+
+See [SAFETY.md](SAFETY.md) for detailed security documentation.
 
 ---
 

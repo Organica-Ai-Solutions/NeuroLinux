@@ -234,8 +234,9 @@ ssh pi@neurolinux.local "sudo systemctl restart neurohub-ui"
 ## 📚 Documentation
 
 - [QUICKSTART.md](QUICKSTART.md) - Quick start guide
-- [docs/API.md](docs/API.md) - API reference
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - System architecture
+- [docs/API.md](docs/API.md) - API reference with safety levels
+- [docs/architecture.md](docs/architecture.md) - System architecture
+- [docs/SAFETY.md](docs/SAFETY.md) - Security, threat model, OTA safety
 - [docs/HARDWARE.md](docs/HARDWARE.md) - Hardware setup
 
 ## 🗺️ Roadmap
