@@ -1971,16 +1971,81 @@ async def mcp_status():
         return {"error": str(e), "status": "unavailable"}
 
 
-# ====== OTA UPDATE ENDPOINTS ======
+# ====== OTA UPDATE ENDPOINTS (Health-Gated) ======
+
+def check_system_health() -> dict:
+    """Check if system is healthy enough for OTA updates"""
+    health = {
+        "healthy": True,
+        "checks": [],
+        "blocking_issues": []
+    }
+    
+    # Check CPU usage
+    if HAS_PSUTIL:
+        cpu = psutil.cpu_percent(interval=0.5)
+        health["checks"].append({"name": "cpu_usage", "value": cpu, "threshold": 90, "passed": cpu < 90})
+        if cpu >= 90:
+            health["blocking_issues"].append("CPU usage too high (>90%)")
+            health["healthy"] = False
+    
+    # Check memory usage
+    if HAS_PSUTIL:
+        mem = psutil.virtual_memory().percent
+        health["checks"].append({"name": "memory_usage", "value": mem, "threshold": 90, "passed": mem < 90})
+        if mem >= 90:
+            health["blocking_issues"].append("Memory usage too high (>90%)")
+            health["healthy"] = False
+    
+    # Check disk space
+    if HAS_PSUTIL:
+        disk = psutil.disk_usage('/').percent
+        health["checks"].append({"name": "disk_usage", "value": disk, "threshold": 95, "passed": disk < 95})
+        if disk >= 95:
+            health["blocking_issues"].append("Disk space critically low (>95%)")
+            health["healthy"] = False
+    
+    # Check temperature
+    try:
+        with open('/sys/class/thermal/thermal_zone0/temp', 'r') as f:
+            temp = int(f.read().strip()) / 1000
+            health["checks"].append({"name": "temperature", "value": temp, "threshold": 80, "passed": temp < 80})
+            if temp >= 80:
+                health["blocking_issues"].append("Temperature too high (>80°C)")
+                health["healthy"] = False
+    except:
+        pass
+    
+    # Check critical services
+    critical_services = ["neurolinux-core", "neurohub-ui"]
+    for service in critical_services:
+        try:
+            result = subprocess.run(["systemctl", "is-active", service], capture_output=True, text=True, timeout=5)
+            is_active = result.stdout.strip() == "active"
+            health["checks"].append({"name": f"service_{service}", "value": is_active, "passed": is_active})
+        except:
+            pass
+    
+    return health
+
+
+@app.get("/v4/ota/health")
+async def ota_health():
+    """Check if system is healthy enough for OTA updates"""
+    return check_system_health()
+
 
 @app.get("/v4/ota/status")
 async def ota_status():
-    """Get OTA system status"""
+    """Get OTA system status with health check"""
     try:
         from ota_updater import ota_updater
-        return ota_updater.get_status()
+        status = ota_updater.get_status()
+        status["health"] = check_system_health()
+        return status
     except Exception as e:
-        return {"error": str(e)}
+        return {"error": str(e), "health": check_system_health()}
+
 
 @app.get("/v4/ota/check")
 async def ota_check():
@@ -1991,19 +2056,109 @@ async def ota_check():
     except Exception as e:
         return {"error": str(e)}
 
+
+@app.post("/v4/ota/update")
+async def ota_update(component: str, force: bool = False):
+    """
+    Perform OTA update with health-gating and rollback support.
+    
+    Flow: PRE-CHECK → BACKUP → UPDATE → VERIFY → COMMIT/ROLLBACK
+    """
+    # Step 1: Health check (unless forced)
+    if not force:
+        health = check_system_health()
+        if not health["healthy"]:
+            # Log the blocked attempt
+            audit_logger.log(
+                command=f"ota_update:{component}",
+                action="ota_update",
+                safety_level=SafetyLevel.CRITICAL,
+                success=False,
+                duration_ms=0,
+                result_summary=f"Blocked: {', '.join(health['blocking_issues'])}",
+                rationale="Health check failed - update blocked for safety"
+            )
+            return {
+                "success": False,
+                "stage": "pre_check",
+                "error": "System health check failed",
+                "blocking_issues": health["blocking_issues"],
+                "hint": "Use force=true to override (not recommended)"
+            }
+    
+    # Step 2: Request confirmation (critical action)
+    confirmation_id = permission_manager.request_confirmation("ota_update", timeout_seconds=120)
+    
+    # Log the update request
+    audit_logger.log(
+        command=f"ota_update:{component}",
+        action="ota_update_requested",
+        safety_level=SafetyLevel.CRITICAL,
+        success=True,
+        duration_ms=0,
+        result_summary=f"OTA update requested for {component}, awaiting confirmation",
+        rationale="Critical action requires operator confirmation"
+    )
+    
+    return {
+        "success": True,
+        "stage": "awaiting_confirmation",
+        "confirmation_id": confirmation_id,
+        "component": component,
+        "expires_in_seconds": 120,
+        "message": f"OTA update for '{component}' requires confirmation. POST /v4/permissions/confirm/{confirmation_id} to proceed."
+    }
+
+
 @app.post("/v4/ota/backup/{component}")
 async def ota_backup(component: str):
-    """Backup a component"""
+    """Backup a component before update"""
     try:
         from ota_updater import ota_updater
         path = ota_updater.backup_component(component)
+        
+        # Log the backup
+        audit_logger.log(
+            command=f"ota_backup:{component}",
+            action="ota_backup",
+            safety_level=SafetyLevel.PRIVILEGED,
+            success=bool(path),
+            duration_ms=0,
+            result_summary=f"Backup created: {path}" if path else "Backup failed",
+            rationale="Pre-update backup for rollback capability"
+        )
+        
         return {"success": bool(path), "backup_path": path}
     except Exception as e:
         return {"error": str(e)}
 
+
+@app.post("/v4/ota/rollback/{component}")
+async def ota_rollback(component: str):
+    """Rollback a component to previous version"""
+    try:
+        from ota_updater import ota_updater
+        success = ota_updater.rollback_component(component)
+        
+        # Log the rollback
+        audit_logger.log(
+            command=f"ota_rollback:{component}",
+            action="ota_rollback",
+            safety_level=SafetyLevel.CRITICAL,
+            success=success,
+            duration_ms=0,
+            result_summary=f"Rollback {'succeeded' if success else 'failed'} for {component}",
+            rationale="Rollback triggered due to update failure or operator request"
+        )
+        
+        return {"success": success, "component": component}
+    except Exception as e:
+        return {"error": str(e)}
+
+
 @app.get("/v4/ota/backups")
 async def ota_list_backups():
-    """List available backups"""
+    """List available backups for rollback"""
     try:
         from ota_updater import ota_updater
         return {"backups": ota_updater.list_backups()}
