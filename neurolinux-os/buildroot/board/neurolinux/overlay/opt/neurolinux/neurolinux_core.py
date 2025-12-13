@@ -973,70 +973,49 @@ def generate_test_pattern():
 
 
 def generate_camera_frames():
-    """Generator for MJPEG camera stream"""
+    """Generator for MJPEG camera stream using picamera2"""
     global camera_stream
     
-    if not HAS_OPENCV:
-        return
-    
-    # Try libcamera-based capture first using rpicam-vid
+    # Try picamera2 first (best for Pi Camera 3)
     try:
-        import subprocess
+        from picamera2 import Picamera2
+        from picamera2.encoders import MJPEGEncoder
+        from picamera2.outputs import FileOutput
+        import io
         import time
         
-        # Start rpicam-vid streaming to stdout
-        proc = subprocess.Popen(
-            ['rpicam-vid', '-t', '0', '--codec', 'mjpeg', '-o', '-', 
-             '--nopreview', '--width', '640', '--height', '480', '--framerate', '15'],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL
+        picam2 = Picamera2()
+        config = picam2.create_video_configuration(
+            main={"size": (640, 480), "format": "RGB888"},
+            controls={"FrameRate": 30}
         )
+        picam2.configure(config)
+        picam2.start()
         
-        # Read MJPEG frames from stdout
-        buffer = b''
-        start_marker = b'\xff\xd8'
-        end_marker = b'\xff\xd9'
-        
-        start_time = time.time()
-        while True:
-            chunk = proc.stdout.read(4096)
-            if not chunk:
-                # Check if process died quickly (camera error)
-                if time.time() - start_time < 2:
-                    proc.terminate()
-                    # Fall back to test pattern
-                    yield from generate_test_pattern()
-                    return
-                break
-            
-            buffer += chunk
-            
-            # Find complete JPEG frames
+        try:
             while True:
-                start = buffer.find(start_marker)
-                if start == -1:
-                    break
-                end = buffer.find(end_marker, start)
-                if end == -1:
-                    break
+                # Capture frame
+                frame = picam2.capture_array()
                 
-                # Extract frame
-                frame_data = buffer[start:end+2]
-                buffer = buffer[end+2:]
+                # Convert to JPEG
+                ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                if ret:
+                    yield (b'--frame\r\n'
+                           b'Content-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
                 
-                yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + frame_data + b'\r\n')
-        
-        proc.terminate()
-        
+                time.sleep(0.033)  # ~30 fps
+        finally:
+            picam2.stop()
+            
     except Exception as e:
-        print(f"Camera stream error: {e}")
+        print(f"Picamera2 error: {e}, falling back to test pattern")
         # Fall back to test pattern
-        yield from generate_test_pattern()
+        if HAS_OPENCV:
+            yield from generate_test_pattern()
 
 
 def generate_camera_frames_with_detection():
-    """Generator for MJPEG stream with YOLO detection overlay"""
+    """Generator for MJPEG stream with YOLO detection overlay using picamera2"""
     global camera_stream
     
     if not HAS_OPENCV:
@@ -1050,66 +1029,66 @@ def generate_camera_frames_with_detection():
     except:
         pass
     
-    cap = None
     try:
-        cap = cv2.VideoCapture(0, cv2.CAP_V4L2)
-        if not cap.isOpened():
-            cap = cv2.VideoCapture(0)
+        from picamera2 import Picamera2
+        import time
         
-        if not cap.isOpened():
-            return
-        
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-        cap.set(cv2.CAP_PROP_FPS, 15)  # Lower FPS for detection
+        picam2 = Picamera2()
+        config = picam2.create_video_configuration(
+            main={"size": (640, 480), "format": "RGB888"},
+            controls={"FrameRate": 15}
+        )
+        picam2.configure(config)
+        picam2.start()
         
         frame_count = 0
         detections = []
         
-        while True:
-            success, frame = cap.read()
-            if not success:
-                break
+        try:
+            while True:
+                frame = picam2.capture_array()
+                
+                # Run YOLO every 5 frames for performance
+                if yolo_model and frame_count % 5 == 0:
+                    try:
+                        results = yolo_model(frame, verbose=False)
+                        detections = []
+                        for r in results:
+                            for box in r.boxes:
+                                x1, y1, x2, y2 = map(int, box.xyxy[0])
+                                conf = float(box.conf[0])
+                                cls = int(box.cls[0])
+                                label = yolo_model.names[cls]
+                                detections.append((x1, y1, x2, y2, conf, label))
+                    except:
+                        pass
+                
+                # Draw detections on frame
+                for (x1, y1, x2, y2, conf, label) in detections:
+                    cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                    cv2.putText(frame, f'{label} {conf:.2f}', (x1, y1-10),
+                               cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+                
+                # Add timestamp
+                timestamp = datetime.now().strftime('%H:%M:%S')
+                cv2.putText(frame, f'YOLO {timestamp}', (10, 30),
+                           cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                
+                # Encode frame
+                ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
+                if ret:
+                    yield (b'--frame\r\n'
+                           b'Content-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
+                
+                frame_count += 1
+                time.sleep(0.066)  # ~15 fps
+        finally:
+            picam2.stop()
             
-            # Run YOLO every 5 frames for performance
-            if yolo_model and frame_count % 5 == 0:
-                try:
-                    results = yolo_model(frame, verbose=False)
-                    detections = []
-                    for r in results:
-                        for box in r.boxes:
-                            x1, y1, x2, y2 = map(int, box.xyxy[0])
-                            conf = float(box.conf[0])
-                            cls = int(box.cls[0])
-                            label = yolo_model.names[cls]
-                            detections.append((x1, y1, x2, y2, conf, label))
-                except:
-                    pass
-            
-            # Draw detections on frame
-            for (x1, y1, x2, y2, conf, label) in detections:
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
-                cv2.putText(frame, f'{label} {conf:.2f}', (x1, y1-10),
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
-            
-            # Add timestamp
-            timestamp = datetime.now().strftime('%H:%M:%S')
-            cv2.putText(frame, f'LIVE {timestamp}', (10, 30),
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-            
-            # Encode frame
-            ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
-            if not ret:
-                continue
-            
-            frame_bytes = buffer.tobytes()
-            yield (b'--frame\r\n'
-                   b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-            
-            frame_count += 1
-    finally:
-        if cap:
-            cap.release()
+    except Exception as e:
+        print(f"Detection stream error: {e}")
+        if HAS_OPENCV:
+            yield from generate_test_pattern()
 
 
 @app.get("/v4/camera/stream")
