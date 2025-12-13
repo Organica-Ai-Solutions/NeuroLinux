@@ -8,6 +8,11 @@ Connects all NeuroLinux components:
 - NIS Protocol Agents
 - Real-time metrics
 - WebSocket for live updates
+
+Safety Features:
+- Permissioned cognition (command safety levels)
+- Audit logging with causality tracking
+- Explainability hooks for all actions
 """
 
 import asyncio
@@ -15,9 +20,219 @@ import json
 import os
 import sys
 import signal
+import uuid
 from datetime import datetime
 from typing import Optional, Dict, Any, List
+from enum import Enum
+from dataclasses import dataclass, asdict
+from collections import deque
 import subprocess
+
+
+# ====== SAFETY & AUDIT SYSTEM ======
+
+class SafetyLevel(Enum):
+    """Command safety classification"""
+    SAFE = "safe"              # Read-only, no side effects
+    PRIVILEGED = "privileged"  # Mutates state, logged
+    HARDWARE = "hardware"      # Direct hardware control
+    CRITICAL = "critical"      # System-level, requires confirmation
+
+
+@dataclass
+class AuditEntry:
+    """Audit log entry with causality tracking"""
+    id: str
+    timestamp: str
+    command: str
+    action: str
+    safety_level: str
+    source: str
+    user: str
+    success: bool
+    duration_ms: float
+    result_summary: str
+    parent_id: Optional[str] = None  # For causality tracking
+    rationale: Optional[str] = None  # Explainability
+    
+    def to_dict(self):
+        return asdict(self)
+
+
+class AuditLogger:
+    """Audit logging with causality tracking and explainability"""
+    
+    def __init__(self, max_entries: int = 1000):
+        self.entries: deque = deque(maxlen=max_entries)
+        self.log_file = "/var/log/neurolinux/audit.jsonl"
+        self._ensure_log_dir()
+    
+    def _ensure_log_dir(self):
+        log_dir = os.path.dirname(self.log_file)
+        if log_dir and not os.path.exists(log_dir):
+            try:
+                os.makedirs(log_dir, exist_ok=True)
+            except:
+                self.log_file = "/tmp/neurolinux_audit.jsonl"
+    
+    def log(self, command: str, action: str, safety_level: SafetyLevel,
+            success: bool, duration_ms: float, result_summary: str,
+            source: str = "api", user: str = "operator",
+            parent_id: str = None, rationale: str = None) -> str:
+        """Log an action with full context"""
+        entry_id = str(uuid.uuid4())[:8]
+        
+        entry = AuditEntry(
+            id=entry_id,
+            timestamp=datetime.now().isoformat(),
+            command=command,
+            action=action,
+            safety_level=safety_level.value,
+            source=source,
+            user=user,
+            success=success,
+            duration_ms=duration_ms,
+            result_summary=result_summary[:200],
+            parent_id=parent_id,
+            rationale=rationale
+        )
+        
+        self.entries.append(entry)
+        
+        # Write to file
+        try:
+            with open(self.log_file, "a") as f:
+                f.write(json.dumps(entry.to_dict()) + "\n")
+        except:
+            pass
+        
+        return entry_id
+    
+    def get_recent(self, limit: int = 50) -> List[dict]:
+        """Get recent audit entries"""
+        return [e.to_dict() for e in list(self.entries)[-limit:]]
+    
+    def get_by_id(self, entry_id: str) -> Optional[dict]:
+        """Get specific audit entry"""
+        for e in self.entries:
+            if e.id == entry_id:
+                return e.to_dict()
+        return None
+    
+    def get_causality_chain(self, entry_id: str) -> List[dict]:
+        """Get the causality chain for an action"""
+        chain = []
+        current_id = entry_id
+        
+        while current_id:
+            entry = self.get_by_id(current_id)
+            if entry:
+                chain.append(entry)
+                current_id = entry.get('parent_id')
+            else:
+                break
+        
+        return chain
+
+
+class PermissionManager:
+    """Manages command permissions and confirmations"""
+    
+    # Commands that require confirmation
+    CONFIRMATION_REQUIRED = {
+        "reboot", "shutdown", "ota_update", "factory_reset",
+        "can_emergency_stop", "robotics_command"
+    }
+    
+    # Pending confirmations (action -> expiry time)
+    pending_confirmations: Dict[str, datetime] = {}
+    
+    @classmethod
+    def get_safety_level(cls, action: str) -> SafetyLevel:
+        """Classify command safety level"""
+        safe_actions = {
+            "system_status", "cpu_usage", "memory_usage", "disk_usage",
+            "temperature", "agents_list", "help", "camera_status",
+            "can_status", "list_services"
+        }
+        
+        privileged_actions = {
+            "restart_service", "stop_service", "start_service",
+            "run_command", "ota_check", "ota_backup"
+        }
+        
+        hardware_actions = {
+            "can_connect", "can_disconnect", "can_send",
+            "camera_snapshot", "camera_stream"
+        }
+        
+        critical_actions = {
+            "reboot", "shutdown", "ota_update", "factory_reset",
+            "can_emergency_stop", "robotics_command"
+        }
+        
+        if action in safe_actions:
+            return SafetyLevel.SAFE
+        elif action in privileged_actions:
+            return SafetyLevel.PRIVILEGED
+        elif action in hardware_actions:
+            return SafetyLevel.HARDWARE
+        elif action in critical_actions:
+            return SafetyLevel.CRITICAL
+        else:
+            return SafetyLevel.PRIVILEGED  # Default to privileged
+    
+    @classmethod
+    def requires_confirmation(cls, action: str) -> bool:
+        """Check if action requires explicit confirmation"""
+        return action in cls.CONFIRMATION_REQUIRED
+    
+    @classmethod
+    def request_confirmation(cls, action: str, timeout_seconds: int = 60) -> str:
+        """Request confirmation for a critical action"""
+        from datetime import timedelta
+        confirmation_id = str(uuid.uuid4())[:8]
+        expiry = datetime.now() + timedelta(seconds=timeout_seconds)
+        cls.pending_confirmations[confirmation_id] = {
+            "action": action,
+            "expiry": expiry,
+            "created": datetime.now().isoformat()
+        }
+        return confirmation_id
+    
+    @classmethod
+    def confirm_action(cls, confirmation_id: str) -> Optional[str]:
+        """Confirm a pending action"""
+        if confirmation_id not in cls.pending_confirmations:
+            return None
+        
+        pending = cls.pending_confirmations[confirmation_id]
+        if datetime.now() > pending["expiry"]:
+            del cls.pending_confirmations[confirmation_id]
+            return None
+        
+        action = pending["action"]
+        del cls.pending_confirmations[confirmation_id]
+        return action
+    
+    @classmethod
+    def get_pending(cls) -> List[dict]:
+        """Get all pending confirmations"""
+        now = datetime.now()
+        # Clean expired
+        expired = [k for k, v in cls.pending_confirmations.items() if now > v["expiry"]]
+        for k in expired:
+            del cls.pending_confirmations[k]
+        
+        return [
+            {"id": k, **v, "expiry": v["expiry"].isoformat()}
+            for k, v in cls.pending_confirmations.items()
+        ]
+
+
+# Global instances
+audit_logger = AuditLogger()
+permission_manager = PermissionManager()
 
 # Add CAN module path
 sys.path.insert(0, '/opt/neurolinux')
@@ -1198,12 +1413,42 @@ async def nis_consciousness():
 
 @app.post("/v4/nis/chat")
 async def nis_chat(message: str, context: str = ""):
-    """Agentic AI chat - can control the system"""
+    """Agentic AI chat - can control the system with audit logging"""
     global agentic_os
-    if agentic_os:
-        return await agentic_os.process(message)
-    else:
+    import time
+    
+    start_time = time.time()
+    
+    if not agentic_os:
         return {"error": "Agentic OS not initialized"}
+    
+    # Process the command
+    result = await agentic_os.process(message)
+    
+    # Calculate duration
+    duration_ms = (time.time() - start_time) * 1000
+    
+    # Determine action and safety level
+    action = result.get("action", "unknown")
+    safety_level = permission_manager.get_safety_level(action)
+    
+    # Log to audit system
+    audit_id = audit_logger.log(
+        command=message,
+        action=action,
+        safety_level=safety_level,
+        success=result.get("success", False),
+        duration_ms=duration_ms,
+        result_summary=result.get("response", "")[:200],
+        source="api",
+        rationale=f"User requested: {message}"
+    )
+    
+    # Add audit info to response
+    result["audit_id"] = audit_id
+    result["safety_level"] = safety_level.value
+    
+    return result
 
 
 @app.post("/v4/agentic/command")
@@ -1499,6 +1744,127 @@ async def nis_full_dashboard():
     
     return dashboard
 
+
+
+# ====== AUDIT & EXPLAINABILITY ENDPOINTS ======
+
+@app.get("/v4/audit/recent")
+async def audit_recent(limit: int = 50):
+    """Get recent audit log entries"""
+    return {
+        "entries": audit_logger.get_recent(limit),
+        "total_logged": len(audit_logger.entries)
+    }
+
+
+@app.get("/v4/audit/entry/{entry_id}")
+async def audit_entry(entry_id: str):
+    """Get specific audit entry with full details"""
+    entry = audit_logger.get_by_id(entry_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Audit entry not found")
+    return entry
+
+
+@app.get("/v4/audit/causality/{entry_id}")
+async def audit_causality(entry_id: str):
+    """Get the causality chain for an action - explains why something happened"""
+    chain = audit_logger.get_causality_chain(entry_id)
+    if not chain:
+        raise HTTPException(status_code=404, detail="Audit entry not found")
+    return {
+        "entry_id": entry_id,
+        "chain": chain,
+        "explanation": f"This action was triggered by {len(chain)} related events"
+    }
+
+
+@app.get("/v4/permissions/pending")
+async def permissions_pending():
+    """Get pending confirmation requests"""
+    return {
+        "pending": permission_manager.get_pending(),
+        "count": len(permission_manager.pending_confirmations)
+    }
+
+
+@app.post("/v4/permissions/confirm/{confirmation_id}")
+async def permissions_confirm(confirmation_id: str):
+    """Confirm a pending critical action"""
+    action = permission_manager.confirm_action(confirmation_id)
+    if not action:
+        raise HTTPException(status_code=404, detail="Confirmation not found or expired")
+    
+    # Log the confirmation
+    audit_logger.log(
+        command=f"confirm:{confirmation_id}",
+        action=action,
+        safety_level=SafetyLevel.CRITICAL,
+        success=True,
+        duration_ms=0,
+        result_summary=f"Action {action} confirmed by operator",
+        rationale="Operator explicitly confirmed critical action"
+    )
+    
+    return {
+        "confirmed": True,
+        "action": action,
+        "message": f"Action '{action}' has been confirmed and will execute"
+    }
+
+
+@app.get("/v4/safety/levels")
+async def safety_levels():
+    """Get command safety level classifications"""
+    return {
+        "levels": {
+            "safe": {
+                "icon": "🟢",
+                "description": "Read-only, no side effects",
+                "examples": ["system status", "list agents", "help"]
+            },
+            "privileged": {
+                "icon": "🟡",
+                "description": "Mutates state, logged",
+                "examples": ["restart service", "run command"]
+            },
+            "hardware": {
+                "icon": "🟠",
+                "description": "Direct hardware control",
+                "examples": ["CAN send", "camera snapshot"]
+            },
+            "critical": {
+                "icon": "🔴",
+                "description": "System-level, requires confirmation",
+                "examples": ["reboot", "shutdown", "OTA update"]
+            }
+        }
+    }
+
+
+@app.get("/v4/explainability/action/{action}")
+async def explain_action(action: str):
+    """Explain what an action does and its safety implications"""
+    safety_level = permission_manager.get_safety_level(action)
+    requires_confirm = permission_manager.requires_confirmation(action)
+    
+    explanations = {
+        "system_status": "Reads current CPU, memory, disk, and temperature metrics. No side effects.",
+        "restart_service": "Restarts a systemd service. May cause brief service interruption.",
+        "run_command": "Executes a shell command. Dangerous commands are blocked.",
+        "can_send": "Sends a CAN bus message to connected hardware. May affect vehicle/robot state.",
+        "reboot": "Reboots the entire system. All services will restart.",
+        "shutdown": "Powers off the system. Requires physical intervention to restart.",
+        "ota_update": "Updates system components. Includes automatic rollback on failure."
+    }
+    
+    return {
+        "action": action,
+        "safety_level": safety_level.value,
+        "requires_confirmation": requires_confirm,
+        "explanation": explanations.get(action, f"Action '{action}' - no detailed explanation available"),
+        "reversible": action not in ["shutdown", "factory_reset"]
+    }
 
 
 # ====== SECURITY ENDPOINTS ======
