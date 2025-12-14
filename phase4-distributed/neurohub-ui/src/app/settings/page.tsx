@@ -18,8 +18,12 @@ import {
   Save,
   RefreshCw,
   CheckCircle,
-  XCircle
+  XCircle,
+  Download,
+  AlertTriangle,
+  HardDrive
 } from "lucide-react"
+import { Progress } from "@/components/ui/progress"
 
 // Dynamic API URL based on current hostname
 const getApiBase = () => {
@@ -30,12 +34,21 @@ const getApiBase = () => {
 }
 const API_BASE = getApiBase()
 
+interface OTAHealth {
+  healthy: boolean
+  checks: Array<{ name: string; value: number | boolean; threshold?: number; passed: boolean }>
+  blocking_issues: string[]
+}
+
 export default function SettingsPage() {
   const [apiEndpoint, setApiEndpoint] = useState('http://localhost:8080')
   const [nisEndpoint, setNisEndpoint] = useState('http://localhost:8000')
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle')
   const [systemInfo, setSystemInfo] = useState<any>(null)
   const [saving, setSaving] = useState(false)
+  const [otaHealth, setOtaHealth] = useState<OTAHealth | null>(null)
+  const [checkingUpdates, setCheckingUpdates] = useState(false)
+  const [updateAvailable, setUpdateAvailable] = useState(false)
 
   useEffect(() => {
     // Fetch system info on load
@@ -43,7 +56,40 @@ export default function SettingsPage() {
       .then(r => r.json())
       .then(d => setSystemInfo(d))
       .catch(() => {})
+    
+    // Fetch OTA health
+    fetch(`${API_BASE}/v4/ota/health`)
+      .then(r => r.json())
+      .then(d => setOtaHealth(d))
+      .catch(() => {})
   }, [])
+
+  const checkForUpdates = async () => {
+    setCheckingUpdates(true)
+    try {
+      const resp = await fetch(`${API_BASE}/v4/ota/check`)
+      const data = await resp.json()
+      setUpdateAvailable(data.updates_available || false)
+    } catch (e) {
+      console.error('Failed to check for updates:', e)
+    } finally {
+      setCheckingUpdates(false)
+    }
+  }
+
+  const requestUpdate = async (component: string) => {
+    try {
+      const resp = await fetch(`${API_BASE}/v4/ota/update?component=${component}`, { method: 'POST' })
+      const data = await resp.json()
+      if (data.confirmation_id) {
+        alert(`Update requested. Confirmation ID: ${data.confirmation_id}\n\nConfirm within ${data.expires_in_seconds}s to proceed.`)
+      } else if (data.error) {
+        alert(`Update blocked: ${data.error}\n${data.blocking_issues?.join(', ') || ''}`)
+      }
+    } catch (e) {
+      alert('Failed to request update')
+    }
+  }
 
   const testConnection = async () => {
     setConnectionStatus('testing')
@@ -100,6 +146,10 @@ export default function SettingsPage() {
           <TabsTrigger value="appearance">
             <Palette className="mr-2 h-4 w-4" />
             Appearance
+          </TabsTrigger>
+          <TabsTrigger value="updates">
+            <Download className="mr-2 h-4 w-4" />
+            Updates
           </TabsTrigger>
         </TabsList>
 
@@ -365,6 +415,132 @@ export default function SettingsPage() {
                   </p>
                 </div>
                 <Switch defaultChecked />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="updates" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <HardDrive className="h-5 w-5" />
+                System Health
+              </CardTitle>
+              <CardDescription>
+                Health checks must pass before OTA updates can proceed
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {otaHealth ? (
+                <>
+                  <div className="flex items-center gap-2 mb-4">
+                    {otaHealth.healthy ? (
+                      <Badge className="bg-green-500"><CheckCircle className="h-3 w-3 mr-1" />Healthy</Badge>
+                    ) : (
+                      <Badge variant="destructive"><AlertTriangle className="h-3 w-3 mr-1" />Unhealthy</Badge>
+                    )}
+                    <span className="text-sm text-muted-foreground">
+                      {otaHealth.checks.filter(c => c.passed).length}/{otaHealth.checks.length} checks passed
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    {otaHealth.checks.map((check, i) => (
+                      <div key={i} className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          {check.passed ? (
+                            <CheckCircle className="h-4 w-4 text-green-500" />
+                          ) : (
+                            <XCircle className="h-4 w-4 text-red-500" />
+                          )}
+                          <span className="text-sm">{check.name.replace(/_/g, ' ')}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {typeof check.value === 'number' && check.threshold && (
+                            <>
+                              <Progress value={check.value} className="w-24 h-2" />
+                              <span className="text-xs text-muted-foreground w-16">
+                                {check.value.toFixed(1)}% / {check.threshold}%
+                              </span>
+                            </>
+                          )}
+                          {typeof check.value === 'boolean' && (
+                            <Badge variant={check.value ? 'default' : 'secondary'}>
+                              {check.value ? 'Active' : 'Inactive'}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {otaHealth.blocking_issues.length > 0 && (
+                    <div className="mt-4 p-3 bg-red-500/10 rounded-lg">
+                      <p className="text-sm font-medium text-red-500">Blocking Issues:</p>
+                      <ul className="text-sm text-red-400 list-disc list-inside">
+                        {otaHealth.blocking_issues.map((issue, i) => (
+                          <li key={i}>{issue}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">Loading health status...</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Download className="h-5 w-5" />
+                OTA Updates
+              </CardTitle>
+              <CardDescription>
+                Over-the-air updates with health-gating and rollback support
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-medium">Current Version</p>
+                  <p className="text-sm text-muted-foreground">v0.5.1</p>
+                </div>
+                <Button variant="outline" onClick={checkForUpdates} disabled={checkingUpdates}>
+                  <RefreshCw className={`mr-2 h-4 w-4 ${checkingUpdates ? 'animate-spin' : ''}`} />
+                  {checkingUpdates ? 'Checking...' : 'Check for Updates'}
+                </Button>
+              </div>
+              
+              {updateAvailable && (
+                <div className="p-3 bg-blue-500/10 rounded-lg">
+                  <p className="text-sm font-medium text-blue-500">Update Available!</p>
+                </div>
+              )}
+
+              <Separator />
+
+              <div className="space-y-2">
+                <Label>Update Components</Label>
+                <div className="flex flex-wrap gap-2">
+                  {['neurolinux-core', 'neurohub-ui', 'nis-protocol', 'bitnet-service'].map(component => (
+                    <Button 
+                      key={component}
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => requestUpdate(component)}
+                      disabled={!otaHealth?.healthy}
+                    >
+                      <Download className="mr-2 h-3 w-3" />
+                      {component}
+                    </Button>
+                  ))}
+                </div>
+                {!otaHealth?.healthy && (
+                  <p className="text-xs text-muted-foreground">
+                    Updates disabled - system health check failed
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>
