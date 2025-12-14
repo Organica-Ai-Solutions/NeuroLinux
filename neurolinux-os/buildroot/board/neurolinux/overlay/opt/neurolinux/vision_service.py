@@ -134,6 +134,7 @@ class VisionService:
         self.running = False
         self.streaming = False
         self.use_waldo = USE_WALDO
+        self.model_type = "none"  # Will be set to "yolo" or "waldo" when loaded
         
         # Frame state
         self.current_frame: Optional[Any] = None
@@ -168,18 +169,36 @@ class VisionService:
         logger.info(f"VisionService initialized (WALDO: {self.use_waldo}, Tracking: {self.tracking_enabled})")
     
     def load_yolo(self) -> bool:
-        """Load YOLO model"""
+        """Load YOLO or WALDO model"""
         if not YOLO_AVAILABLE:
-            logger.warning("YOLO not available")
+            logger.warning("YOLO/ultralytics not available")
             return False
         
         try:
-            # Use nano model for Pi (smallest/fastest)
-            self.yolo_model = YOLO(YOLO_MODEL)
-            logger.info(f"Loaded YOLO model: {YOLO_MODEL}")
+            if self.use_waldo:
+                # Load WALDO v3.0 from HuggingFace for drone/overhead detection
+                logger.info("🚁 Loading WALDO v3.0 drone detection model...")
+                try:
+                    self.yolo_model = YOLO("StephanST/WALDO30")
+                    self.model_type = "waldo"
+                    logger.info("✅ WALDO v3.0 loaded successfully!")
+                    logger.info(f"   Classes: {list(WALDO_CLASSES.values())}")
+                except Exception as e:
+                    logger.warning(f"⚠️ Failed to load WALDO: {e}")
+                    logger.info("   Falling back to standard YOLO...")
+                    self.use_waldo = False
+                    self.yolo_model = YOLO(YOLO_MODEL)
+                    self.model_type = "yolo"
+            else:
+                # Standard YOLOv8 model
+                self.yolo_model = YOLO(YOLO_MODEL)
+                self.model_type = "yolo"
+                logger.info(f"✅ Loaded YOLO model: {YOLO_MODEL}")
+            
             return True
+            
         except Exception as e:
-            logger.error(f"Failed to load YOLO: {e}")
+            logger.error(f"❌ Failed to load model: {e}")
             return False
     
     def open_camera(self) -> bool:
@@ -540,6 +559,7 @@ class VisionService:
             "running": self.running,
             "camera_open": self.camera is not None and self.camera.isOpened() if self.camera else False,
             "yolo_loaded": self.yolo_model is not None,
+            "model_type": self.model_type,
             "use_waldo": self.use_waldo,
             "frame_id": self.frame_id,
             "fps": round(self.fps, 1),
@@ -835,6 +855,86 @@ async def websocket_endpoint(websocket: WebSocket):
         logger.error(f"WebSocket error: {e}")
     finally:
         await websocket.close()
+
+
+# ============ MODEL MANAGEMENT ENDPOINTS ============
+
+@app.get("/model")
+async def get_model_info():
+    """Get current model information"""
+    model_info = {
+        "model_type": vision_service.model_type,
+        "model_loaded": vision_service.yolo_model is not None,
+        "use_waldo": vision_service.use_waldo,
+        "yolo_model_path": YOLO_MODEL,
+        "waldo_model": "StephanST/WALDO30"
+    }
+    
+    if vision_service.model_type == "waldo":
+        model_info["classes"] = WALDO_CLASSES
+        model_info["description"] = "WALDO v3.0 - Drone/overhead imagery detection"
+    elif vision_service.model_type == "yolo":
+        model_info["description"] = f"YOLOv8 - Standard object detection ({YOLO_MODEL})"
+    
+    return model_info
+
+
+@app.post("/model/switch")
+async def switch_model(use_waldo: bool = False):
+    """Switch between YOLO and WALDO models"""
+    if not YOLO_AVAILABLE:
+        raise HTTPException(status_code=503, detail="YOLO/ultralytics not available")
+    
+    vision_service.use_waldo = use_waldo
+    
+    # Reload the model
+    try:
+        if use_waldo:
+            logger.info("Switching to WALDO model...")
+            vision_service.yolo_model = YOLO("StephanST/WALDO30")
+            vision_service.model_type = "waldo"
+        else:
+            logger.info(f"Switching to YOLO model ({YOLO_MODEL})...")
+            vision_service.yolo_model = YOLO(YOLO_MODEL)
+            vision_service.model_type = "yolo"
+        
+        return {
+            "status": "success",
+            "model_type": vision_service.model_type,
+            "use_waldo": vision_service.use_waldo
+        }
+    except Exception as e:
+        logger.error(f"Failed to switch model: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/model/classes")
+async def get_model_classes():
+    """Get available detection classes for current model"""
+    if not vision_service.yolo_model:
+        raise HTTPException(status_code=503, detail="No model loaded")
+    
+    if vision_service.model_type == "waldo":
+        return {
+            "model_type": "waldo",
+            "classes": WALDO_CLASSES,
+            "description": "WALDO v3.0 classes for drone/overhead detection"
+        }
+    else:
+        # Get classes from YOLO model
+        try:
+            classes = vision_service.yolo_model.names
+            return {
+                "model_type": "yolo",
+                "classes": classes,
+                "description": f"YOLOv8 COCO classes ({len(classes)} classes)"
+            }
+        except:
+            return {
+                "model_type": "yolo",
+                "classes": {},
+                "description": "Unable to retrieve class names"
+            }
 
 
 # ============ FEDERATION ENDPOINTS ============
