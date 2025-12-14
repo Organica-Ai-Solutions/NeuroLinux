@@ -37,6 +37,7 @@ SERVICES = {
     "vision": {"port": 8004, "name": "Vision"},
     "embodiment": {"port": 8005, "name": "Embodiment"},
     "neurostore": {"port": 8006, "name": "NeuroStore"},
+    "cognitive": {"port": 8007, "name": "Cognitive AI"},
 }
 
 BASE_URL = "http://localhost"
@@ -498,6 +499,457 @@ def cmd_device(args):
         print("Available: status, hardware, setup, identity, capabilities")
 
 
+def cmd_cognitive(args):
+    """Cognitive AI commands - consciousness, physics, simulation, etc."""
+    action = args.action
+    
+    if action == "status":
+        result = check_service("cognitive", 8007)
+        if result["status"] == "running":
+            data = result["data"]
+            print(colored("🧠 Cognitive Service Status:", "cyan"))
+            print(f"  Version: {data.get('version', 'N/A')}")
+            print(f"  Capabilities: {', '.join(data.get('capabilities', []))}")
+        else:
+            print(colored("Cognitive service not running", "red"))
+            print("Start with: neuroctl start cognitive")
+    
+    elif action == "consciousness":
+        subaction = getattr(args, 'subaction', 'evaluate')
+        try:
+            if subaction == "evaluate":
+                context = {
+                    "knows_own_state": 0.7,
+                    "recognizes_limitations": 0.6,
+                    "monitors_performance": 0.8,
+                    "analyzes_own_thoughts": 0.65,
+                    "questions_assumptions": 0.7,
+                    "reflects_on_decisions": 0.75,
+                    "thinks_about_thinking": 0.6,
+                    "plans_cognitive_strategies": 0.55,
+                    "evaluates_reasoning": 0.7,
+                    "understands_others": 0.6,
+                    "considers_perspectives": 0.65,
+                    "empathy_level": 0.5,
+                    "past_awareness": 0.8,
+                    "present_awareness": 0.9,
+                    "future_planning": 0.7,
+                    "considers_consequences": 0.75,
+                    "applies_principles": 0.7,
+                    "weighs_values": 0.65
+                }
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(
+                            f"{BASE_URL}:8007/consciousness/evaluate",
+                            json=context
+                        )
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(
+                        f"{BASE_URL}:8007/consciousness/evaluate",
+                        data=json.dumps(context).encode(),
+                        headers={"Content-Type": "application/json"}
+                    )
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("🧠 Consciousness Evaluation:", "cyan"))
+                print(f"  Level: {colored(data['level'].upper(), 'green')}")
+                print(f"  Overall Score: {data['overall_score']}")
+                print(colored("\n  Components:", "blue"))
+                for comp, score in data['components'].items():
+                    bar = "█" * int(score * 10) + "░" * (10 - int(score * 10))
+                    print(f"    {comp:20} [{bar}] {score}")
+                
+                if data['detected_biases']:
+                    print(colored(f"\n  ⚠️  Detected Biases: {', '.join(data['detected_biases'])}", "yellow"))
+                else:
+                    print(colored("\n  ✓ No biases detected", "green"))
+                print(f"  Bias Resistance: {data['bias_resistance']}")
+                print(f"  Active Framework: {data['active_framework']}")
+                
+            elif subaction == "state":
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=10.0) as client:
+                        response = client.get(f"{BASE_URL}:8007/consciousness/state")
+                        data = response.json()
+                else:
+                    import urllib.request
+                    data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8007/consciousness/state", timeout=10).read())
+                
+                print(colored("🧠 Current Consciousness State:", "cyan"))
+                print(json.dumps(data, indent=2))
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "ethics":
+        try:
+            decision = {
+                "total_benefit": 0.8,
+                "total_harm": 0.2,
+                "people_affected": 100,
+                "duty_fulfilled": 0.7,
+                "rights_respected": 0.85,
+                "honesty": 0.9,
+                "courage": 0.7,
+                "compassion": 0.8,
+                "wisdom": 0.75,
+                "justice": 0.8,
+                "relationship_impact": 0.7,
+                "care_demonstrated": 0.75,
+                "fairness": 0.8,
+                "equality": 0.75,
+                "rights_protected": 0.85
+            }
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=30.0) as client:
+                    response = client.post(
+                        f"{BASE_URL}:8007/consciousness/ethics",
+                        json=decision
+                    )
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(
+                    f"{BASE_URL}:8007/consciousness/ethics",
+                    data=json.dumps(decision).encode(),
+                    headers={"Content-Type": "application/json"}
+                )
+                data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            
+            print(colored("⚖️  Ethical Analysis (5 Frameworks):", "cyan"))
+            for framework, analysis in data['frameworks'].items():
+                rec_color = "green" if analysis['recommendation'] == "proceed" else "yellow"
+                print(f"\n  {colored(framework.upper(), 'blue')}")
+                print(f"    {analysis['framework']}")
+                print(f"    Score: {analysis['score']:.3f}")
+                print(f"    Recommendation: {colored(analysis['recommendation'], rec_color)}")
+            
+            print(colored(f"\n  Overall Score: {data['overall_score']}", "cyan"))
+            print(f"  Consensus: {data['consensus']}")
+            rec_color = "green" if data['recommendation'] == "proceed" else "red"
+            print(f"  Final Recommendation: {colored(data['recommendation'].upper(), rec_color)}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "physics":
+        subaction = getattr(args, 'subaction', 'validate')
+        try:
+            if subaction == "validate":
+                scenario = {
+                    "domain": "classical",
+                    "initial_energy": 100.0,
+                    "final_energy": 98.0,
+                    "work_done": -2.0,
+                    "initial_momentum": [10.0, 0.0, 0.0],
+                    "final_momentum": [10.0, 0.0, 0.0],
+                    "external_impulse": [0.0, 0.0, 0.0]
+                }
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(
+                            f"{BASE_URL}:8007/physics/validate",
+                            json=scenario
+                        )
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(
+                        f"{BASE_URL}:8007/physics/validate",
+                        data=json.dumps(scenario).encode(),
+                        headers={"Content-Type": "application/json"}
+                    )
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("⚛️  Physics Validation:", "cyan"))
+                print(f"  Domain: {data['domain']}")
+                valid_color = "green" if data['is_valid'] else "red"
+                print(f"  Valid: {colored(str(data['is_valid']), valid_color)}")
+                print(f"  Confidence: {data['confidence']}")
+                print(colored("\n  Conservation Scores:", "blue"))
+                for law, score in data['conservation_scores'].items():
+                    bar = "█" * int(score * 10) + "░" * (10 - int(score * 10))
+                    print(f"    {law:15} [{bar}] {score}")
+                
+                if data['violations']:
+                    print(colored(f"\n  ⚠️  Violations: {', '.join(data['violations'])}", "yellow"))
+                    
+            elif subaction == "constants":
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=10.0) as client:
+                        response = client.get(f"{BASE_URL}:8007/physics/constants")
+                        data = response.json()
+                else:
+                    import urllib.request
+                    data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8007/physics/constants", timeout=10).read())
+                
+                print(colored("⚛️  Physics Constants:", "cyan"))
+                for const, value in data.items():
+                    print(f"  {const}: {value}")
+                    
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "simulate":
+        try:
+            params = {
+                "base_value": 100,
+                "uncertainty": 0.2,
+                "success_threshold": 0.7,
+                "risk_threshold": 80
+            }
+            iterations = getattr(args, 'iterations', 1000)
+            
+            print(colored(f"🎲 Running Monte Carlo simulation ({iterations} iterations)...", "cyan"))
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=60.0) as client:
+                    response = client.post(
+                        f"{BASE_URL}:8007/simulation/run",
+                        params={"scenario_type": "decision_making", "iterations": iterations},
+                        json=params
+                    )
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(
+                    f"{BASE_URL}:8007/simulation/run?scenario_type=decision_making&iterations={iterations}",
+                    data=json.dumps(params).encode(),
+                    headers={"Content-Type": "application/json"}
+                )
+                data = json.loads(urllib.request.urlopen(req, timeout=60).read())
+            
+            print(colored("\n📊 Simulation Results:", "cyan"))
+            print(f"  Scenario: {data['scenario_type']}")
+            print(f"  Iterations: {data['iterations']}")
+            print(f"  Success Probability: {colored(f"{data['success_probability']:.1%}", 'green' if data['success_probability'] > 0.5 else 'yellow')}")
+            
+            print(colored("\n  Outcome Statistics:", "blue"))
+            stats = data['outcome_statistics']
+            print(f"    Mean: {stats['mean']}")
+            print(f"    Std Dev: {stats['std']}")
+            print(f"    Min: {stats['min']}")
+            print(f"    Max: {stats['max']}")
+            print(f"    Median: {stats['median']}")
+            print(f"    95% CI: [{data['confidence_interval_95'][0]}, {data['confidence_interval_95'][1]}]")
+            
+            print(colored("\n  Risk Assessment:", "blue"))
+            risk = data['risk_assessment']
+            risk_color = {"low": "green", "medium": "yellow", "high": "red"}.get(risk['risk_level'], "white")
+            print(f"    Risk Level: {colored(risk['risk_level'].upper(), risk_color)}")
+            print(f"    VaR (95%): {risk['value_at_risk_95']}")
+            print(f"    CVaR (95%): {risk['conditional_var_95']}")
+            
+            print(colored("\n  Recommendations:", "blue"))
+            for rec in data['recommendations']:
+                print(f"    • {rec}")
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "executor":
+        subaction = getattr(args, 'subaction', 'create')
+        try:
+            if subaction == "create":
+                goal = getattr(args, 'goal', 'Analyze system performance and optimize')
+                strategy = getattr(args, 'strategy', 'autonomous')
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(
+                            f"{BASE_URL}:8007/executor/create",
+                            params={"goal": goal, "strategy": strategy}
+                        )
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(
+                        f"{BASE_URL}:8007/executor/create?goal={goal}&strategy={strategy}",
+                        method="POST"
+                    )
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("🤖 Autonomous Task Created:", "cyan"))
+                print(f"  Task ID: {data['task_id']}")
+                print(f"  Goal: {goal}")
+                print(f"  Strategy: {strategy}")
+                print(colored(f"\n  Run: neuroctl cognitive executor --subaction plan --task {data['task_id']}", "yellow"))
+                
+            elif subaction == "plan":
+                task_id = getattr(args, 'task', None)
+                if not task_id:
+                    print(colored("Usage: neuroctl cognitive executor --subaction plan --task <task_id>", "yellow"))
+                    return
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(f"{BASE_URL}:8007/executor/plan/{task_id}")
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(f"{BASE_URL}:8007/executor/plan/{task_id}", method="POST")
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("📋 Execution Plan:", "cyan"))
+                print(f"  Task ID: {data['task_id']}")
+                print(f"  Goal: {data['goal']}")
+                print(f"  Strategy: {data['strategy']}")
+                print(f"  Estimated Duration: {data['estimated_duration']}s")
+                print(colored("\n  Steps:", "blue"))
+                for step in data['steps']:
+                    print(f"    {step['step']}. {step['action']}: {step['description']}")
+                    
+            elif subaction == "run":
+                task_id = getattr(args, 'task', None)
+                if not task_id:
+                    print(colored("Usage: neuroctl cognitive executor --subaction run --task <task_id>", "yellow"))
+                    return
+                
+                print(colored(f"🚀 Executing task {task_id}...", "cyan"))
+                
+                for i in range(10):  # Max 10 steps
+                    if HTTPX_AVAILABLE:
+                        with httpx.Client(timeout=30.0) as client:
+                            response = client.post(f"{BASE_URL}:8007/executor/step/{task_id}")
+                            data = response.json()
+                    else:
+                        import urllib.request
+                        req = urllib.request.Request(f"{BASE_URL}:8007/executor/step/{task_id}", method="POST")
+                        data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                    
+                    if data.get('status') == 'completed':
+                        print(colored("\n✅ Task completed!", "green"))
+                        break
+                    
+                    step = data.get('step', {})
+                    print(f"  [{data['progress']}] {step.get('action', 'unknown')}: {colored('done', 'green')}")
+                    print(f"    Reflection: {data.get('reflection', '')[:80]}...")
+                    
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "safety":
+        try:
+            action_data = {
+                "harm_probability": 0.1,
+                "reversibility": 0.8,
+                "consent": True,
+                "transparency_level": 0.9,
+                "human_oversight": True
+            }
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=30.0) as client:
+                    response = client.post(
+                        f"{BASE_URL}:8007/safety/assess",
+                        json=action_data
+                    )
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(
+                    f"{BASE_URL}:8007/safety/assess",
+                    data=json.dumps(action_data).encode(),
+                    headers={"Content-Type": "application/json"}
+                )
+                data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            
+            print(colored("🛡️  Safety Assessment:", "cyan"))
+            level_colors = {"safe": "green", "caution": "yellow", "warning": "yellow", "danger": "red", "critical": "red"}
+            level_color = level_colors.get(data['safety_level'], "white")
+            print(f"  Safety Level: {colored(data['safety_level'].upper(), level_color)}")
+            print(f"  Overall Score: {data['overall_score']}")
+            print(f"  Proceed: {colored('Yes', 'green') if data['proceed'] else colored('No', 'red')}")
+            
+            print(colored("\n  Dimension Scores:", "blue"))
+            for dim, score in data['dimension_scores'].items():
+                bar = "█" * int(score * 10) + "░" * (10 - int(score * 10))
+                print(f"    {dim:20} [{bar}] {score}")
+            
+            print(colored("\n  Recommendations:", "blue"))
+            for rec in data['recommendations']:
+                print(f"    • {rec}")
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "contact":
+        subaction = getattr(args, 'subaction', 'initiate')
+        try:
+            if subaction == "initiate":
+                entity_id = f"entity_{int(time.time())}"
+                signals = {
+                    "complexity": 0.7,
+                    "intent": "peaceful",
+                    "patterns": ["mathematical", "linguistic"],
+                    "hostile_indicators": 0.1
+                }
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(
+                            f"{BASE_URL}:8007/contact/initiate",
+                            params={"entity_id": entity_id, "intelligence_type": "synthetic_individual"},
+                            json=signals
+                        )
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(
+                        f"{BASE_URL}:8007/contact/initiate?entity_id={entity_id}&intelligence_type=synthetic_individual",
+                        data=json.dumps(signals).encode(),
+                        headers={"Content-Type": "application/json"}
+                    )
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("🛸 First Contact Protocol Initiated:", "cyan"))
+                print(f"  Entity ID: {data['entity_id']}")
+                print(f"  Phase: {data['phase']}")
+                print(colored("\n  Analysis:", "blue"))
+                for key, value in data['analysis'].items():
+                    print(f"    {key}: {value}")
+                print(colored(f"\n  Recommended Approach: {data['recommended_approach']}", "green"))
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "agent":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8007/agent/skills")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8007/agent/skills", timeout=10).read())
+            
+            print(colored("🤖 Deep Agent Skills:", "cyan"))
+            for skill, info in data.items():
+                status = colored("✓", "green") if info['available'] else colored("✗", "red")
+                print(f"  {status} {skill}: {info['name']}")
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: status, consciousness, ethics, physics, simulate, executor, safety, contact, agent")
+
+
 def cmd_store(args):
     """NeuroStore package management commands"""
     action = args.action
@@ -774,6 +1226,15 @@ Examples:
     store_parser.add_argument("--query", "-q", help="Search query")
     store_parser.add_argument("--type", "-t", choices=["model", "agent", "tool", "extension"], help="Filter by type")
     
+    # cognitive (AI capabilities)
+    cognitive_parser = subparsers.add_parser("cognitive", help="Cognitive AI capabilities")
+    cognitive_parser.add_argument("action", choices=["status", "consciousness", "ethics", "physics", "simulate", "executor", "safety", "contact", "agent"], help="Action")
+    cognitive_parser.add_argument("--subaction", "-s", help="Sub-action (evaluate/state for consciousness, validate/constants for physics, create/plan/run for executor)")
+    cognitive_parser.add_argument("--task", help="Task ID for executor")
+    cognitive_parser.add_argument("--goal", help="Goal for executor")
+    cognitive_parser.add_argument("--strategy", choices=["autonomous", "guided", "collaborative", "supervised"], default="autonomous", help="Execution strategy")
+    cognitive_parser.add_argument("--iterations", type=int, default=1000, help="Simulation iterations")
+    
     args = parser.parse_args()
     
     if not args.command:
@@ -791,6 +1252,7 @@ Examples:
         "mesh": cmd_mesh,
         "device": cmd_device,
         "store": cmd_store,
+        "cognitive": cmd_cognitive,
     }
     
     if args.command in commands:

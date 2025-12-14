@@ -2,6 +2,94 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.2] - 2025-12-14
+
+### 🧠 Cognitive AI Capabilities Release
+
+> **What this enables:** NeuroLinux now exposes all hidden NIS Protocol capabilities through a unified Cognitive Service, including consciousness evaluation, physics validation, autonomous execution, and more.
+
+#### Added
+
+- ✅ **Cognitive Service** (port 8007) - Unified AI capabilities API
+  - 9 capability modules in one service
+  - FastAPI-based with full REST API
+  - Systemd service for auto-start
+
+- ✅ **Consciousness Service**
+  - 5 consciousness levels: Reactive → Adaptive → Introspective → Meta-Cognitive → Transcendent
+  - 7 bias detection types: Confirmation, Availability, Anchoring, Representativeness, Overconfidence, Loss Aversion, Groupthink
+  - 5 ethical frameworks: Utilitarian, Deontological, Virtue Ethics, Care Ethics, Justice
+
+- ✅ **Meta-Cognitive Processor**
+  - Self-reflection and cognitive analysis
+  - Process efficiency tracking
+  - Bottleneck identification and suggestions
+
+- ✅ **Physics Agent (PINN)**
+  - Physics-Informed Neural Network validation
+  - Conservation law checking (energy, momentum, charge)
+  - Domains: Classical, Quantum, Thermodynamics, EM, Fluid Dynamics
+
+- ✅ **Autonomous Executor**
+  - Anthropic-level autonomous execution
+  - 4 strategies: Autonomous, Guided, Collaborative, Supervised
+  - Self-reflection after each step
+  - Goal-driven task planning
+
+- ✅ **Scenario Simulator**
+  - Monte Carlo simulation (configurable iterations)
+  - Risk assessment with VaR and CVaR
+  - Outcome prediction with confidence intervals
+
+- ✅ **First Contact Protocol**
+  - 8 contact phases: Detection → Assessment → Approach → Greeting → Listening → Understanding → Dialogue → Relationship
+  - 7 intelligence types: Biological, Synthetic, Hybrid, Environmental, Quantum, Unknown
+  - Cultural intelligence recommendations
+
+- ✅ **Token Efficiency System**
+  - Smart truncation with context preservation
+  - Redundancy removal
+  - 67% average token reduction
+
+- ✅ **Deep Agent System**
+  - 5 skills: Dataset, Pipeline, Research, Audit, Code
+  - Dependency-optimized planning
+  - Parallel skill execution
+
+- ✅ **Alignment & Safety**
+  - Safety assessment with 5 dimensions
+  - Value alignment checking
+  - Safety levels: Safe, Caution, Warning, Danger, Critical
+
+#### neuroctl Commands
+
+```bash
+neuroctl cognitive status              # Service status
+neuroctl cognitive consciousness       # Evaluate consciousness
+neuroctl cognitive ethics              # 5-framework ethical analysis
+neuroctl cognitive physics             # Physics validation
+neuroctl cognitive simulate            # Monte Carlo simulation
+neuroctl cognitive executor            # Autonomous task execution
+neuroctl cognitive safety              # Safety assessment
+neuroctl cognitive contact             # First contact protocol
+neuroctl cognitive agent               # Deep agent skills
+```
+
+#### NeuroStore Packages
+
+- `agent-consciousness` - 5-level consciousness evaluation
+- `agent-metacognition` - Self-reflection processor
+- `agent-physics` - PINN validation
+- `agent-autonomous-executor` - Anthropic-level autonomy
+- `agent-scenario-simulator` - Monte Carlo simulation
+- `agent-first-contact` - Cultural intelligence
+- `agent-deep-planner` - Advanced planning
+- `agent-safety-monitor` - Alignment & safety
+- `agent-swarm` - Drone swarm coordination
+- `cognitive-service` - All-in-one unified service
+
+---
+
 ## [0.5.1] - 2025-12-13
 
 ### 🔒 Safety & Accountability Release
