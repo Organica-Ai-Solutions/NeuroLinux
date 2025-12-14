@@ -15,15 +15,20 @@ Designed to be hardware-agnostic and portable to NIS_Protocol repo.
 """
 
 import asyncio
+import httpx
 from typing import List, Dict, Optional, Tuple, Callable
 from dataclasses import dataclass, field, asdict
 from enum import Enum
 import math
 import time
 import logging
+import os
 
 # Local mesh network
 from .mesh_network import MeshNetwork, MeshMessage, MessageType
+
+# Learning system integration
+COGNITIVE_SERVICE_URL = os.environ.get("COGNITIVE_SERVICE_URL", "http://localhost:8007")
 
 # NIS Protocol imports (optional)
 try:
@@ -975,6 +980,92 @@ class SwarmAgent(Agent):
                 for drone_id, info in self.swarm.items()
             }
         }
+    
+    # ==================== Learning System Integration ====================
+    
+    async def capture_training_example(
+        self,
+        scenario: str,
+        action_taken: str,
+        outcome: str,
+        domain: str = "drone_operations"
+    ):
+        """
+        Capture a training example from real drone operations.
+        This enables the swarm to learn from experience.
+        """
+        try:
+            prompt = f"Drone swarm scenario: {scenario}\nCurrent state: {self.get_swarm_status()}"
+            response = f"Action taken: {action_taken}\nOutcome: {outcome}"
+            
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                result = await client.post(
+                    f"{COGNITIVE_SERVICE_URL}/learning/add",
+                    json={
+                        "prompt": prompt,
+                        "response": response,
+                        "domain": domain,
+                        "teacher_provider": "real_world_drone"
+                    }
+                )
+                if result.status_code == 200:
+                    logger.info(f"🎓 Training example captured: {scenario[:50]}...")
+                    return True
+        except Exception as e:
+            logger.warning(f"Failed to capture training example: {e}")
+        return False
+    
+    async def learn_from_emergency(self, emergency_type: str, response_taken: str, success: bool):
+        """Capture emergency response for training"""
+        outcome = "Successfully resolved" if success else "Required manual intervention"
+        await self.capture_training_example(
+            scenario=f"Emergency: {emergency_type}",
+            action_taken=response_taken,
+            outcome=outcome,
+            domain="drone_operations"
+        )
+    
+    async def learn_from_formation(self, formation: Formation, num_drones: int, success: bool):
+        """Capture formation maneuver for training"""
+        outcome = "Formation achieved successfully" if success else "Formation failed or incomplete"
+        await self.capture_training_example(
+            scenario=f"Form {formation.value} formation with {num_drones} drones",
+            action_taken=f"Calculated positions and sent commands to all drones",
+            outcome=outcome,
+            domain="drone_operations"
+        )
+    
+    async def learn_from_collision_avoidance(self, threat_drone: str, avoidance_vector: Tuple[float, float, float], success: bool):
+        """Capture collision avoidance maneuver for training"""
+        outcome = "Collision avoided successfully" if success else "Near miss or collision occurred"
+        await self.capture_training_example(
+            scenario=f"Potential collision detected with {threat_drone}",
+            action_taken=f"Applied avoidance vector: {avoidance_vector}",
+            outcome=outcome,
+            domain="drone_operations"
+        )
+    
+    async def get_ai_recommendation(self, scenario: str) -> Optional[str]:
+        """
+        Get AI recommendation for a drone scenario.
+        Uses the trained model to suggest actions.
+        """
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                # First try local model
+                response = await client.post(
+                    "http://localhost:11434/api/generate",
+                    json={
+                        "model": "neurolinux-tuned",  # Use fine-tuned model if available
+                        "prompt": f"You are a drone swarm controller. {scenario}\n\nRecommended action:",
+                        "stream": False
+                    }
+                )
+                if response.status_code == 200:
+                    return response.json().get("response", "")
+        except Exception as e:
+            logger.warning(f"AI recommendation failed: {e}")
+        return None
         
     def is_leader(self) -> bool:
         """Check if this drone is the swarm leader"""

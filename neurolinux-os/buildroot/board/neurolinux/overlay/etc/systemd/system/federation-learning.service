@@ -1,0 +1,19 @@
+[Unit]
+Description=NeuroLinux Federated Learning Service
+After=network.target cognitive.service
+Wants=cognitive.service
+
+[Service]
+Type=simple
+User=neuro
+WorkingDirectory=/opt/neurolinux
+Environment=PYTHONPATH=/opt/neurolinux
+Environment=COGNITIVE_SERVICE_URL=http://localhost:8007
+Environment=FEDERATION_PORT=8010
+Environment=NEUROLINUX_DATA_DIR=/opt/neurolinux/data
+ExecStart=/usr/bin/python3 /opt/neurolinux/federation_learning_service.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

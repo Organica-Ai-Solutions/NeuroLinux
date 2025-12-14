@@ -39,6 +39,8 @@ SERVICES = {
     "neurostore": {"port": 8006, "name": "NeuroStore"},
     "cognitive": {"port": 8007, "name": "Cognitive AI"},
     "integration": {"port": 8008, "name": "Integration"},
+    "fine-tuning": {"port": 8009, "name": "Fine-Tuning"},
+    "federation-learning": {"port": 8010, "name": "Federated Learning"},
 }
 
 BASE_URL = "http://localhost"
