@@ -40,6 +40,10 @@ BITNET_CPP_DIR = os.environ.get(
     "BITNET_CPP_DIR",
     os.path.expanduser("~/bitnet")
 )
+LLAMA_CPP_DIR = os.environ.get(
+    "LLAMA_CPP_DIR",
+    os.path.expanduser("~/llama.cpp")
+)
 
 # Global state
 bitnet_state = {
@@ -57,61 +61,98 @@ bitnet_state = {
 }
 
 
-def check_bitnet_cpp() -> bool:
-    """Check if bitnet.cpp is installed and model is available"""
+def check_llama_cpp() -> tuple:
+    """Check if llama.cpp is installed and model is available"""
+    # Check llama.cpp first (more common)
+    llama_cli = Path(LLAMA_CPP_DIR) / "build" / "bin" / "llama-cli"
+    if not llama_cli.exists():
+        llama_cli = Path(os.path.expanduser("~/llama.cpp/build/bin/llama-cli"))
+    
+    # Check bitnet.cpp as fallback
     bitnet_cli = Path(BITNET_CPP_DIR) / "build" / "bin" / "llama-cli"
-    model_gguf = list(Path(BITNET_MODEL_PATH).glob("*.gguf"))
-    return bitnet_cli.exists() and len(model_gguf) > 0
+    
+    # Find GGUF models
+    model_paths = [
+        Path(BITNET_MODEL_PATH),
+        Path(os.path.expanduser("~/NeuroLinux/models/bitnet")),
+        Path("/opt/neurolinux/models/bitnet")
+    ]
+    
+    model_gguf = None
+    for mp in model_paths:
+        if mp.exists():
+            gguf_files = list(mp.glob("*.gguf"))
+            if gguf_files:
+                model_gguf = gguf_files[0]
+                break
+    
+    if llama_cli.exists() and model_gguf:
+        return (True, str(llama_cli), str(model_gguf), "llama_cpp")
+    elif bitnet_cli.exists() and model_gguf:
+        return (True, str(bitnet_cli), str(model_gguf), "bitnet_cpp")
+    
+    return (False, None, None, None)
 
 
-def generate_with_bitnet_cpp(prompt: str, max_tokens: int = 256) -> str:
-    """Generate response using bitnet.cpp subprocess"""
+def generate_with_llama_cpp(prompt: str, max_tokens: int = 256) -> str:
+    """Generate response using llama.cpp subprocess"""
     import subprocess
     
-    bitnet_cli = Path(BITNET_CPP_DIR) / "build" / "bin" / "llama-cli"
-    model_files = list(Path(BITNET_MODEL_PATH).glob("*.gguf"))
+    available, cli_path, model_path, backend = check_llama_cpp()
     
-    if not model_files:
-        return "[No GGUF model found]"
-    
-    model_path = model_files[0]
+    if not available:
+        return None  # Fall back to other methods
     
     try:
         result = subprocess.run(
             [
-                str(bitnet_cli),
-                "-m", str(model_path),
+                cli_path,
+                "-m", model_path,
                 "-p", prompt,
                 "-n", str(max_tokens),
                 "--temp", "0.7",
-                "-c", "2048"
+                "-c", "2048",
+                "--no-display-prompt"
             ],
             capture_output=True,
             text=True,
-            timeout=60
+            timeout=120
         )
         
         if result.returncode == 0:
-            # Extract response (remove prompt echo)
-            response = result.stdout.strip()
-            if response.startswith(prompt):
-                response = response[len(prompt):].strip()
-            return response
+            # Extract just the generated text (skip llama.cpp banner)
+            output = result.stdout.strip()
+            lines = output.split('\n')
+            # Find the actual response (skip banner and stats)
+            response_lines = []
+            in_response = False
+            for line in lines:
+                if line.startswith('>') or 'llama_' in line or 't/s' in line:
+                    continue
+                if line.strip() and not line.startswith('build') and not line.startswith('model'):
+                    response_lines.append(line)
+            
+            response = '\n'.join(response_lines).strip()
+            return response if response else output
         else:
-            logger.error(f"bitnet.cpp error: {result.stderr}")
-            return f"[Inference error: {result.stderr[:100]}]"
+            logger.error(f"llama.cpp error: {result.stderr}")
+            return None
             
     except subprocess.TimeoutExpired:
-        return "[Inference timeout - try a shorter prompt]"
+        logger.error("llama.cpp inference timeout")
+        return None
     except Exception as e:
-        logger.error(f"bitnet.cpp exception: {e}")
-        return f"[Error: {str(e)}]"
+        logger.error(f"llama.cpp exception: {e}")
+        return None
 
 
-# Check bitnet.cpp availability at startup
-bitnet_state["bitnet_cpp_available"] = check_bitnet_cpp()
-if bitnet_state["bitnet_cpp_available"]:
-    logger.info("✅ bitnet.cpp available - using native 1-bit inference")
+# Check llama.cpp availability at startup
+available, cli_path, model_path, backend = check_llama_cpp()
+bitnet_state["bitnet_cpp_available"] = available
+if available:
+    bitnet_state["backend"] = backend
+    bitnet_state["model_name"] = Path(model_path).name if model_path else None
+    logger.info(f"✅ {backend} available - using native inference with {bitnet_state['model_name']}")
 
 # Try to import torch and transformers
 try:
@@ -210,13 +251,12 @@ def generate_response(prompt: str, max_tokens: int = 256, temperature: float = 0
     """Generate response using BitNet model"""
     global model, tokenizer, bitnet_state
     
-    # Try bitnet.cpp first (most efficient for 1-bit models)
+    # Try llama.cpp first (most efficient for GGUF models)
     if bitnet_state["bitnet_cpp_available"]:
-        response = generate_with_bitnet_cpp(prompt, max_tokens)
-        if not response.startswith("["):  # Not an error
+        response = generate_with_llama_cpp(prompt, max_tokens)
+        if response:  # Not None means success
             bitnet_state["inference_count"] += 1
             bitnet_state["last_inference"] = datetime.now().isoformat()
-            bitnet_state["backend"] = "bitnet_cpp"
             return response
     
     # Fall back to transformers if model is loaded
