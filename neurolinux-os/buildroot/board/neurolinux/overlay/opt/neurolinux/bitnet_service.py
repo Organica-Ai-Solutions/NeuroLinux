@@ -36,6 +36,10 @@ CHECKPOINTS_PATH = os.environ.get(
     "BITNET_CHECKPOINTS_PATH",
     "/opt/neurolinux/models/bitnet/checkpoints"
 )
+BITNET_CPP_DIR = os.environ.get(
+    "BITNET_CPP_DIR",
+    os.path.expanduser("~/bitnet")
+)
 
 # Global state
 bitnet_state = {
@@ -47,8 +51,67 @@ bitnet_state = {
     "training_examples": 0,
     "training_sessions": 0,
     "offline_readiness": 0.0,
-    "model_info": None
+    "model_info": None,
+    "backend": None,  # "bitnet_cpp" or "transformers"
+    "bitnet_cpp_available": False
 }
+
+
+def check_bitnet_cpp() -> bool:
+    """Check if bitnet.cpp is installed and model is available"""
+    bitnet_cli = Path(BITNET_CPP_DIR) / "build" / "bin" / "llama-cli"
+    model_gguf = list(Path(BITNET_MODEL_PATH).glob("*.gguf"))
+    return bitnet_cli.exists() and len(model_gguf) > 0
+
+
+def generate_with_bitnet_cpp(prompt: str, max_tokens: int = 256) -> str:
+    """Generate response using bitnet.cpp subprocess"""
+    import subprocess
+    
+    bitnet_cli = Path(BITNET_CPP_DIR) / "build" / "bin" / "llama-cli"
+    model_files = list(Path(BITNET_MODEL_PATH).glob("*.gguf"))
+    
+    if not model_files:
+        return "[No GGUF model found]"
+    
+    model_path = model_files[0]
+    
+    try:
+        result = subprocess.run(
+            [
+                str(bitnet_cli),
+                "-m", str(model_path),
+                "-p", prompt,
+                "-n", str(max_tokens),
+                "--temp", "0.7",
+                "-c", "2048"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60
+        )
+        
+        if result.returncode == 0:
+            # Extract response (remove prompt echo)
+            response = result.stdout.strip()
+            if response.startswith(prompt):
+                response = response[len(prompt):].strip()
+            return response
+        else:
+            logger.error(f"bitnet.cpp error: {result.stderr}")
+            return f"[Inference error: {result.stderr[:100]}]"
+            
+    except subprocess.TimeoutExpired:
+        return "[Inference timeout - try a shorter prompt]"
+    except Exception as e:
+        logger.error(f"bitnet.cpp exception: {e}")
+        return f"[Error: {str(e)}]"
+
+
+# Check bitnet.cpp availability at startup
+bitnet_state["bitnet_cpp_available"] = check_bitnet_cpp()
+if bitnet_state["bitnet_cpp_available"]:
+    logger.info("✅ bitnet.cpp available - using native 1-bit inference")
 
 # Try to import torch and transformers
 try:
@@ -147,6 +210,16 @@ def generate_response(prompt: str, max_tokens: int = 256, temperature: float = 0
     """Generate response using BitNet model"""
     global model, tokenizer, bitnet_state
     
+    # Try bitnet.cpp first (most efficient for 1-bit models)
+    if bitnet_state["bitnet_cpp_available"]:
+        response = generate_with_bitnet_cpp(prompt, max_tokens)
+        if not response.startswith("["):  # Not an error
+            bitnet_state["inference_count"] += 1
+            bitnet_state["last_inference"] = datetime.now().isoformat()
+            bitnet_state["backend"] = "bitnet_cpp"
+            return response
+    
+    # Fall back to transformers if model is loaded
     if not bitnet_state["model_loaded"] or model is None:
         return "[BitNet model not loaded - running in simulation mode] " + simulate_response(prompt)
     
