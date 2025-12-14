@@ -6,9 +6,14 @@ Camera and YOLO object detection for edge AI
 Features:
 - USB/CSI camera support
 - YOLO object detection (YOLOv8 nano for Pi)
+- WALDO drone detection model support
+- Object tracking with persistence
+- Scene analysis and anomaly detection
+- Person counting and zone monitoring
 - Real-time streaming via WebSocket
 - Motion detection
 - Snapshot API
+- Integration with NIS Protocol VisionAgent
 """
 
 import os
@@ -56,8 +61,17 @@ except ImportError:
 SERVICE_PORT = int(os.environ.get("VISION_SERVICE_PORT", "8004"))
 CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
 YOLO_MODEL = os.environ.get("YOLO_MODEL", "yolov8n.pt")  # Nano model for Pi
+USE_WALDO = os.environ.get("USE_WALDO", "false").lower() == "true"  # Drone detection
 FRAME_WIDTH = int(os.environ.get("FRAME_WIDTH", "640"))
 FRAME_HEIGHT = int(os.environ.get("FRAME_HEIGHT", "480"))
+TRACKING_ENABLED = os.environ.get("TRACKING_ENABLED", "true").lower() == "true"
+
+# WALDO drone detection classes
+WALDO_CLASSES = {
+    0: 'LightVehicle', 1: 'Person', 2: 'Building', 3: 'UPole',
+    4: 'Boat', 5: 'Bike', 6: 'Container', 7: 'Truck',
+    8: 'Gastank', 10: 'Digger', 11: 'Solarpanels', 12: 'Bus'
+}
 
 # FastAPI app
 app = FastAPI(
@@ -74,6 +88,31 @@ class Detection:
     confidence: float
     bbox: List[int]  # [x1, y1, x2, y2]
     class_id: int
+    track_id: Optional[int] = None  # For object tracking
+    dominant_color: Optional[List[int]] = None  # [B, G, R]
+
+
+@dataclass
+class TrackedObject:
+    """Tracked object with persistence"""
+    track_id: int
+    class_name: str
+    bbox: List[int]
+    first_seen: float
+    last_seen: float
+    frames_visible: int = 1
+    confidence_avg: float = 0.0
+
+
+@dataclass
+class SceneAnalysis:
+    """Scene analysis result"""
+    person_count: int = 0
+    vehicle_count: int = 0
+    anomaly_detected: bool = False
+    anomaly_type: Optional[str] = None
+    scene_type: str = "unknown"
+    crowding_level: str = "low"  # low, medium, high
 
 
 @dataclass
@@ -83,16 +122,18 @@ class FrameResult:
     frame_id: int
     detections: List[Detection]
     inference_time_ms: float
+    scene_analysis: Optional[SceneAnalysis] = None
 
 
 class VisionService:
-    """Camera and vision processing service"""
+    """Camera and vision processing service with NIS Protocol integration"""
     
     def __init__(self):
         self.camera: Optional[Any] = None
         self.yolo_model: Optional[Any] = None
         self.running = False
         self.streaming = False
+        self.use_waldo = USE_WALDO
         
         # Frame state
         self.current_frame: Optional[Any] = None
@@ -106,12 +147,25 @@ class VisionService:
         self.motion_threshold = 25
         self.motion_detected = False
         
+        # Object tracking
+        self.tracking_enabled = TRACKING_ENABLED
+        self.tracked_objects: Dict[int, TrackedObject] = {}
+        self.next_track_id = 1
+        self.track_max_age = 30  # Frames before removing lost track
+        
+        # Scene analysis
+        self.scene_analysis: Optional[SceneAnalysis] = None
+        self.detection_history: List[Dict] = []  # Recent detections for analysis
+        
         # Stats
         self.total_frames = 0
         self.total_detections = 0
+        self.person_count_history: List[int] = []
         
         # Lock for thread safety
         self._lock = threading.Lock()
+        
+        logger.info(f"VisionService initialized (WALDO: {self.use_waldo}, Tracking: {self.tracking_enabled})")
     
     def load_yolo(self) -> bool:
         """Load YOLO model"""
@@ -197,6 +251,13 @@ class VisionService:
                             class_id=cls_id
                         ))
             
+            # Apply tracking if enabled
+            if self.tracking_enabled:
+                detections = self._update_tracks(detections)
+            
+            # Update scene analysis
+            self._analyze_scene(detections)
+            
             with self._lock:
                 self.last_detections = detections
                 self.total_detections += len(detections)
@@ -206,6 +267,159 @@ class VisionService:
         except Exception as e:
             logger.error(f"Detection error: {e}")
             return []
+    
+    def _update_tracks(self, detections: List[Detection]) -> List[Detection]:
+        """Update object tracking with new detections"""
+        current_time = time.time()
+        
+        # Simple IoU-based tracking
+        for det in detections:
+            best_match_id = None
+            best_iou = 0.3  # Minimum IoU threshold
+            
+            for track_id, tracked in self.tracked_objects.items():
+                if tracked.class_name == det.class_name:
+                    iou = self._calculate_iou(det.bbox, tracked.bbox)
+                    if iou > best_iou:
+                        best_iou = iou
+                        best_match_id = track_id
+            
+            if best_match_id is not None:
+                # Update existing track
+                tracked = self.tracked_objects[best_match_id]
+                tracked.bbox = det.bbox
+                tracked.last_seen = current_time
+                tracked.frames_visible += 1
+                tracked.confidence_avg = (tracked.confidence_avg * (tracked.frames_visible - 1) + det.confidence) / tracked.frames_visible
+                det.track_id = best_match_id
+            else:
+                # Create new track
+                det.track_id = self.next_track_id
+                self.tracked_objects[self.next_track_id] = TrackedObject(
+                    track_id=self.next_track_id,
+                    class_name=det.class_name,
+                    bbox=det.bbox,
+                    first_seen=current_time,
+                    last_seen=current_time,
+                    confidence_avg=det.confidence
+                )
+                self.next_track_id += 1
+        
+        # Remove stale tracks
+        stale_ids = [
+            tid for tid, t in self.tracked_objects.items()
+            if current_time - t.last_seen > self.track_max_age / 30.0  # Convert frames to seconds
+        ]
+        for tid in stale_ids:
+            del self.tracked_objects[tid]
+        
+        return detections
+    
+    def _calculate_iou(self, box1: List[int], box2: List[int]) -> float:
+        """Calculate Intersection over Union between two boxes"""
+        x1 = max(box1[0], box2[0])
+        y1 = max(box1[1], box2[1])
+        x2 = min(box1[2], box2[2])
+        y2 = min(box1[3], box2[3])
+        
+        intersection = max(0, x2 - x1) * max(0, y2 - y1)
+        
+        area1 = (box1[2] - box1[0]) * (box1[3] - box1[1])
+        area2 = (box2[2] - box2[0]) * (box2[3] - box2[1])
+        union = area1 + area2 - intersection
+        
+        return intersection / union if union > 0 else 0
+    
+    def _analyze_scene(self, detections: List[Detection]):
+        """Analyze scene based on detections"""
+        person_count = sum(1 for d in detections if d.class_name == 'person' or d.class_name == 'Person')
+        vehicle_classes = {'car', 'truck', 'bus', 'motorcycle', 'bicycle', 'LightVehicle', 'Truck', 'Bus', 'Bike', 'Boat'}
+        vehicle_count = sum(1 for d in detections if d.class_name in vehicle_classes)
+        
+        # Track person count history
+        self.person_count_history.append(person_count)
+        if len(self.person_count_history) > 30:
+            self.person_count_history.pop(0)
+        
+        # Determine crowding level
+        if person_count >= 10:
+            crowding = "high"
+        elif person_count >= 5:
+            crowding = "medium"
+        else:
+            crowding = "low"
+        
+        # Detect anomalies
+        anomaly_detected = False
+        anomaly_type = None
+        
+        # Sudden crowd change
+        if len(self.person_count_history) >= 10:
+            avg_count = sum(self.person_count_history[-10:]) / 10
+            if person_count > avg_count * 2 and person_count > 3:
+                anomaly_detected = True
+                anomaly_type = "sudden_crowd_increase"
+        
+        # Unusual object combinations (from NIS Protocol)
+        detected_classes = {d.class_name.lower() for d in detections}
+        unusual_combos = [
+            {"dog", "keyboard"},
+            {"cat", "sink"},
+        ]
+        for combo in unusual_combos:
+            if combo.issubset(detected_classes):
+                anomaly_detected = True
+                anomaly_type = "unusual_object_combination"
+                break
+        
+        # Determine scene type
+        if vehicle_count > person_count and vehicle_count > 2:
+            scene_type = "traffic"
+        elif person_count > 5:
+            scene_type = "crowded"
+        elif person_count > 0:
+            scene_type = "occupied"
+        else:
+            scene_type = "empty"
+        
+        self.scene_analysis = SceneAnalysis(
+            person_count=person_count,
+            vehicle_count=vehicle_count,
+            anomaly_detected=anomaly_detected,
+            anomaly_type=anomaly_type,
+            scene_type=scene_type,
+            crowding_level=crowding
+        )
+    
+    def get_dominant_color(self, frame: Any, bbox: List[int]) -> Optional[List[int]]:
+        """Get dominant color in a bounding box region"""
+        if frame is None or not CV2_AVAILABLE:
+            return None
+        
+        try:
+            x1, y1, x2, y2 = bbox
+            h, w = frame.shape[:2]
+            roi = frame[max(0, y1):min(h, y2), max(0, x1):min(w, x2)]
+            if roi.size > 0:
+                avg_color = np.mean(roi.reshape(-1, 3), axis=0).astype(int).tolist()
+                return avg_color
+        except:
+            pass
+        return None
+    
+    def get_tracked_objects(self) -> List[Dict[str, Any]]:
+        """Get all currently tracked objects"""
+        return [
+            {
+                "track_id": t.track_id,
+                "class_name": t.class_name,
+                "bbox": t.bbox,
+                "duration_seconds": round(time.time() - t.first_seen, 2),
+                "frames_visible": t.frames_visible,
+                "confidence_avg": round(t.confidence_avg, 3)
+            }
+            for t in self.tracked_objects.values()
+        ]
     
     def detect_motion(self, frame: Any) -> bool:
         """Detect motion between frames"""
@@ -322,19 +536,28 @@ class VisionService:
     
     def get_status(self) -> Dict[str, Any]:
         """Get service status"""
-        return {
+        status = {
             "running": self.running,
             "camera_open": self.camera is not None and self.camera.isOpened() if self.camera else False,
             "yolo_loaded": self.yolo_model is not None,
+            "use_waldo": self.use_waldo,
             "frame_id": self.frame_id,
             "fps": round(self.fps, 1),
             "total_frames": self.total_frames,
             "total_detections": self.total_detections,
             "motion_enabled": self.motion_enabled,
             "motion_detected": self.motion_detected,
+            "tracking_enabled": self.tracking_enabled,
+            "tracked_objects_count": len(self.tracked_objects),
             "cv2_available": CV2_AVAILABLE,
             "yolo_available": YOLO_AVAILABLE
         }
+        
+        # Add scene analysis if available
+        if self.scene_analysis:
+            status["scene_analysis"] = asdict(self.scene_analysis)
+        
+        return status
 
 
 # Global service instance
@@ -477,6 +700,81 @@ async def get_motion():
     }
 
 
+# ============ TRACKING ENDPOINTS ============
+
+@app.get("/tracking")
+async def get_tracking_status():
+    """Get object tracking status"""
+    return {
+        "enabled": vision_service.tracking_enabled,
+        "tracked_objects_count": len(vision_service.tracked_objects),
+        "next_track_id": vision_service.next_track_id
+    }
+
+
+@app.post("/tracking/enable")
+async def enable_tracking():
+    """Enable object tracking"""
+    vision_service.tracking_enabled = True
+    return {"tracking_enabled": True}
+
+
+@app.post("/tracking/disable")
+async def disable_tracking():
+    """Disable object tracking"""
+    vision_service.tracking_enabled = False
+    vision_service.tracked_objects.clear()
+    return {"tracking_enabled": False}
+
+
+@app.get("/tracking/objects")
+async def get_tracked_objects():
+    """Get all currently tracked objects"""
+    return {
+        "timestamp": datetime.now().isoformat(),
+        "tracked_objects": vision_service.get_tracked_objects()
+    }
+
+
+# ============ SCENE ANALYSIS ENDPOINTS ============
+
+@app.get("/scene")
+async def get_scene_analysis():
+    """Get current scene analysis"""
+    if vision_service.scene_analysis is None:
+        return {"scene_analysis": None, "message": "No scene analysis available yet"}
+    
+    return {
+        "timestamp": datetime.now().isoformat(),
+        "scene_analysis": asdict(vision_service.scene_analysis)
+    }
+
+
+@app.get("/scene/persons")
+async def get_person_count():
+    """Get person count and history"""
+    return {
+        "timestamp": datetime.now().isoformat(),
+        "current_count": vision_service.scene_analysis.person_count if vision_service.scene_analysis else 0,
+        "history": vision_service.person_count_history[-30:],
+        "crowding_level": vision_service.scene_analysis.crowding_level if vision_service.scene_analysis else "unknown"
+    }
+
+
+@app.get("/scene/anomalies")
+async def get_anomalies():
+    """Get anomaly detection status"""
+    if vision_service.scene_analysis is None:
+        return {"anomaly_detected": False, "anomaly_type": None}
+    
+    return {
+        "timestamp": datetime.now().isoformat(),
+        "anomaly_detected": vision_service.scene_analysis.anomaly_detected,
+        "anomaly_type": vision_service.scene_analysis.anomaly_type,
+        "scene_type": vision_service.scene_analysis.scene_type
+    }
+
+
 @app.get("/stream")
 async def video_stream():
     """MJPEG video stream"""
@@ -515,14 +813,21 @@ async def websocket_endpoint(websocket: WebSocket):
             if vision_service.frame_id != last_frame_id:
                 last_frame_id = vision_service.frame_id
                 
-                await websocket.send_json({
+                msg = {
                     "type": "frame",
                     "frame_id": vision_service.frame_id,
                     "timestamp": datetime.now().isoformat(),
                     "fps": vision_service.fps,
                     "detections": [asdict(d) for d in vision_service.last_detections],
-                    "motion_detected": vision_service.motion_detected
-                })
+                    "motion_detected": vision_service.motion_detected,
+                    "tracked_objects_count": len(vision_service.tracked_objects)
+                }
+                
+                # Add scene analysis if available
+                if vision_service.scene_analysis:
+                    msg["scene_analysis"] = asdict(vision_service.scene_analysis)
+                
+                await websocket.send_json(msg)
             
             await asyncio.sleep(0.1)
             
@@ -530,6 +835,108 @@ async def websocket_endpoint(websocket: WebSocket):
         logger.error(f"WebSocket error: {e}")
     finally:
         await websocket.close()
+
+
+# ============ FEDERATION ENDPOINTS ============
+
+@app.post("/federation/detect")
+async def federation_detect(image_base64: str = None):
+    """
+    Accept detection request from federation (other nodes).
+    Used for distributed vision processing.
+    """
+    if not vision_service.yolo_model:
+        raise HTTPException(status_code=503, detail="YOLO model not loaded")
+    
+    if not image_base64:
+        raise HTTPException(status_code=400, detail="image_base64 required")
+    
+    try:
+        # Decode base64 image
+        import numpy as np
+        image_bytes = base64.b64decode(image_base64)
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        
+        if frame is None:
+            raise HTTPException(status_code=400, detail="Invalid image data")
+        
+        # Run detection
+        start_time = time.time()
+        detections = vision_service.detect_objects(frame)
+        inference_time = (time.time() - start_time) * 1000
+        
+        return {
+            "status": "success",
+            "inference_time_ms": round(inference_time, 2),
+            "detections": [asdict(d) for d in detections],
+            "scene_analysis": asdict(vision_service.scene_analysis) if vision_service.scene_analysis else None
+        }
+        
+    except Exception as e:
+        logger.error(f"Federation detect error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/federation/capabilities")
+async def get_capabilities():
+    """Report vision capabilities for federation discovery"""
+    return {
+        "service": "vision",
+        "version": "1.0.0",
+        "capabilities": {
+            "object_detection": vision_service.yolo_model is not None,
+            "motion_detection": True,
+            "object_tracking": vision_service.tracking_enabled,
+            "scene_analysis": True,
+            "waldo_drone_detection": vision_service.use_waldo,
+            "video_streaming": True
+        },
+        "model": YOLO_MODEL,
+        "frame_size": f"{FRAME_WIDTH}x{FRAME_HEIGHT}",
+        "status": "ready" if vision_service.running else "stopped"
+    }
+
+
+async def offload_detection_to_federation(image_base64: str) -> Optional[Dict]:
+    """
+    Offload detection to another node in the federation.
+    Used when local resources are constrained.
+    """
+    try:
+        import httpx
+        
+        # Query federation for nodes with vision capability
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.get("http://localhost:8002/nodes/capability/vision")
+            if response.status_code != 200:
+                return None
+            
+            nodes = response.json()
+            if not nodes:
+                return None
+            
+            # Try each node
+            for node in nodes:
+                try:
+                    node_url = f"http://{node['address']}:{node.get('port', 8004)}/federation/detect"
+                    result = await client.post(
+                        node_url,
+                        json={"image_base64": image_base64},
+                        timeout=30.0
+                    )
+                    if result.status_code == 200:
+                        data = result.json()
+                        data["processed_by"] = node["node_id"]
+                        return data
+                except:
+                    continue
+            
+            return None
+            
+    except Exception as e:
+        logger.error(f"Federation offload error: {e}")
+        return None
 
 
 if __name__ == "__main__":
