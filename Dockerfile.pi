@@ -1,0 +1,65 @@
+# NeuroLinux Pi Dockerfile - Optimized for Raspberry Pi 5 (2GB RAM)
+FROM python:3.11-slim-bookworm
+
+LABEL maintainer="Organica AI Solutions"
+LABEL description="NeuroLinux Edge Runtime for Raspberry Pi"
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    cmake \
+    git \
+    curl \
+    libopenblas-dev \
+    liblapack-dev \
+    libffi-dev \
+    libssl-dev \
+    libasound2-dev \
+    portaudio19-dev \
+    ffmpeg \
+    can-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy requirements first for caching
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Install additional Pi-specific packages
+RUN pip install --no-cache-dir \
+    fastapi \
+    uvicorn \
+    httpx \
+    zeroconf \
+    python-can \
+    pyserial \
+    pydantic
+
+# Copy application code
+COPY neurolinux-os/buildroot/board/neurolinux/overlay/opt/neurolinux/ /app/neurolinux/
+COPY neurolinux-os/buildroot/package/neurolinux-can/src/ /app/can/
+
+# Create directories
+RUN mkdir -p /app/models/bitnet /app/data /app/llama.cpp
+
+# Set environment
+ENV PYTHONPATH=/app:/app/neurolinux:/app/can
+ENV PYTHONUNBUFFERED=1
+ENV NEUROLINUX_LOW_MEMORY=1
+
+# Expose ports
+# 8001 - BitNet Service
+# 8002 - Federation Service
+# 3000 - NeuroHub UI (if included)
+EXPOSE 8001 8002 3000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8001/health || exit 1
+
+# Start services
+COPY scripts/start-services.sh /app/start-services.sh
+RUN chmod +x /app/start-services.sh
+
+CMD ["/app/start-services.sh"]

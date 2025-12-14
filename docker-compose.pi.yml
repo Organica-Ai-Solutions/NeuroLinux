@@ -1,0 +1,45 @@
+# NeuroLinux Pi Deployment - Lightweight stack for Raspberry Pi 5
+# Usage: docker-compose -f docker-compose.pi.yml up -d
+
+version: '3.8'
+
+services:
+  # Core NeuroLinux Services
+  neurolinux-core:
+    build:
+      context: .
+      dockerfile: Dockerfile.pi
+    image: neurolinux/core:pi
+    container_name: neurolinux-core
+    restart: unless-stopped
+    network_mode: host
+    privileged: true  # For CAN bus and GPIO access
+    volumes:
+      - ./models:/app/models
+      - ./data:/app/data
+      - /dev:/dev
+    environment:
+      - NEUROLINUX_NODE_NAME=${NODE_NAME:-neurolinux}
+      - NEUROLINUX_FEDERATION_PORT=8002
+      - BITNET_MODEL_PATH=/app/models/bitnet
+      - LLAMA_CPP_DIR=/app/llama.cpp
+      - PYTHONUNBUFFERED=1
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis for caching (lightweight)
+  redis:
+    image: redis:7-alpine
+    container_name: neurolinux-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+
+volumes:
+  redis_data:
