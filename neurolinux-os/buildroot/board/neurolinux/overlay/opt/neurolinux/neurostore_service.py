@@ -11,12 +11,21 @@ Package Types:
 - tools: Utilities, drivers, integrations
 - extensions: Custom functionality
 
+Registries:
+- GitHub: Agents, tools, extensions (source code)
+- HuggingFace: Models (LLMs, vision, voice)
+- PyPI: Python dependencies
+- Direct URL: Any downloadable file
+
 Features:
+- Multi-registry package management
 - Package registry with versioning
 - Download with progress tracking
 - Dependency resolution
 - Storage management
 - Offline package cache
+- Package verification with checksums
+- Community package contributions via manifest files
 """
 
 import os
@@ -75,6 +84,29 @@ class PackageStatus(str, Enum):
     FAILED = "failed"
 
 
+class RegistryType(str, Enum):
+    """Package source registry types"""
+    GITHUB = "github"           # GitHub releases/raw files
+    HUGGINGFACE = "huggingface" # HuggingFace Hub models
+    PYPI = "pypi"               # Python Package Index
+    URL = "url"                 # Direct URL download
+    LOCAL = "local"             # Local NIS Protocol files
+
+
+# GitHub configuration for NeuroStore packages
+GITHUB_ORG = "Organica-Ai-Solutions"
+GITHUB_REPO = "NeuroLinux"
+GITHUB_PACKAGES_PATH = "packages"  # packages/ directory in repo
+GITHUB_RAW_BASE = f"https://raw.githubusercontent.com/{GITHUB_ORG}/{GITHUB_REPO}/main"
+GITHUB_RELEASES_BASE = f"https://github.com/{GITHUB_ORG}/{GITHUB_REPO}/releases/download"
+
+# Remote registry URL (for community packages)
+REMOTE_REGISTRY_URL = os.environ.get(
+    "NEUROSTORE_REGISTRY_URL",
+    f"{GITHUB_RAW_BASE}/packages/registry.json"
+)
+
+
 @dataclass
 class Package:
     """Package definition"""
@@ -85,13 +117,16 @@ class Package:
     description: str
     size_mb: float
     download_url: str
+    registry: RegistryType = RegistryType.URL
     checksum: Optional[str] = None
     dependencies: List[str] = field(default_factory=list)
     tags: List[str] = field(default_factory=list)
     min_ram_gb: float = 1.0
-    recommended_for: List[str] = field(default_factory=list)  # e.g., ["pi5", "jetson"]
+    recommended_for: List[str] = field(default_factory=list)
     license: str = "MIT"
     author: str = "NeuroLinux"
+    repo: Optional[str] = None  # GitHub repo or HF model ID
+    files: List[str] = field(default_factory=list)  # Files to download
 
 
 @dataclass
@@ -432,6 +467,125 @@ class NeuroStoreService:
         data = {pkg_id: asdict(pkg) for pkg_id, pkg in self.installed.items()}
         installed_file.write_text(json.dumps(data, indent=2))
     
+    async def sync_remote_registry(self) -> Dict[str, Any]:
+        """Fetch and merge packages from remote registry (GitHub)"""
+        try:
+            import httpx
+            
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.get(REMOTE_REGISTRY_URL)
+                
+                if response.status_code != 200:
+                    return {"status": "error", "message": f"Failed to fetch registry: HTTP {response.status_code}"}
+                
+                remote_packages = response.json()
+                added = 0
+                updated = 0
+                
+                for pkg_data in remote_packages.get("packages", []):
+                    pkg_id = pkg_data.get("id")
+                    if not pkg_id:
+                        continue
+                    
+                    # Convert to Package object
+                    try:
+                        pkg = Package(
+                            id=pkg_data["id"],
+                            name=pkg_data["name"],
+                            type=PackageType(pkg_data["type"]),
+                            version=pkg_data["version"],
+                            description=pkg_data.get("description", ""),
+                            size_mb=pkg_data.get("size_mb", 0),
+                            download_url=pkg_data["download_url"],
+                            registry=RegistryType(pkg_data.get("registry", "url")),
+                            checksum=pkg_data.get("checksum"),
+                            dependencies=pkg_data.get("dependencies", []),
+                            tags=pkg_data.get("tags", []),
+                            min_ram_gb=pkg_data.get("min_ram_gb", 1.0),
+                            recommended_for=pkg_data.get("recommended_for", []),
+                            license=pkg_data.get("license", "MIT"),
+                            author=pkg_data.get("author", "Community"),
+                            repo=pkg_data.get("repo"),
+                            files=pkg_data.get("files", [])
+                        )
+                        
+                        if pkg_id in self.catalog:
+                            # Update existing
+                            self.catalog[pkg_id] = pkg
+                            updated += 1
+                        else:
+                            # Add new
+                            self.catalog[pkg_id] = pkg
+                            added += 1
+                            
+                    except Exception as e:
+                        logger.warning(f"Failed to parse package {pkg_id}: {e}")
+                        continue
+                
+                logger.info(f"📦 Registry sync: {added} added, {updated} updated")
+                return {
+                    "status": "success",
+                    "added": added,
+                    "updated": updated,
+                    "total": len(self.catalog)
+                }
+                
+        except Exception as e:
+            logger.error(f"Registry sync failed: {e}")
+            return {"status": "error", "message": str(e)}
+    
+    def add_package(self, pkg_data: Dict) -> Dict[str, Any]:
+        """Add a custom package to the catalog"""
+        try:
+            pkg = Package(
+                id=pkg_data["id"],
+                name=pkg_data["name"],
+                type=PackageType(pkg_data["type"]),
+                version=pkg_data["version"],
+                description=pkg_data.get("description", ""),
+                size_mb=pkg_data.get("size_mb", 0),
+                download_url=pkg_data["download_url"],
+                registry=RegistryType(pkg_data.get("registry", "url")),
+                checksum=pkg_data.get("checksum"),
+                dependencies=pkg_data.get("dependencies", []),
+                tags=pkg_data.get("tags", []),
+                min_ram_gb=pkg_data.get("min_ram_gb", 1.0),
+                recommended_for=pkg_data.get("recommended_for", []),
+                license=pkg_data.get("license", "MIT"),
+                author=pkg_data.get("author", "Custom"),
+                repo=pkg_data.get("repo"),
+                files=pkg_data.get("files", [])
+            )
+            
+            self.catalog[pkg.id] = pkg
+            
+            # Save custom packages
+            custom_file = STORE_DIR / "custom_packages.json"
+            custom_packages = {}
+            if custom_file.exists():
+                custom_packages = json.loads(custom_file.read_text())
+            custom_packages[pkg.id] = asdict(pkg)
+            custom_file.write_text(json.dumps(custom_packages, indent=2))
+            
+            return {"status": "success", "package": pkg.id}
+            
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+    
+    def _load_custom_packages(self):
+        """Load custom packages from disk"""
+        custom_file = STORE_DIR / "custom_packages.json"
+        if custom_file.exists():
+            try:
+                custom_packages = json.loads(custom_file.read_text())
+                for pkg_id, pkg_data in custom_packages.items():
+                    pkg_data["type"] = PackageType(pkg_data["type"])
+                    pkg_data["registry"] = RegistryType(pkg_data.get("registry", "url"))
+                    self.catalog[pkg_id] = Package(**pkg_data)
+                logger.info(f"Loaded {len(custom_packages)} custom packages")
+            except Exception as e:
+                logger.error(f"Failed to load custom packages: {e}")
+    
     def get_catalog(self, pkg_type: Optional[PackageType] = None, tag: Optional[str] = None) -> List[Dict]:
         """Get package catalog with optional filtering"""
         packages = []
@@ -501,25 +655,34 @@ class NeuroStoreService:
         try:
             self.download_progress[package_id] = 0.0
             
-            # Handle different download types
+            # Handle different download types based on URL prefix
             if pkg.download_url.startswith("pip:"):
-                # Install via pip
+                # Install via pip (PyPI)
                 pip_package = pkg.download_url.replace("pip:", "")
                 result = await self._install_pip_package(pip_package)
                 install_path = Path(f"/usr/local/lib/python3/dist-packages/{pip_package}")
                 
             elif pkg.download_url.startswith("huggingface:"):
-                # Download from HuggingFace
+                # Download from HuggingFace Hub
                 hf_repo = pkg.download_url.replace("huggingface:", "")
-                result = await self._download_huggingface(hf_repo, install_path)
+                result = await self._download_huggingface(hf_repo, install_path, package_id)
+                
+            elif pkg.download_url.startswith("github:"):
+                # Download from GitHub
+                gh_repo = pkg.download_url.replace("github:", "")
+                result = await self._download_github(gh_repo, install_path, package_id, pkg.files)
                 
             elif pkg.download_url.startswith("nis-protocol:"):
-                # Copy from NIS Protocol
+                # Copy from NIS Protocol local source
                 src_path = pkg.download_url.replace("nis-protocol:", "")
                 result = await self._copy_nis_protocol(src_path, install_path)
                 
-            else:
+            elif pkg.download_url.startswith("http"):
                 # Direct URL download
+                result = await self._download_file(pkg.download_url, install_path, package_id)
+                
+            else:
+                # Try as direct URL
                 result = await self._download_file(pkg.download_url, install_path, package_id)
             
             if result.get("status") == "success":
@@ -607,14 +770,109 @@ class NeuroStoreService:
         except Exception as e:
             return {"status": "error", "message": str(e)}
     
-    async def _download_huggingface(self, repo: str, dest: Path) -> Dict:
-        """Download from HuggingFace"""
+    async def _download_huggingface(self, repo: str, dest: Path, package_id: str = "") -> Dict:
+        """Download from HuggingFace Hub"""
         try:
-            # Use ultralytics YOLO for HF models (handles WALDO)
-            from ultralytics import YOLO
-            model = YOLO(repo)
-            # Model is cached by ultralytics
+            # Try huggingface_hub first (more flexible)
+            try:
+                from huggingface_hub import hf_hub_download, snapshot_download
+                
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                
+                # Check if it's a specific file or whole repo
+                if "/" in repo and not repo.endswith("/"):
+                    parts = repo.split("/")
+                    if len(parts) >= 3:
+                        # Format: org/repo/file.ext
+                        repo_id = "/".join(parts[:2])
+                        filename = "/".join(parts[2:])
+                        path = hf_hub_download(repo_id=repo_id, filename=filename, local_dir=dest)
+                    else:
+                        # Whole repo
+                        path = snapshot_download(repo_id=repo, local_dir=dest)
+                else:
+                    path = snapshot_download(repo_id=repo, local_dir=dest)
+                
+                return {"status": "success", "path": str(path)}
+                
+            except ImportError:
+                # Fallback to ultralytics for YOLO models
+                from ultralytics import YOLO
+                model = YOLO(repo)
+                return {"status": "success", "path": str(dest)}
+                
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+    
+    async def _download_github(self, repo: str, dest: Path, package_id: str, files: List[str] = None) -> Dict:
+        """Download from GitHub (releases or raw files)"""
+        try:
+            import httpx
+            
+            dest.mkdir(parents=True, exist_ok=True)
+            
+            # Parse repo format: owner/repo[@tag][/path]
+            # Examples: "Organica-Ai-Solutions/NeuroLinux@v1.0.0/agents/vision_agent.py"
+            #           "Organica-Ai-Solutions/NeuroLinux/packages/agent-vision"
+            
+            parts = repo.split("@")
+            repo_path = parts[0]
+            tag = parts[1].split("/")[0] if len(parts) > 1 else "main"
+            
+            if "@" in repo and "/" in parts[1]:
+                file_path = "/".join(parts[1].split("/")[1:])
+            elif "/" in repo_path:
+                path_parts = repo_path.split("/")
+                if len(path_parts) > 2:
+                    repo_path = "/".join(path_parts[:2])
+                    file_path = "/".join(path_parts[2:])
+                else:
+                    file_path = ""
+            else:
+                file_path = ""
+            
+            async with httpx.AsyncClient(follow_redirects=True, timeout=120) as client:
+                if files:
+                    # Download specific files
+                    for file in files:
+                        url = f"https://raw.githubusercontent.com/{repo_path}/{tag}/{file_path}/{file}" if file_path else f"https://raw.githubusercontent.com/{repo_path}/{tag}/{file}"
+                        response = await client.get(url)
+                        if response.status_code == 200:
+                            file_dest = dest / file
+                            file_dest.parent.mkdir(parents=True, exist_ok=True)
+                            file_dest.write_bytes(response.content)
+                        else:
+                            logger.warning(f"Failed to download {file}: HTTP {response.status_code}")
+                else:
+                    # Download as zip archive
+                    zip_url = f"https://github.com/{repo_path}/archive/refs/heads/{tag}.zip"
+                    if tag.startswith("v"):
+                        zip_url = f"https://github.com/{repo_path}/archive/refs/tags/{tag}.zip"
+                    
+                    response = await client.get(zip_url)
+                    if response.status_code == 200:
+                        import zipfile
+                        import io
+                        
+                        with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+                            # Extract only the relevant path if specified
+                            for member in zf.namelist():
+                                if file_path and file_path not in member:
+                                    continue
+                                # Remove the repo-branch prefix from path
+                                rel_path = "/".join(member.split("/")[1:])
+                                if rel_path:
+                                    target = dest / rel_path
+                                    if member.endswith("/"):
+                                        target.mkdir(parents=True, exist_ok=True)
+                                    else:
+                                        target.parent.mkdir(parents=True, exist_ok=True)
+                                        target.write_bytes(zf.read(member))
+                    else:
+                        return {"status": "error", "message": f"GitHub download failed: HTTP {response.status_code}"}
+            
             return {"status": "success", "path": str(dest)}
+            
         except Exception as e:
             return {"status": "error", "message": str(e)}
     
@@ -828,6 +1086,56 @@ async def get_tags():
     for pkg in store_service.catalog.values():
         tags.update(pkg.tags)
     return {"tags": sorted(list(tags))}
+
+
+# ============ REGISTRY MANAGEMENT ============
+
+@app.post("/registry/sync")
+async def sync_registry():
+    """Sync with remote package registry (GitHub)"""
+    result = await store_service.sync_remote_registry()
+    return result
+
+
+@app.post("/registry/add")
+async def add_package(package: Dict[str, Any]):
+    """Add a custom package to the catalog"""
+    result = store_service.add_package(package)
+    return result
+
+
+@app.delete("/registry/remove/{package_id}")
+async def remove_from_registry(package_id: str):
+    """Remove a custom package from the catalog (not uninstall)"""
+    if package_id in store_service.catalog:
+        # Only allow removing custom packages
+        custom_file = STORE_DIR / "custom_packages.json"
+        if custom_file.exists():
+            custom_packages = json.loads(custom_file.read_text())
+            if package_id in custom_packages:
+                del custom_packages[package_id]
+                custom_file.write_text(json.dumps(custom_packages, indent=2))
+                del store_service.catalog[package_id]
+                return {"status": "success", "message": f"Removed {package_id} from catalog"}
+        return {"status": "error", "message": "Can only remove custom packages"}
+    return {"status": "error", "message": "Package not found"}
+
+
+@app.get("/registry/info")
+async def get_registry_info():
+    """Get registry information"""
+    return {
+        "registry_url": REMOTE_REGISTRY_URL,
+        "github_org": GITHUB_ORG,
+        "github_repo": GITHUB_REPO,
+        "total_packages": len(store_service.catalog),
+        "registries": {
+            "github": "Agents, tools, extensions (source code)",
+            "huggingface": "Models (LLMs, vision, voice)",
+            "pypi": "Python dependencies",
+            "url": "Direct URL downloads"
+        }
+    }
 
 
 if __name__ == "__main__":
