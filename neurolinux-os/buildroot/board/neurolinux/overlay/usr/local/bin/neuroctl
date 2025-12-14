@@ -36,6 +36,7 @@ SERVICES = {
     "voice": {"port": 8003, "name": "Voice"},
     "vision": {"port": 8004, "name": "Vision"},
     "embodiment": {"port": 8005, "name": "Embodiment"},
+    "neurostore": {"port": 8006, "name": "NeuroStore"},
 }
 
 BASE_URL = "http://localhost"
@@ -497,6 +498,220 @@ def cmd_device(args):
         print("Available: status, hardware, setup, identity, capabilities")
 
 
+def cmd_store(args):
+    """NeuroStore package management commands"""
+    action = args.action
+    
+    if action == "list":
+        try:
+            pkg_type = getattr(args, 'type', None)
+            url = f"{BASE_URL}:8006/catalog"
+            if pkg_type:
+                url += f"?type={pkg_type}"
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=30.0) as client:
+                    response = client.get(url)
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(url, timeout=30).read())
+            
+            packages = data.get("packages", [])
+            print(colored(f"📦 NeuroStore Catalog ({len(packages)} packages):", "cyan"))
+            
+            # Group by type
+            by_type = {}
+            for pkg in packages:
+                t = pkg.get("type", "unknown")
+                if t not in by_type:
+                    by_type[t] = []
+                by_type[t].append(pkg)
+            
+            for pkg_type, pkgs in sorted(by_type.items()):
+                print(colored(f"\n  [{pkg_type.upper()}]", "blue"))
+                for pkg in pkgs:
+                    status = colored("✓", "green") if pkg.get("installed") else " "
+                    size = f"{pkg.get('size_mb', 0):.0f}MB"
+                    print(f"    {status} {pkg.get('id', 'unknown'):25} {size:>8}  {pkg.get('name', '')}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "search":
+        query = getattr(args, 'query', '')
+        if not query:
+            print(colored("Usage: neuroctl store search <query>", "yellow"))
+            return
+        
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8006/search?q={query}")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8006/search?q={query}", timeout=10).read())
+            
+            results = data.get("results", [])
+            print(colored(f"🔍 Search results for '{query}' ({len(results)} found):", "cyan"))
+            
+            for pkg in results:
+                status = colored("✓", "green") if pkg.get("installed") else " "
+                print(f"  {status} {pkg.get('id', 'unknown'):25} [{pkg.get('type', '')}] {pkg.get('name', '')}")
+                print(f"      {pkg.get('description', '')[:60]}...")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "install":
+        package_id = getattr(args, 'package', None)
+        if not package_id:
+            print(colored("Usage: neuroctl store install <package_id>", "yellow"))
+            return
+        
+        try:
+            print(colored(f"📥 Installing {package_id}...", "cyan"))
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=300.0) as client:
+                    response = client.post(f"{BASE_URL}:8006/install/{package_id}")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8006/install/{package_id}", method="POST")
+                data = json.loads(urllib.request.urlopen(req, timeout=300).read())
+            
+            if data.get("status") == "success":
+                print(colored(f"✅ Installed {package_id}", "green"))
+                print(f"   Path: {data.get('install_path', 'N/A')}")
+            elif data.get("status") == "already_installed":
+                print(colored(f"ℹ️  {package_id} is already installed", "yellow"))
+            else:
+                print(colored(f"❌ Failed: {data.get('message', 'unknown error')}", "red"))
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "remove":
+        package_id = getattr(args, 'package', None)
+        if not package_id:
+            print(colored("Usage: neuroctl store remove <package_id>", "yellow"))
+            return
+        
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=30.0) as client:
+                    response = client.delete(f"{BASE_URL}:8006/uninstall/{package_id}")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8006/uninstall/{package_id}", method="DELETE")
+                data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            
+            if data.get("status") == "success":
+                print(colored(f"🗑️  Removed {package_id}", "green"))
+            else:
+                print(colored(f"❌ Failed: {data.get('message', 'unknown error')}", "red"))
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "installed":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8006/installed")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8006/installed", timeout=10).read())
+            
+            packages = data.get("packages", [])
+            print(colored(f"📦 Installed Packages ({len(packages)}):", "cyan"))
+            
+            total_size = 0
+            for pkg in packages:
+                size = pkg.get("size_mb", 0)
+                total_size += size
+                print(f"  ✓ {pkg.get('package_id', 'unknown'):25} v{pkg.get('version', '?'):10} {size:.0f}MB")
+            
+            print(colored(f"\n  Total: {total_size:.0f}MB", "yellow"))
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "info":
+        package_id = getattr(args, 'package', None)
+        if not package_id:
+            print(colored("Usage: neuroctl store info <package_id>", "yellow"))
+            return
+        
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8006/catalog/{package_id}")
+                    if response.status_code == 404:
+                        print(colored(f"Package not found: {package_id}", "red"))
+                        return
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8006/catalog/{package_id}", timeout=10).read())
+            
+            print(colored(f"📦 {data.get('name', package_id)}", "cyan"))
+            print(f"  ID: {data.get('id', 'unknown')}")
+            print(f"  Type: {data.get('type', 'unknown')}")
+            print(f"  Version: {data.get('version', 'unknown')}")
+            print(f"  Size: {data.get('size_mb', 0):.0f}MB")
+            print(f"  License: {data.get('license', 'unknown')}")
+            print(f"  Min RAM: {data.get('min_ram_gb', 0):.1f}GB")
+            print(f"  Tags: {', '.join(data.get('tags', []))}")
+            print(f"  Description: {data.get('description', 'N/A')}")
+            
+            if data.get('installed'):
+                print(colored("  Status: INSTALLED", "green"))
+            else:
+                print(colored("  Status: Not installed", "yellow"))
+            
+            if data.get('dependencies'):
+                print(f"  Dependencies: {', '.join(data.get('dependencies', []))}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "recommend":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8006/recommendations?device=pi5&ram=2.0")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8006/recommendations?device=pi5&ram=2.0", timeout=10).read())
+            
+            recs = data.get("recommendations", [])
+            print(colored(f"💡 Recommended Packages for Pi 5 ({len(recs)}):", "cyan"))
+            
+            for pkg in recs[:10]:  # Show top 10
+                status = colored("✓", "green") if pkg.get("installed") else " "
+                print(f"  {status} {pkg.get('id', 'unknown'):25} {pkg.get('name', '')}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: list, search, install, remove, installed, info, recommend")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="NeuroLinux Control CLI",
@@ -552,6 +767,13 @@ Examples:
     device_parser = subparsers.add_parser("device", help="Device embodiment commands")
     device_parser.add_argument("action", choices=["status", "hardware", "setup", "identity", "capabilities"], help="Action")
     
+    # store (neurostore)
+    store_parser = subparsers.add_parser("store", help="NeuroStore package management")
+    store_parser.add_argument("action", choices=["list", "search", "install", "remove", "installed", "info", "recommend"], help="Action")
+    store_parser.add_argument("package", nargs="?", help="Package ID for install/remove/info")
+    store_parser.add_argument("--query", "-q", help="Search query")
+    store_parser.add_argument("--type", "-t", choices=["model", "agent", "tool", "extension"], help="Filter by type")
+    
     args = parser.parse_args()
     
     if not args.command:
@@ -568,6 +790,7 @@ Examples:
         "vision": cmd_vision,
         "mesh": cmd_mesh,
         "device": cmd_device,
+        "store": cmd_store,
     }
     
     if args.command in commands:

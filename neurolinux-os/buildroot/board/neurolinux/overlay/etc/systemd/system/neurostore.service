@@ -1,0 +1,21 @@
+[Unit]
+Description=NeuroStore Package Manager
+Documentation=https://github.com/Organica-Ai-Solutions/NeuroLinux
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/neurolinux
+ExecStart=/usr/bin/python3 /opt/neurolinux/neurostore_service.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=NEUROSTORE_SERVICE_PORT=8006
+Environment=NEUROSTORE_DIR=/var/lib/neurolinux/store
+Environment=NEUROLINUX_MODELS_DIR=/var/lib/neurolinux/models
+Environment=NEUROLINUX_AGENTS_DIR=/opt/neurolinux/agents
+
+[Install]
+WantedBy=multi-user.target
