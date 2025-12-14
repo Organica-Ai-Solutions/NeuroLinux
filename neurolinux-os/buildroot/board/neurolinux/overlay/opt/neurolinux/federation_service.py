@@ -302,7 +302,9 @@ class FederationService:
             return True
             
         except Exception as e:
+            import traceback
             logger.error(f"Failed to start federation: {e}")
+            logger.error(traceback.format_exc())
             return False
     
     def stop(self):
@@ -500,13 +502,20 @@ async def execute_task_locally(task: TaskRequest) -> Any:
 async def startup():
     """Start federation on service startup"""
     if ZEROCONF_AVAILABLE:
-        federation.start()
+        try:
+            success = federation.start()
+            logger.info(f"Federation startup: {'success' if success else 'failed'}")
+        except Exception as e:
+            logger.error(f"Federation startup error: {e}")
 
 
 @app.on_event("shutdown")
 async def shutdown():
     """Stop federation on service shutdown"""
-    federation.stop()
+    try:
+        federation.stop()
+    except Exception as e:
+        logger.error(f"Federation shutdown error: {e}")
 
 
 if __name__ == "__main__":
