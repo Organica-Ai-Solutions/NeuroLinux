@@ -27,7 +27,8 @@ import {
   Cable,
   Camera,
   Wrench,
-  Sparkles
+  Sparkles,
+  Atom
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -47,6 +48,7 @@ const systemNavItems = [
   { title: "NeuroGrid", url: "/neurogrid", icon: Network },
   { title: "NeuroStore", url: "/neurostore", icon: Package },
   { title: "BitNet Models", url: "/models", icon: Sparkles },
+  { title: "Cognitive AI", url: "/cognitive", icon: Atom, badge: "NEW" },
 ]
 
 const toolsNavItems = [
