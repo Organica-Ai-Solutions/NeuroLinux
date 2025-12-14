@@ -356,6 +356,86 @@ Actuators (motors, servos, etc.)
 | Database | SQLite, RocksDB |
 | Web UI | React (optional) |
 
+## Current Service Architecture (v0.5.0)
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              NIS HUB (Cloud)                                │
+│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐             │
+│  │ Device Discovery│  │  Access Control │  │   Web UI        │             │
+│  │ (mDNS listener) │  │ (claim/grant)   │  │ (React)         │             │
+│  └────────┬────────┘  └────────┬────────┘  └────────┬────────┘             │
+│           │                    │                    │                       │
+│           └────────────────────┼────────────────────┘                       │
+│                                │                                            │
+└────────────────────────────────┼────────────────────────────────────────────┘
+                                 │ HTTP/WebSocket
+                                 ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         NEUROLINUX (Edge Device)                            │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │                      Federation Service (8002)                       │   │
+│  │  • mDNS broadcast (_neurolinux._tcp.local.)                         │   │
+│  │  • P2P mesh networking                                               │   │
+│  │  • Task distribution                                                 │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌─────────────┐ │
+│  │ BitNet (8001) │  │ Voice (8003)  │  │ Vision (8004) │  │ CAN Bridge  │ │
+│  │               │  │               │  │               │  │             │ │
+│  │ • llama.cpp   │  │ • Vosk STT    │  │ • OpenCV      │  │ • SLCAN     │ │
+│  │ • TinyLlama   │  │ • Wake word   │  │ • YOLOv8      │  │ • MCP2515   │ │
+│  │ • 15.8 t/s    │  │ • Commands    │  │ • Motion det  │  │ • OBD-II    │ │
+│  └───────────────┘  └───────────────┘  └───────────────┘  └─────────────┘ │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │                         neuroctl CLI                                 │   │
+│  │  neuroctl status | start | stop | llm | voice | vision | mesh       │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │                      Systemd Services                                │   │
+│  │  bitnet.service | federation.service | voice.service | vision.service│   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                 │
+                                 ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                            HARDWARE                                         │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐        │
+│  │ Raspberry   │  │   USB       │  │  Arduino    │  │   GPIO      │        │
+│  │ Pi 5 (2GB)  │  │  Camera     │  │  + MCP2515  │  │  Sensors    │        │
+│  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────┘        │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+## Service Ports
+
+| Port | Service | Description |
+|------|---------|-------------|
+| 8001 | BitNet | LLM inference (llama.cpp) |
+| 8002 | Federation | mDNS discovery, P2P mesh |
+| 8003 | Voice | Speech recognition (Vosk) |
+| 8004 | Vision | Camera, YOLO detection |
+
+## Data Flow
+
+```
+User Request → NIS Hub → Device Discovery → NeuroLinux Device
+                              ↓
+                    Access Control Check
+                              ↓
+                    Command Execution
+                              ↓
+              ┌───────────────┼───────────────┐
+              ↓               ↓               ↓
+          BitNet LLM      Voice STT      Vision YOLO
+              ↓               ↓               ↓
+          Response ←──────────┴───────────────┘
+```
+
 ## References
 
 - NIS Protocol v3.2.x Documentation
