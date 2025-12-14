@@ -1,25 +1,43 @@
 #!/usr/bin/env python3
 """
-NeuroLinux Swarm Agent
+NeuroLinux Swarm Agent v4.1
 Multi-drone coordination via NIS Protocol mesh network
+
+NIS Protocol v4.1 Features:
+- UDP multicast mesh networking
+- Formation flying (V-shape, circle, grid, diamond, line)
+- Bully algorithm leader election
+- Collision avoidance with velocity obstacles
+- Task distribution and survey planning
+- Emergency protocols
+
+Designed to be hardware-agnostic and portable to NIS_Protocol repo.
 """
 
 import asyncio
-from typing import List, Dict, Optional, Tuple
-from dataclasses import dataclass, field
+from typing import List, Dict, Optional, Tuple, Callable
+from dataclasses import dataclass, field, asdict
 from enum import Enum
 import math
 import time
+import logging
 
-# NIS Protocol imports
+# Local mesh network
+from .mesh_network import MeshNetwork, MeshMessage, MessageType
+
+# NIS Protocol imports (optional)
 try:
     from nis_protocol import Agent, AgentType
-    from nis_protocol.mesh import MeshNetwork
+    NIS_AVAILABLE = True
 except ImportError:
+    NIS_AVAILABLE = False
     class AgentType:
         COGNITIVE = "cognitive"
     class Agent:
         pass
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("swarm_agent")
 
 
 class Formation(Enum):
@@ -36,6 +54,18 @@ class SwarmRole(Enum):
     LEADER = "leader"
     FOLLOWER = "follower"
     SCOUT = "scout"
+    RELAY = "relay"  # Communication relay
+    STANDBY = "standby"  # Low battery, waiting
+
+
+class SwarmState(Enum):
+    """Swarm operational state"""
+    IDLE = "idle"
+    FORMING = "forming"  # Forming up
+    FLYING = "flying"  # In formation flight
+    EXECUTING = "executing"  # Executing task
+    RTL = "rtl"  # Return to launch
+    EMERGENCY = "emergency"
 
 
 @dataclass
@@ -44,10 +74,25 @@ class DroneInfo:
     drone_id: str
     role: SwarmRole
     position: Tuple[float, float, float]  # lat, lon, alt
-    velocity: Tuple[float, float, float]
-    battery: int
-    status: str
+    velocity: Tuple[float, float, float]  # vx, vy, vz m/s
+    heading: float = 0.0  # degrees
+    battery: int = 100
+    status: str = "online"
+    formation_index: int = 0
+    target_position: Optional[Tuple[float, float, float]] = None
     last_heartbeat: float = field(default_factory=time.time)
+    
+    def to_dict(self) -> dict:
+        return {
+            "drone_id": self.drone_id,
+            "role": self.role.value,
+            "position": self.position,
+            "velocity": self.velocity,
+            "heading": self.heading,
+            "battery": self.battery,
+            "status": self.status,
+            "formation_index": self.formation_index
+        }
 
 
 @dataclass
@@ -62,110 +107,351 @@ class SwarmTask:
 
 class SwarmAgent(Agent):
     """
-    NIS Protocol agent for swarm coordination.
+    NIS Protocol v4.1 Swarm Agent
     
     Manages multi-drone operations including:
-    - Formation flying
-    - Task distribution
-    - Collision avoidance
-    - Leader election
+    - Formation flying with 5 patterns
+    - Task distribution and survey planning
+    - Collision avoidance with velocity obstacles
+    - Bully algorithm leader election
+    - Emergency protocols
+    
+    Uses UDP multicast mesh network for communication.
     """
     
     name = "swarm_agent"
     agent_type = AgentType.COGNITIVE
-    description = "Multi-drone swarm coordination"
+    description = "Multi-drone swarm coordination (NIS v4.1)"
+    version = "4.1.0"
     
     # Formation spacing (meters)
     DEFAULT_SPACING = 10.0
     
+    # Safety parameters
+    MIN_SEPARATION = 5.0  # meters
+    COLLISION_LOOKAHEAD = 3.0  # seconds
+    EMERGENCY_BATTERY = 15  # percent
+    LOW_BATTERY = 25  # percent
+    
     # Heartbeat timeout (seconds)
     HEARTBEAT_TIMEOUT = 5.0
     
-    def __init__(self, drone_id: str, mesh_port: int = 5555):
+    def __init__(
+        self,
+        drone_id: str,
+        mesh_port: int = 5555,
+        position_callback: Callable[[], Tuple[float, float, float]] = None,
+        goto_callback: Callable[[Tuple[float, float, float]], None] = None
+    ):
+        """
+        Initialize swarm agent.
+        
+        Args:
+            drone_id: Unique identifier for this drone
+            mesh_port: UDP multicast port for mesh network
+            position_callback: Function to get current position (lat, lon, alt)
+            goto_callback: Function to command drone to position
+        """
         self.drone_id = drone_id
         self.mesh_port = mesh_port
+        self.position_callback = position_callback
+        self.goto_callback = goto_callback
         
         self.role = SwarmRole.FOLLOWER
+        self.state = SwarmState.IDLE
         self.swarm: Dict[str, DroneInfo] = {}
         self.tasks: Dict[str, SwarmTask] = {}
-        self.formation = Formation.LINE
-        self.formation_position = 0
+        self.formation = Formation.V_SHAPE
+        self.formation_center: Optional[Tuple[float, float, float]] = None
+        self.formation_heading: float = 0.0
         
-        self._running = False
+        # Election state
+        self._election_in_progress = False
+        self._election_id: Optional[str] = None
+        
+        # Mesh network
         self._mesh: Optional[MeshNetwork] = None
+        self._running = False
+        
+        # Event callbacks
+        self._on_leader_change: List[Callable] = []
+        self._on_peer_join: List[Callable] = []
+        self._on_peer_leave: List[Callable] = []
         
     async def start(self):
         """Start swarm agent and join mesh network"""
         self._running = True
         
+        # Initialize mesh network
+        self._mesh = MeshNetwork(self.drone_id, multicast_port=self.mesh_port)
+        
+        # Register message handlers
+        self._mesh.on(MessageType.DISCOVERY, self._on_discovery)
+        self._mesh.on(MessageType.HEARTBEAT, self._on_heartbeat)
+        self._mesh.on(MessageType.TELEMETRY, self._on_telemetry)
+        self._mesh.on(MessageType.LEAVE, self._on_leave)
+        self._mesh.on(MessageType.COMMAND, self._on_command)
+        self._mesh.on(MessageType.FORMATION, self._on_formation_cmd)
+        self._mesh.on(MessageType.ELECTION, self._on_election)
+        self._mesh.on(MessageType.EMERGENCY, self._on_emergency)
+        self._mesh.on(MessageType.TASK, self._on_task)
+        
+        await self._mesh.start()
+        
+        # Get initial position
+        pos = self._get_position()
+        
         # Register self in swarm
         self.swarm[self.drone_id] = DroneInfo(
             drone_id=self.drone_id,
             role=self.role,
-            position=(0, 0, 0),
+            position=pos,
             velocity=(0, 0, 0),
             battery=100,
             status="online"
         )
         
         # Start background tasks
-        asyncio.create_task(self._heartbeat_loop())
-        asyncio.create_task(self._check_swarm_health())
+        asyncio.create_task(self._telemetry_loop())
+        asyncio.create_task(self._collision_check_loop())
+        asyncio.create_task(self._formation_control_loop())
         
-        print(f"Swarm agent {self.drone_id} started")
+        logger.info(f"Swarm agent {self.drone_id} started")
+        
+        # Trigger leader election after joining
+        await asyncio.sleep(2.0)
+        await self._start_election()
+        
+    def _get_position(self) -> Tuple[float, float, float]:
+        """Get current position from callback or default"""
+        if self.position_callback:
+            return self.position_callback()
+        return self.swarm.get(self.drone_id, DroneInfo(self.drone_id, SwarmRole.FOLLOWER, (0,0,0), (0,0,0))).position
+        
+    def _goto(self, position: Tuple[float, float, float]):
+        """Command drone to position"""
+        if self.goto_callback:
+            self.goto_callback(position)
+        self.swarm[self.drone_id].target_position = position
         
     async def stop(self):
         """Leave swarm and stop agent"""
         self._running = False
-        await self._broadcast({
-            "type": "leave",
-            "drone_id": self.drone_id
-        })
         
-    async def _heartbeat_loop(self):
-        """Send periodic heartbeats to swarm"""
-        while self._running:
-            await self._broadcast({
-                "type": "heartbeat",
-                "drone_id": self.drone_id,
-                "role": self.role.value,
-                "position": self.swarm[self.drone_id].position,
-                "battery": self.swarm[self.drone_id].battery,
-                "status": self.swarm[self.drone_id].status
-            })
-            await asyncio.sleep(1.0)
+        if self._mesh:
+            await self._mesh.stop()
             
-    async def _check_swarm_health(self):
-        """Monitor swarm members for timeouts"""
-        while self._running:
-            now = time.time()
-            disconnected = []
-            
-            for drone_id, info in self.swarm.items():
-                if drone_id == self.drone_id:
-                    continue
-                if now - info.last_heartbeat > self.HEARTBEAT_TIMEOUT:
-                    disconnected.append(drone_id)
-                    
-            for drone_id in disconnected:
-                print(f"Drone {drone_id} disconnected")
-                del self.swarm[drone_id]
+        logger.info(f"Swarm agent {self.drone_id} stopped")
+        
+    # ==================== Message Handlers ====================
+    
+    async def _on_discovery(self, msg: MeshMessage):
+        """Handle peer discovery"""
+        peer_id = msg.sender_id
+        if peer_id not in self.swarm:
+            self.swarm[peer_id] = DroneInfo(
+                drone_id=peer_id,
+                role=SwarmRole.FOLLOWER,
+                position=(0, 0, 0),
+                velocity=(0, 0, 0)
+            )
+            logger.info(f"Drone joined swarm: {peer_id}")
+            for cb in self._on_peer_join:
+                cb(peer_id)
                 
-                # If leader disconnected, elect new leader
-                if self.swarm.get(drone_id, DroneInfo).role == SwarmRole.LEADER:
-                    await self._elect_leader()
-                    
-            await asyncio.sleep(1.0)
+    async def _on_heartbeat(self, msg: MeshMessage):
+        """Handle heartbeat from peer"""
+        peer_id = msg.sender_id
+        if peer_id in self.swarm:
+            self.swarm[peer_id].last_heartbeat = time.time()
             
-    async def _broadcast(self, message: dict):
-        """Broadcast message to all swarm members"""
-        # In real implementation, use mesh network
-        # For now, just log
-        pass
+    async def _on_telemetry(self, msg: MeshMessage):
+        """Handle telemetry update from peer"""
+        peer_id = msg.sender_id
+        payload = msg.payload
         
-    async def _send_to(self, drone_id: str, message: dict):
-        """Send message to specific drone"""
-        pass
+        if peer_id not in self.swarm:
+            self.swarm[peer_id] = DroneInfo(
+                drone_id=peer_id,
+                role=SwarmRole.FOLLOWER,
+                position=(0, 0, 0),
+                velocity=(0, 0, 0)
+            )
+            
+        drone = self.swarm[peer_id]
+        drone.position = tuple(payload.get("position", (0, 0, 0)))
+        drone.velocity = tuple(payload.get("velocity", (0, 0, 0)))
+        drone.heading = payload.get("heading", 0)
+        drone.battery = payload.get("battery", 100)
+        drone.status = payload.get("status", "online")
+        drone.last_heartbeat = time.time()
+        
+    async def _on_leave(self, msg: MeshMessage):
+        """Handle peer leaving swarm"""
+        peer_id = msg.sender_id
+        was_leader = self.swarm.get(peer_id, DroneInfo(peer_id, SwarmRole.FOLLOWER, (0,0,0), (0,0,0))).role == SwarmRole.LEADER
+        
+        if peer_id in self.swarm:
+            del self.swarm[peer_id]
+            logger.info(f"Drone left swarm: {peer_id}")
+            for cb in self._on_peer_leave:
+                cb(peer_id)
+                
+        # Elect new leader if needed
+        if was_leader:
+            await self._start_election()
+            
+    async def _on_command(self, msg: MeshMessage):
+        """Handle command from leader"""
+        if msg.target_id and msg.target_id != self.drone_id:
+            return
+            
+        cmd = msg.payload.get("command")
+        
+        if cmd == "goto":
+            pos = tuple(msg.payload.get("position", (0, 0, 0)))
+            self._goto(pos)
+        elif cmd == "rtl":
+            self.state = SwarmState.RTL
+        elif cmd == "land":
+            self.state = SwarmState.IDLE
+            
+    async def _on_formation_cmd(self, msg: MeshMessage):
+        """Handle formation command from leader"""
+        self.formation = Formation(msg.payload.get("formation", "v_shape"))
+        self.formation_center = tuple(msg.payload.get("center", (0, 0, 0)))
+        self.formation_heading = msg.payload.get("heading", 0)
+        
+        # Get my position in formation
+        my_index = msg.payload.get("assignments", {}).get(self.drone_id, 0)
+        self.swarm[self.drone_id].formation_index = my_index
+        
+        self.state = SwarmState.FORMING
+        logger.info(f"Formation command: {self.formation.value}, index {my_index}")
+        
+    async def _on_election(self, msg: MeshMessage):
+        """Handle leader election message (Bully algorithm)"""
+        election_type = msg.payload.get("type")
+        
+        if election_type == "start":
+            # Someone started an election
+            sender_priority = self._get_priority(msg.sender_id)
+            my_priority = self._get_priority(self.drone_id)
+            
+            if my_priority > sender_priority:
+                # I have higher priority, respond and start my own election
+                await self._mesh.send_to(
+                    msg.sender_id,
+                    MessageType.ELECTION,
+                    {"type": "alive", "priority": my_priority}
+                )
+                await self._start_election()
+                
+        elif election_type == "alive":
+            # Someone with higher priority responded
+            self._election_in_progress = False
+            
+        elif election_type == "victory":
+            # New leader announced
+            new_leader = msg.sender_id
+            for drone_id in self.swarm:
+                if drone_id == new_leader:
+                    self.swarm[drone_id].role = SwarmRole.LEADER
+                else:
+                    self.swarm[drone_id].role = SwarmRole.FOLLOWER
+                    
+            if new_leader == self.drone_id:
+                self.role = SwarmRole.LEADER
+            else:
+                self.role = SwarmRole.FOLLOWER
+                
+            self._election_in_progress = False
+            logger.info(f"New leader: {new_leader}")
+            
+            for cb in self._on_leader_change:
+                cb(new_leader)
+                
+    async def _on_emergency(self, msg: MeshMessage):
+        """Handle emergency broadcast"""
+        emergency_type = msg.payload.get("emergency")
+        logger.warning(f"EMERGENCY from {msg.sender_id}: {emergency_type}")
+        
+        if emergency_type == "collision_imminent":
+            # Immediate evasive action
+            self.state = SwarmState.EMERGENCY
+        elif emergency_type == "low_battery":
+            # Note peer is low battery
+            if msg.sender_id in self.swarm:
+                self.swarm[msg.sender_id].role = SwarmRole.STANDBY
+                
+    async def _on_task(self, msg: MeshMessage):
+        """Handle task assignment"""
+        if msg.target_id and msg.target_id != self.drone_id:
+            return
+            
+        task = SwarmTask(
+            task_id=msg.payload.get("task_id", ""),
+            task_type=msg.payload.get("task_type", "waypoint"),
+            waypoints=[tuple(wp) for wp in msg.payload.get("waypoints", [])],
+            priority=msg.payload.get("priority", 1),
+            assigned_to=self.drone_id
+        )
+        
+        self.tasks[task.task_id] = task
+        self.state = SwarmState.EXECUTING
+        logger.info(f"Task assigned: {task.task_id}")
+        
+    # ==================== Background Loops ====================
+    
+    async def _telemetry_loop(self):
+        """Broadcast telemetry periodically"""
+        while self._running:
+            pos = self._get_position()
+            self.swarm[self.drone_id].position = pos
+            
+            await self._mesh.broadcast(MessageType.TELEMETRY, {
+                "position": pos,
+                "velocity": self.swarm[self.drone_id].velocity,
+                "heading": self.swarm[self.drone_id].heading,
+                "battery": self.swarm[self.drone_id].battery,
+                "status": self.swarm[self.drone_id].status,
+                "role": self.role.value,
+                "state": self.state.value
+            })
+            
+            await asyncio.sleep(0.5)  # 2Hz telemetry
+            
+    async def _collision_check_loop(self):
+        """Check for collision risks"""
+        while self._running:
+            risks = await self.check_collision_risk()
+            
+            if risks:
+                logger.warning(f"Collision risk with: {risks}")
+                await self._mesh.broadcast(MessageType.EMERGENCY, {
+                    "emergency": "collision_imminent",
+                    "with": risks
+                })
+                
+            await asyncio.sleep(0.2)  # 5Hz collision check
+            
+    async def _formation_control_loop(self):
+        """Maintain formation position"""
+        while self._running:
+            if self.state == SwarmState.FORMING or self.state == SwarmState.FLYING:
+                if self.formation_center:
+                    positions = self.calculate_formation_positions(
+                        self.formation_center,
+                        len(self.swarm),
+                        self.DEFAULT_SPACING
+                    )
+                    
+                    my_index = self.swarm[self.drone_id].formation_index
+                    if my_index < len(positions):
+                        target = positions[my_index]
+                        self._goto(target)
+                        
+            await asyncio.sleep(1.0)
         
     # ==================== Formation Control ====================
     
@@ -361,43 +647,66 @@ class SwarmAgent(Agent):
             
         print(f"Survey distributed to {num_drones} drones")
         
-    # ==================== Leader Election ====================
+    # ==================== Leader Election (Bully Algorithm) ====================
     
-    async def _elect_leader(self):
-        """Elect new swarm leader using simple algorithm"""
-        # Leader is drone with highest battery and lowest ID
-        candidates = [
-            d for d in self.swarm.values()
-            if d.status == "online" and d.battery > 30
-        ]
+    def _get_priority(self, drone_id: str) -> float:
+        """Calculate election priority (higher = more likely to be leader)"""
+        if drone_id not in self.swarm:
+            return 0
+        drone = self.swarm[drone_id]
+        # Priority based on battery and ID hash
+        return drone.battery * 100 + hash(drone_id) % 100
         
-        if not candidates:
-            print("No candidates for leader")
+    async def _start_election(self):
+        """Start leader election using Bully algorithm"""
+        if self._election_in_progress:
             return
             
-        # Sort by battery (desc) then ID (asc)
-        candidates.sort(key=lambda d: (-d.battery, d.drone_id))
-        new_leader = candidates[0]
+        self._election_in_progress = True
+        my_priority = self._get_priority(self.drone_id)
         
-        # Update roles
+        logger.info(f"Starting election with priority {my_priority}")
+        
+        # Send election message to all higher-priority nodes
+        higher_priority_exists = False
         for drone_id in self.swarm:
-            if drone_id == new_leader.drone_id:
-                self.swarm[drone_id].role = SwarmRole.LEADER
-            else:
-                self.swarm[drone_id].role = SwarmRole.FOLLOWER
+            if drone_id == self.drone_id:
+                continue
+            if self._get_priority(drone_id) > my_priority:
+                higher_priority_exists = True
+                await self._mesh.send_to(
+                    drone_id,
+                    MessageType.ELECTION,
+                    {"type": "start", "priority": my_priority}
+                )
                 
-        if new_leader.drone_id == self.drone_id:
-            self.role = SwarmRole.LEADER
-            print(f"I am the new leader")
+        if not higher_priority_exists:
+            # I have highest priority, declare victory
+            await asyncio.sleep(1.0)  # Wait for any responses
+            if self._election_in_progress:
+                await self._declare_victory()
         else:
-            self.role = SwarmRole.FOLLOWER
-            print(f"New leader: {new_leader.drone_id}")
-            
-        # Broadcast new leader
-        await self._broadcast({
-            "type": "leader_elected",
-            "leader_id": new_leader.drone_id
+            # Wait for responses
+            await asyncio.sleep(2.0)
+            if self._election_in_progress:
+                # No one responded, I win
+                await self._declare_victory()
+                
+    async def _declare_victory(self):
+        """Declare self as leader"""
+        self.role = SwarmRole.LEADER
+        self.swarm[self.drone_id].role = SwarmRole.LEADER
+        
+        await self._mesh.broadcast(MessageType.ELECTION, {
+            "type": "victory",
+            "leader_id": self.drone_id
         })
+        
+        self._election_in_progress = False
+        logger.info(f"I am the new leader")
+        
+        for cb in self._on_leader_change:
+            cb(self.drone_id)
         
     # ==================== Collision Avoidance ====================
     
@@ -445,26 +754,238 @@ class SwarmAgent(Agent):
         
         return math.sqrt(horiz**2 + vert**2)
     
+    # ==================== Leader Commands ====================
+    
+    async def command_formation(
+        self,
+        formation: Formation,
+        center: Tuple[float, float, float],
+        heading: float = 0.0,
+        spacing: float = None
+    ) -> bool:
+        """
+        Command swarm to form specified formation (leader only).
+        
+        Args:
+            formation: Formation pattern
+            center: Formation center point (lat, lon, alt)
+            heading: Formation heading in degrees
+            spacing: Distance between drones
+            
+        Returns:
+            True if command sent successfully
+        """
+        if self.role != SwarmRole.LEADER:
+            logger.warning("Only leader can command formation")
+            return False
+            
+        self.formation = formation
+        self.formation_center = center
+        self.formation_heading = heading
+        
+        num_drones = len(self.swarm)
+        positions = self.calculate_formation_positions(center, num_drones, spacing)
+        
+        # Assign positions to drones by battery level (highest battery = front)
+        sorted_drones = sorted(
+            self.swarm.values(),
+            key=lambda d: d.battery,
+            reverse=True
+        )
+        
+        assignments = {}
+        for i, drone in enumerate(sorted_drones):
+            assignments[drone.drone_id] = i
+            self.swarm[drone.drone_id].formation_index = i
+            
+        # Broadcast formation command
+        await self._mesh.broadcast(MessageType.FORMATION, {
+            "formation": formation.value,
+            "center": center,
+            "heading": heading,
+            "spacing": spacing or self.DEFAULT_SPACING,
+            "assignments": assignments
+        })
+        
+        self.state = SwarmState.FORMING
+        logger.info(f"Formation {formation.value} commanded for {num_drones} drones")
+        return True
+        
+    async def command_goto(
+        self,
+        target_id: str,
+        position: Tuple[float, float, float]
+    ) -> bool:
+        """Command specific drone to go to position (leader only)"""
+        if self.role != SwarmRole.LEADER:
+            logger.warning("Only leader can command drones")
+            return False
+            
+        if target_id not in self.swarm:
+            logger.warning(f"Unknown drone: {target_id}")
+            return False
+            
+        await self._mesh.send_to(target_id, MessageType.COMMAND, {
+            "command": "goto",
+            "position": position
+        })
+        
+        return True
+        
+    async def command_all_goto(self, position: Tuple[float, float, float]) -> bool:
+        """Command all drones to go to position (leader only)"""
+        if self.role != SwarmRole.LEADER:
+            return False
+            
+        await self._mesh.broadcast(MessageType.COMMAND, {
+            "command": "goto",
+            "position": position
+        })
+        
+        return True
+        
+    async def command_rtl(self) -> bool:
+        """Command all drones to return to launch (leader only)"""
+        if self.role != SwarmRole.LEADER:
+            return False
+            
+        await self._mesh.broadcast(MessageType.COMMAND, {"command": "rtl"})
+        self.state = SwarmState.RTL
+        logger.info("RTL commanded for all drones")
+        return True
+        
+    async def command_land(self) -> bool:
+        """Command all drones to land (leader only)"""
+        if self.role != SwarmRole.LEADER:
+            return False
+            
+        await self._mesh.broadcast(MessageType.COMMAND, {"command": "land"})
+        logger.info("Land commanded for all drones")
+        return True
+        
+    async def assign_task(
+        self,
+        target_id: str,
+        task_id: str,
+        task_type: str,
+        waypoints: List[Tuple[float, float, float]],
+        priority: int = 1
+    ) -> bool:
+        """Assign task to specific drone (leader only)"""
+        if self.role != SwarmRole.LEADER:
+            return False
+            
+        if target_id not in self.swarm:
+            return False
+            
+        await self._mesh.send_to(target_id, MessageType.TASK, {
+            "task_id": task_id,
+            "task_type": task_type,
+            "waypoints": waypoints,
+            "priority": priority
+        })
+        
+        logger.info(f"Task {task_id} assigned to {target_id}")
+        return True
+        
+    async def command_survey(
+        self,
+        area: List[Tuple[float, float]],
+        altitude: float,
+        overlap: float = 0.3
+    ) -> bool:
+        """
+        Distribute survey task across swarm (leader only).
+        
+        Args:
+            area: Polygon vertices (lat, lon)
+            altitude: Survey altitude in meters
+            overlap: Strip overlap percentage
+        """
+        if self.role != SwarmRole.LEADER:
+            return False
+            
+        available = [d for d in self.swarm.values() if d.status == "online" and d.battery > self.LOW_BATTERY]
+        
+        if not available:
+            logger.warning("No drones available for survey")
+            return False
+            
+        # Calculate bounding box
+        lats = [p[0] for p in area]
+        lons = [p[1] for p in area]
+        min_lat, max_lat = min(lats), max(lats)
+        min_lon, max_lon = min(lons), max(lons)
+        
+        # Divide into strips
+        num_drones = len(available)
+        strip_width = (max_lon - min_lon) / num_drones
+        
+        for i, drone in enumerate(available):
+            strip_min = min_lon + i * strip_width * (1 - overlap)
+            strip_max = strip_min + strip_width
+            
+            waypoints = [
+                (min_lat, strip_min, altitude),
+                (max_lat, strip_min, altitude),
+                (max_lat, strip_max, altitude),
+                (min_lat, strip_max, altitude),
+            ]
+            
+            await self._mesh.send_to(drone.drone_id, MessageType.TASK, {
+                "task_id": f"survey_{i}",
+                "task_type": "survey",
+                "waypoints": waypoints,
+                "priority": 1
+            })
+            
+        logger.info(f"Survey distributed to {num_drones} drones")
+        return True
+    
+    # ==================== Event Callbacks ====================
+    
+    def on_leader_change(self, callback: Callable[[str], None]):
+        """Register callback for leader change events"""
+        self._on_leader_change.append(callback)
+        
+    def on_peer_join(self, callback: Callable[[str], None]):
+        """Register callback for peer join events"""
+        self._on_peer_join.append(callback)
+        
+    def on_peer_leave(self, callback: Callable[[str], None]):
+        """Register callback for peer leave events"""
+        self._on_peer_leave.append(callback)
+    
     # ==================== Status ====================
     
     def get_swarm_status(self) -> dict:
         """Get current swarm status"""
+        leader = next((d.drone_id for d in self.swarm.values() if d.role == SwarmRole.LEADER), None)
+        
         return {
             "drone_id": self.drone_id,
             "role": self.role.value,
+            "state": self.state.value,
             "formation": self.formation.value,
+            "leader": leader,
             "swarm_size": len(self.swarm),
             "online": len([d for d in self.swarm.values() if d.status == "online"]),
             "drones": {
-                drone_id: {
-                    "role": info.role.value,
-                    "position": info.position,
-                    "battery": info.battery,
-                    "status": info.status
-                }
+                drone_id: info.to_dict()
                 for drone_id, info in self.swarm.items()
             }
         }
+        
+    def is_leader(self) -> bool:
+        """Check if this drone is the swarm leader"""
+        return self.role == SwarmRole.LEADER
+        
+    def get_leader(self) -> Optional[str]:
+        """Get current leader ID"""
+        for drone in self.swarm.values():
+            if drone.role == SwarmRole.LEADER:
+                return drone.drone_id
+        return None
 
 
 # ==================== Standalone Testing ====================
