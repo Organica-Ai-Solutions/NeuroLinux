@@ -7,7 +7,7 @@ import os
 import logging
 from datetime import datetime, timedelta
 
-from api import devices, models, updates, federation, monitoring
+from api import devices, models, updates, federation, monitoring, keys
 from models import database, schemas, crud
 from services import auth, storage, messaging
 
@@ -43,6 +43,7 @@ app.include_router(models.router, prefix="/api/models", tags=["models"])
 app.include_router(updates.router, prefix="/api/updates", tags=["updates"])
 app.include_router(federation.router, prefix="/api/federation", tags=["federation"])
 app.include_router(monitoring.router, prefix="/api/monitoring", tags=["monitoring"])
+app.include_router(keys.router, prefix="/api/keys", tags=["keys"])
 
 # OAuth2 scheme
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")

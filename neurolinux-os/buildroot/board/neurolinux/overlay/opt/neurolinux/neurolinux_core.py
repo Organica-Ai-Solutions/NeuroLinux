@@ -249,6 +249,15 @@ try:
 except ImportError:
     HAS_PSUTIL = False
 
+# Import LLM key manager and client
+try:
+    from key_manager import LLMKeyManager, LLMProvider, KeySource
+    from llm_client import LLMClient, get_llm_client
+    HAS_KEY_MANAGER = True
+except ImportError:
+    HAS_KEY_MANAGER = False
+    print("Key manager not available")
+
 try:
     import cv2
     HAS_OPENCV = True
@@ -304,6 +313,17 @@ class NeuroLinuxCore:
         self.websocket_clients: List[WebSocket] = []
         self.message_log: List[Dict] = []
         self.running = True
+        
+        # Initialize key manager and LLM client
+        self.key_manager = None
+        self.llm_client = None
+        if HAS_KEY_MANAGER:
+            try:
+                self.key_manager = LLMKeyManager()
+                self.llm_client = get_llm_client()
+                print("✅ Key manager initialized")
+            except Exception as e:
+                print(f"⚠️ Key manager init error: {e}")
         
     async def initialize(self):
         """Initialize all subsystems"""

@@ -1,0 +1,127 @@
+.heroBanner {
+  padding: 4rem 0;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%);
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 2rem;
+}
+
+.badges img {
+  height: 24px;
+}
+
+.features {
+  display: flex;
+  align-items: center;
+  padding: 4rem 0;
+  width: 100%;
+}
+
+.codeSection {
+  background: #1e1b4b;
+  color: white;
+  padding: 4rem 0;
+}
+
+.codeSection h2 {
+  color: white;
+  margin-bottom: 1rem;
+}
+
+.codeBlock {
+  background: #0f0d1a;
+  border-radius: 8px;
+  padding: 1.5rem;
+  overflow-x: auto;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.tiersSection {
+  padding: 4rem 0;
+  background: #f8fafc;
+}
+
+[data-theme='dark'] .tiersSection {
+  background: #1e1b4b;
+}
+
+.tierCard {
+  background: white;
+  border-radius: 12px;
+  padding: 2rem;
+  text-align: center;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  height: 100%;
+}
+
+[data-theme='dark'] .tierCard {
+  background: #312e81;
+}
+
+.tierCardFeatured {
+  border: 2px solid #6366f1;
+  transform: scale(1.05);
+}
+
+.tierCard h3 {
+  font-size: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.price {
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: #6366f1;
+  margin-bottom: 1.5rem;
+}
+
+.tierCard ul {
+  list-style: none;
+  padding: 0;
+  text-align: left;
+}
+
+.tierCard li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+[data-theme='dark'] .tierCard li {
+  border-bottom-color: #4338ca;
+}
+
+.tierCard li:last-child {
+  border-bottom: none;
+}
+
+@media screen and (max-width: 996px) {
+  .heroBanner {
+    padding: 2rem;
+  }
+
+  .buttons {
+    flex-direction: column;
+  }
+
+  .tierCardFeatured {
+    transform: none;
+    margin: 1rem 0;
+  }
+}

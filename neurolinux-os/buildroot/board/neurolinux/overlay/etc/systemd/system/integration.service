@@ -1,0 +1,33 @@
+[Unit]
+Description=NeuroLinux Integration Service
+Documentation=https://github.com/Organica-Ai-Solutions/NeuroLinux
+After=network.target cognitive.service
+Wants=cognitive.service
+
+[Service]
+Type=simple
+User=neuro
+Group=neuro
+WorkingDirectory=/opt/neurolinux
+ExecStart=/usr/bin/python3 /opt/neurolinux/integration_service.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Environment
+Environment=PYTHONUNBUFFERED=1
+Environment=INTEGRATION_SERVICE_PORT=8008
+
+# Resource limits
+MemoryMax=512M
+CPUQuota=50%
+
+# Security
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/etc/neurolinux /var/log/neurolinux
+
+[Install]
+WantedBy=multi-user.target

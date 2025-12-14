@@ -2,6 +2,83 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.3] - 2025-12-14
+
+### 🔐 Hybrid LLM Key Management & NIS Protocol Port
+
+> **What this enables:** Users can now manage LLM API keys through a hybrid system - store their own keys locally (encrypted) or use Organica's pooled keys via NIS Hub subscription. Cognitive services and shared components are now fully integrated into NIS Protocol.
+
+#### Added
+
+- ✅ **Hybrid Key Management System**
+  - Local encrypted storage (AES-256) for user's own API keys
+  - NIS Hub integration for pooled API access (Pro/Enterprise tiers)
+  - Automatic fallback: Local Models → User Keys → Hub Keys
+  - Support for OpenAI, Anthropic, Google, Mistral, Groq
+
+- ✅ **NIS Hub Key Management API** (`/api/keys/`)
+  - `POST /add` - Add user's own API key
+  - `GET /list` - List configured keys (masked)
+  - `GET /sync` - Sync keys to device
+  - `POST /usage` - Record token usage
+  - `GET /subscription` - Get subscription status
+  - Device registration and management
+
+- ✅ **Subscription Tiers**
+  - **Free**: Bring your own keys, local models only
+  - **Pro** ($9.99/mo): 100K tokens/month pooled access
+  - **Enterprise**: Unlimited, dedicated keys, SLA
+
+- ✅ **neuroctl keys Commands**
+  ```bash
+  neuroctl keys list                    # List all configured keys
+  neuroctl keys add openai sk-xxx       # Add your own API key
+  neuroctl keys remove openai           # Remove a key
+  neuroctl keys best                    # Get best available provider
+  neuroctl keys usage                   # View usage statistics
+  neuroctl keys hub --subaction register --token <token>  # Register with hub
+  neuroctl keys hub --subaction sync    # Sync keys from hub
+  neuroctl keys config                  # View/modify configuration
+  ```
+
+- ✅ **NeuroHub UI - API Keys Page** (`/settings/keys`)
+  - Visual key management dashboard
+  - Add/remove keys with provider selection
+  - Subscription tier display with usage progress
+  - Hub sync controls
+  - Settings for preferred provider and fallback order
+
+- ✅ **Cognitive Services Ported to NIS Protocol**
+  - `src/services/cognitive_service.py` - All 9 capabilities
+  - `src/components/` - Vision, Motor, Mesh shared components
+  - Full integration with existing NIS agents
+  - Updated `__init__.py` exports
+
+- ✅ **Docker Integration**
+  - `Dockerfile.cognitive` - Lightweight cognitive service container
+  - Added `cognitive-service` to `docker-compose.yml` (port 8007)
+  - Health checks and auto-restart
+
+- ✅ **NeuroStore Registry v2.0**
+  - Added 7 new packages: cognitive-service, component-vision, component-motor, component-mesh, profile-drone, profile-automotive, mavlink-controller
+  - Total 12 packages in registry
+
+#### Files Created/Modified
+
+| File | Description |
+|------|-------------|
+| `neurolinux-os/.../key_manager.py` | Local key manager with encryption |
+| `neurohub/backend/api/keys.py` | NIS Hub key management API |
+| `neurohub-ui/src/app/settings/keys/page.tsx` | Key management UI |
+| `nis-integration/src/services/cognitive_service.py` | Ported cognitive service |
+| `nis-integration/src/components/` | Shared vision/motor/mesh components |
+| `nis-integration/Dockerfile.cognitive` | Cognitive service container |
+| `docker-compose.yml` | Added cognitive-service |
+| `packages/registry.json` | Updated to v2.0 with new packages |
+| `docs/api/cognitive-service.md` | Full API documentation |
+
+---
+
 ## [0.5.2] - 2025-12-14
 
 ### 🧠 Cognitive AI Capabilities Release

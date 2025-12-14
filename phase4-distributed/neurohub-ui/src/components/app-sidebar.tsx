@@ -28,7 +28,9 @@ import {
   Camera,
   Wrench,
   Sparkles,
-  Atom
+  Atom,
+  Key,
+  MessageSquare
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -36,6 +38,7 @@ import { Badge } from "@/components/ui/badge"
 
 const mainNavItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
+  { title: "Chat", url: "/chat", icon: MessageSquare, badge: "NEW" },
   { title: "Agents", url: "/agents", icon: Bot, badge: "5" },
   { title: "Devices", url: "/devices", icon: Server },
   { title: "CAN Bus", url: "/can", icon: Cable },
@@ -54,6 +57,7 @@ const systemNavItems = [
 const toolsNavItems = [
   { title: "Terminal", url: "/terminal", icon: Terminal },
   { title: "MCP Tools", url: "/tools", icon: Wrench },
+  { title: "API Keys", url: "/settings/keys", icon: Key },
   { title: "Security", url: "/security", icon: Shield },
   { title: "Settings", url: "/settings", icon: Settings },
 ]

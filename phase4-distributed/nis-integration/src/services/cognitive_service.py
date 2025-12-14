@@ -1234,7 +1234,7 @@ class AlignmentSafetySystem:
 
 class UnifiedCognitiveService:
     """
-    Unified interface to all 9 cognitive capabilities
+    Unified interface to all 10 cognitive capabilities (9 original + Learning)
     
     Usage:
         cognitive = UnifiedCognitiveService()
@@ -1266,6 +1266,10 @@ class UnifiedCognitiveService:
         
         # Safety
         assessment = cognitive.safety.assess_safety(action)
+        
+        # Learning (NEW - 10th capability)
+        await cognitive.learning.start_continuous_learning()
+        status = await cognitive.learning.process({'operation': 'get_status'})
     """
     
     def __init__(self):
@@ -1279,11 +1283,20 @@ class UnifiedCognitiveService:
         self.deep_agent = DeepAgentSystem()
         self.safety = AlignmentSafetySystem()
         
-        logger.info("UnifiedCognitiveService initialized with all 9 capabilities")
+        # 10th capability: Autonomous Learning System
+        try:
+            from ..agents.learning.autonomous_learning_system import AutonomousLearningSystem
+            self.learning = AutonomousLearningSystem()
+            logger.info("✅ AutonomousLearningSystem initialized")
+        except ImportError as e:
+            logger.warning(f"⚠️ AutonomousLearningSystem not available: {e}")
+            self.learning = None
+        
+        logger.info("UnifiedCognitiveService initialized with all 10 capabilities")
     
     def get_capabilities(self) -> List[str]:
         """Get list of available capabilities"""
-        return [
+        caps = [
             "consciousness",
             "meta_cognition",
             "physics",
@@ -1294,24 +1307,29 @@ class UnifiedCognitiveService:
             "deep_agent",
             "alignment_safety"
         ]
+        if self.learning:
+            caps.append("autonomous_learning")
+        return caps
     
     def health_check(self) -> Dict[str, Any]:
         """Check health of all services"""
+        services = {
+            "consciousness": "active",
+            "meta_cognition": "active",
+            "physics": "active",
+            "executor": "active",
+            "simulator": "active",
+            "first_contact": "active",
+            "tokens": "active",
+            "deep_agent": "active",
+            "safety": "active",
+            "learning": "active" if self.learning else "unavailable"
+        }
         return {
             "status": "healthy",
             "version": "4.1.0",
             "capabilities": self.get_capabilities(),
-            "services": {
-                "consciousness": "active",
-                "meta_cognition": "active",
-                "physics": "active",
-                "executor": "active",
-                "simulator": "active",
-                "first_contact": "active",
-                "tokens": "active",
-                "deep_agent": "active",
-                "safety": "active"
-            }
+            "services": services
         }
 
 

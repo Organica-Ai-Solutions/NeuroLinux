@@ -1,6 +1,6 @@
 # NeuroLinux Architecture
 
-> **Version**: 0.5.0 | **NIS Protocol**: v4.0.1 | **Last Updated**: December 2025
+> **Version**: 0.5.3 | **NIS Protocol**: v4.1 | **Last Updated**: December 14, 2025
 
 ## System Overview
 
@@ -419,6 +419,53 @@ Actuators (motors, servos, etc.)
 | 8002 | Federation | mDNS discovery, P2P mesh |
 | 8003 | Voice | Speech recognition (Vosk) |
 | 8004 | Vision | Camera, YOLO detection |
+| 8005 | Embodiment | Device identity, hardware |
+| 8006 | NeuroStore | Package management |
+| 8007 | Cognitive | 9 AI capabilities (consciousness, physics, etc.) |
+
+## Cognitive AI Service (v0.5.2+)
+
+The Cognitive Service exposes 9 advanced AI capabilities:
+
+| Capability | Description |
+|------------|-------------|
+| **Consciousness** | 5-level evaluation, 7 bias types, 5 ethical frameworks |
+| **Meta-Cognition** | Self-reflection, process analysis, bottleneck detection |
+| **Physics Agent** | PINN validation, conservation laws (energy, momentum) |
+| **Autonomous Executor** | Anthropic-level task execution with self-reflection |
+| **Scenario Simulator** | Monte Carlo simulation, risk assessment (VaR, CVaR) |
+| **First Contact** | Cultural intelligence, 8 contact phases |
+| **Token Efficiency** | 67% token reduction, smart truncation |
+| **Deep Agent** | 5 skills (dataset, pipeline, research, audit, code) |
+| **Alignment & Safety** | Safety assessment, value alignment checking |
+
+## Hybrid Key Management (v0.5.3+)
+
+LLM API keys are managed through a hybrid system:
+
+```
+Priority Order:
+1. Local Models (BitNet, llama.cpp) - No keys needed
+2. User's Own Keys - Encrypted on device
+3. Hub Pooled Keys - Subscription-based
+```
+
+| Tier | Price | Features |
+|------|-------|----------|
+| Free | $0 | Bring your own keys, local models |
+| Pro | $9.99/mo | 100K tokens/month pooled access |
+| Enterprise | Custom | Unlimited, dedicated keys, SLA |
+
+## Deployment Profiles (v0.5.3+)
+
+Pre-configured deployment profiles for different use cases:
+
+| Profile | Components | Use Case |
+|---------|------------|----------|
+| **Drone** | Vision, Motor, Mesh, MAVLink | UAV, swarm operations |
+| **Automotive** | Vision, Motor, Mesh, CAN/OBD-II | V2V, autonomous vehicles |
+| **Smart City** | Vision, Mesh, Sensors | Traffic, monitoring |
+| **Droid** | Vision, Motor, Voice | Service robots, humanoids |
 
 ## Data Flow
 

@@ -1,6 +1,13 @@
 global:
-  scrape_interval: 15s # Set the scrape interval to every 15 seconds. Default is every 1 minute.
-  evaluation_interval: 15s # Evaluate rules every 15 seconds. Default is every 1 minute.
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
 
 scrape_configs:
   - job_name: 'prometheus'
@@ -8,12 +15,12 @@ scrape_configs:
       - targets: ['localhost:9090']
 
   - job_name: 'neurohub-backend'
-    metrics_path: '/health' # Assuming /health endpoint provides basic metrics or can be extended
+    metrics_path: '/health'
     static_configs:
       - targets: ['neurohub-backend:8000']
 
   - job_name: 'neurostore-api'
-    metrics_path: '/health' # Assuming /health endpoint provides basic metrics or can be extended
+    metrics_path: '/health'
     static_configs:
       - targets: ['neurostore-api:8000']
 
@@ -21,3 +28,25 @@ scrape_configs:
     metrics_path: '/metrics' 
     static_configs:
       - targets: ['neurogrid:4001']
+
+  - job_name: 'cognitive-service'
+    metrics_path: '/health'
+    static_configs:
+      - targets: ['cognitive-service:8007']
+
+  - job_name: 'integration-service'
+    metrics_path: '/health'
+    static_configs:
+      - targets: ['integration-service:8008']
+
+  - job_name: 'bitnet'
+    metrics_path: '/health'
+    static_configs:
+      - targets: ['localhost:8001']
+    scrape_interval: 30s
+
+  - job_name: 'federation'
+    metrics_path: '/health'
+    static_configs:
+      - targets: ['localhost:8002']
+    scrape_interval: 30s

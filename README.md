@@ -2,8 +2,8 @@
 
 > **An Agentic AI Operating Layer for Linux-Based Edge Systems** — A neuro-inspired, AI-native control plane built on NIS Protocol v4.0 for edge robotics, cognitive computing, and autonomous AI systems.
 
-[![Version](https://img.shields.io/badge/version-0.5.0--alpha-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
-[![NIS Protocol](https://img.shields.io/badge/NIS%20Protocol-v4.0.1-green.svg)](https://github.com/Organica-Ai-Solutions/NIS_Protocol)
+[![Version](https://img.shields.io/badge/version-0.5.3--alpha-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
+[![NIS Protocol](https://img.shields.io/badge/NIS%20Protocol-v4.1-green.svg)](https://github.com/Organica-Ai-Solutions/NIS_Protocol)
 [![Platform](https://img.shields.io/badge/platform-Raspberry%20Pi%205-red.svg)](https://www.raspberrypi.com/products/raspberry-pi-5/)
 
 ## 🎯 Vision
@@ -44,6 +44,10 @@ NeuroLinux turns Linux-based edge devices into **AI-operable systems**, where co
 - 📷 **Camera Integration** - Pi Camera 3 with vision AI
 - 🔄 **Autonomous Tasks** - Background AI operations
 - 📦 **OTA Updates** - Over-the-air update system
+- 🧬 **Cognitive AI Service** - 9 advanced capabilities (consciousness, physics, simulation, etc.)
+- 🔐 **Hybrid Key Management** - Local + cloud LLM API key management
+- 🌐 **Mesh Networking** - UDP multicast peer discovery and leader election
+- 🚁 **Deployment Profiles** - Drone, Automotive, Smart City, Droid configurations
 
 ## 🚀 Quick Start
 
@@ -122,6 +126,9 @@ npm install && npm run dev
 | `neurolinux-core` | 8080 | Core API + AgenticOS |
 | `nis-protocol` | 8000 | NIS Protocol (Docker) |
 | `neurolinux-autonomous` | - | Background AI tasks |
+| `cognitive-service` | 8007 | Cognitive AI (consciousness, physics, etc.) |
+| `neurostore` | 8006 | Package management |
+| `federation` | 8002 | Device discovery & mesh |
 
 ## 📡 API Endpoints
 
@@ -189,16 +196,27 @@ POST /v4/ota/backup/{component} # Backup component
 ```text
 NeuroLinux/
 ├── phase4-distributed/
-│   └── neurohub-ui/           # React/Next.js dashboard
+│   ├── neurohub-ui/           # React/Next.js dashboard
+│   ├── neurohub/              # NIS Hub (cloud controller)
+│   │   └── backend/api/keys.py  # LLM key management API
+│   └── nis-integration/
+│       └── src/
+│           ├── services/      # Cognitive service, consciousness
+│           └── components/    # Vision, motor, mesh components
 ├── neurolinux-os/
-│   └── buildroot/             # Buildroot configuration
+│   └── buildroot/
 │       └── board/neurolinux/
-│           └── overlay/       # Root filesystem overlay
-│               └── opt/neurolinux/
-│                   ├── neurolinux_core.py
-│                   ├── neurolinux-panel.py
-│                   ├── autonomous_service.py
-│                   └── ota_updater.py
+│           └── overlay/opt/neurolinux/
+│               ├── neurolinux_core.py
+│               ├── cognitive_service.py   # 9 AI capabilities
+│               ├── key_manager.py         # Hybrid key management
+│               └── neurostore_service.py
+├── deployments/
+│   ├── drone/                 # UAV/swarm deployment
+│   ├── automotive/            # V2V, OBD-II
+│   ├── smart_city/            # Traffic, sensors
+│   └── shared/                # Vision, motor, mesh components
+├── packages/registry.json     # NeuroStore package registry
 ├── arduino/                   # Arduino CAN bridge firmware
 ├── scripts/                   # Setup and utility scripts
 └── docs/                      # Documentation
@@ -244,6 +262,8 @@ ssh pi@neurolinux.local "sudo systemctl restart neurohub-ui"
 | Phase | Feature | Status |
 |-------|---------|--------|
 | ✅ v0.5 | Core agentic control, dashboard, 5 agents | Complete |
+| ✅ v0.5.2 | Cognitive AI Service (9 capabilities) | Complete |
+| ✅ v0.5.3 | Hybrid LLM key management, deployment profiles | Complete |
 | 🔄 v0.6 | Permissioned cognition ("agent may observe but not act") | In Progress |
 | 📋 v0.7 | Explainability hooks (every action has a trace) | Planned |
 | 📋 v0.8 | Multi-device coordination (edge swarm) | Planned |
@@ -272,4 +292,4 @@ Built by **Organica AI Solutions** - Creating the future of intelligent systems.
 
 ---
 
-**Version**: 0.5.0-alpha | **NIS Protocol**: v4.0.1 | **Last Updated**: December 13, 2025
+**Version**: 0.5.3-alpha | **NIS Protocol**: v4.1 | **Last Updated**: December 14, 2025

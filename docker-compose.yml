@@ -146,6 +146,31 @@ services:
     networks:
       - neurolinux-net
 
+  # Integration Service (wires everything together)
+  integration-service:
+    build:
+      context: ./neurolinux-os/buildroot/board/neurolinux/overlay/opt/neurolinux
+      dockerfile: Dockerfile.integration
+    image: neurolinux/integration-service:latest
+    container_name: integration-service
+    restart: unless-stopped
+    depends_on:
+      - cognitive-service
+    ports:
+      - "8008:8008"
+    volumes:
+      - neurolinux_keys:/etc/neurolinux
+    environment:
+      - INTEGRATION_SERVICE_PORT=8008
+      - LOG_LEVEL=INFO
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8008/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - neurolinux-net
+
   # Infrastructure Services
   postgres:
     image: postgres:14-alpine
@@ -219,3 +244,4 @@ volumes:
   neurostore_packages:
   prometheus_data:
   grafana_data:
+  neurolinux_keys:

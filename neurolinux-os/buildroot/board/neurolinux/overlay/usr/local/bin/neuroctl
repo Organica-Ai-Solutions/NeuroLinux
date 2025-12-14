@@ -38,6 +38,7 @@ SERVICES = {
     "embodiment": {"port": 8005, "name": "Embodiment"},
     "neurostore": {"port": 8006, "name": "NeuroStore"},
     "cognitive": {"port": 8007, "name": "Cognitive AI"},
+    "integration": {"port": 8008, "name": "Integration"},
 }
 
 BASE_URL = "http://localhost"
@@ -1164,6 +1165,225 @@ def cmd_store(args):
         print("Available: list, search, install, remove, installed, info, recommend")
 
 
+def cmd_chat(args):
+    """Chat with LLM via integration service"""
+    message = " ".join(args.message)
+    provider = getattr(args, 'provider', None)
+    use_cognitive = getattr(args, 'cognitive', False)
+    
+    print(colored(f"💬 Message: {message}", "cyan"))
+    
+    try:
+        payload = {
+            "message": message,
+            "max_tokens": args.max_tokens,
+            "use_cognitive": use_cognitive
+        }
+        if provider:
+            payload["provider"] = provider
+        
+        if HTTPX_AVAILABLE:
+            with httpx.Client(timeout=120.0) as client:
+                response = client.post(
+                    f"{BASE_URL}:8008/chat",
+                    json=payload
+                )
+                data = response.json()
+        else:
+            import urllib.request
+            req = urllib.request.Request(
+                f"{BASE_URL}:8008/chat",
+                data=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json"}
+            )
+            data = json.loads(urllib.request.urlopen(req, timeout=120).read())
+        
+        print(colored(f"\n🤖 [{data['provider']}/{data['model']}]", "green"))
+        print("-" * 50)
+        print(data["response"])
+        print("-" * 50)
+        print(f"Tokens: {data['tokens_used']}")
+        
+        if data.get("cognitive_analysis"):
+            ca = data["cognitive_analysis"]
+            print(colored(f"\n🧠 Cognitive Analysis:", "blue"))
+            print(f"  Consciousness: {ca.get('consciousness_level', 'N/A')}")
+            print(f"  Safety: {ca.get('safety_level', 'N/A')}")
+        
+    except Exception as e:
+        print(colored(f"Error: {e}", "red"))
+        print("Is the integration service running? Try: neuroctl start integration")
+        sys.exit(1)
+
+
+def cmd_keys(args):
+    """LLM API key management"""
+    action = args.action
+    
+    # Import key manager
+    try:
+        sys.path.insert(0, "/opt/neurolinux")
+        from key_manager import LLMKeyManager, LLMProvider, KeySource
+        manager = LLMKeyManager()
+    except ImportError as e:
+        print(colored(f"Key manager not available: {e}", "red"))
+        sys.exit(1)
+    
+    if action == "list":
+        keys = manager.list_keys()
+        print(colored("🔐 LLM Key Configuration", "cyan"))
+        print("=" * 50)
+        print(f"  Subscription Tier: {colored(keys['config']['tier'].upper(), 'green')}")
+        print(f"  Hub Integration: {'Enabled' if keys['config']['hub_enabled'] else 'Disabled'}")
+        print(f"  Preferred Provider: {keys['config']['preferred_provider']}")
+        
+        print(colored("\n  Local Keys (Your Own):", "blue"))
+        if keys["local_keys"]:
+            for provider, info in keys["local_keys"].items():
+                status = colored("✓", "green") if info["is_valid"] else colored("✗", "red")
+                print(f"    {status} {provider:12} {info['masked_key']:20} (used {info['usage_count']}x, {info['tokens_used']} tokens)")
+        else:
+            print("    (none configured)")
+        
+        print(colored("\n  Hub Keys (Organica Pooled):", "blue"))
+        if keys["hub_keys"]:
+            for provider, info in keys["hub_keys"].items():
+                status = colored("✓", "green") if info["is_valid"] else colored("✗", "red")
+                print(f"    {status} {provider:12} {info['masked_key']}")
+        else:
+            print("    (none - upgrade to Pro for pooled access)")
+        
+        print(colored("\n  Local Providers (No Key Needed):", "blue"))
+        if keys["local_providers"]:
+            for provider in keys["local_providers"]:
+                print(f"    ✓ {provider}")
+        else:
+            print("    (none available)")
+    
+    elif action == "add":
+        provider = getattr(args, 'provider', None)
+        key = getattr(args, 'key', None)
+        
+        if not provider or not key:
+            print(colored("Usage: neuroctl keys add <provider> <key>", "yellow"))
+            print(f"Providers: {', '.join([p.value for p in LLMProvider])}")
+            return
+        
+        try:
+            provider_enum = LLMProvider(provider)
+            manager.add_key(provider_enum, key, KeySource.LOCAL)
+            print(colored(f"✓ Added key for {provider}", "green"))
+        except ValueError:
+            print(colored(f"Unknown provider: {provider}", "red"))
+            print(f"Available: {', '.join([p.value for p in LLMProvider])}")
+    
+    elif action == "remove":
+        provider = getattr(args, 'provider', None)
+        
+        if not provider:
+            print(colored("Usage: neuroctl keys remove <provider>", "yellow"))
+            return
+        
+        try:
+            provider_enum = LLMProvider(provider)
+            if manager.remove_key(provider_enum):
+                print(colored(f"✓ Removed key for {provider}", "green"))
+            else:
+                print(colored(f"No key found for {provider}", "yellow"))
+        except ValueError:
+            print(colored(f"Unknown provider: {provider}", "red"))
+    
+    elif action == "best":
+        provider, key = manager.get_best_provider()
+        print(colored("🎯 Best Available Provider:", "cyan"))
+        print(f"  Provider: {colored(provider.value, 'green')}")
+        if key:
+            print(f"  Key: {manager._mask_key(key)}")
+        else:
+            print(f"  Key: (local model, no key needed)")
+    
+    elif action == "usage":
+        stats = manager.get_usage_stats()
+        print(colored("📊 Token Usage Statistics", "cyan"))
+        print("=" * 50)
+        print(f"  Total Tokens: {stats['total_tokens']:,}")
+        print(colored("\n  By Provider:", "blue"))
+        for provider, tokens in stats["by_provider"].items():
+            print(f"    {provider:12} {tokens:,} tokens")
+        print(colored("\n  By Source:", "blue"))
+        print(f"    Local Keys: {stats['by_source']['local']:,}")
+        print(f"    Hub Keys:   {stats['by_source']['hub']:,}")
+    
+    elif action == "hub":
+        subaction = getattr(args, 'subaction', 'status')
+        
+        if subaction == "register":
+            token = getattr(args, 'token', None)
+            if not token:
+                print(colored("Usage: neuroctl keys hub --subaction register --token <hub_token>", "yellow"))
+                print("\nGet your token at: https://hub.neurolinux.ai/settings/api")
+                return
+            
+            import asyncio
+            result = asyncio.run(manager.register_with_hub(token))
+            if result["status"] == "success":
+                print(colored(f"✓ Device registered with NIS Hub", "green"))
+                print(f"  Device ID: {result['device_id']}")
+            else:
+                print(colored(f"✗ Registration failed: {result['message']}", "red"))
+        
+        elif subaction == "sync":
+            import asyncio
+            print("Syncing with NIS Hub...")
+            result = asyncio.run(manager.sync_with_hub())
+            if result["status"] == "success":
+                print(colored(f"✓ Synced successfully", "green"))
+                print(f"  Tier: {result['tier']}")
+                print(f"  Keys synced: {result['keys_synced']}")
+            elif result["status"] == "disabled":
+                print(colored("Hub sync not enabled. Register first:", "yellow"))
+                print("  neuroctl keys hub --subaction register --token <token>")
+            else:
+                print(colored(f"✗ Sync failed: {result['message']}", "red"))
+        
+        else:  # status
+            config = manager.get_config()
+            print(colored("🌐 NIS Hub Status", "cyan"))
+            print("=" * 50)
+            print(f"  Enabled: {'Yes' if config['hub_enabled'] else 'No'}")
+            print(f"  URL: {config['hub_url']}")
+            print(f"  Tier: {config['subscription_tier']}")
+            print(f"  Auto-sync: {'Yes' if config['auto_sync'] else 'No'}")
+    
+    elif action == "config":
+        subaction = getattr(args, 'subaction', 'show')
+        
+        if subaction == "show":
+            config = manager.get_config()
+            print(colored("⚙️  Key Manager Configuration", "cyan"))
+            print("=" * 50)
+            print(f"  Preferred Provider: {config['preferred_provider']}")
+            print(f"  Fallback Order: {' → '.join(config['fallback_order'])}")
+            print(f"  Hub Enabled: {config['hub_enabled']}")
+            print(f"  Subscription Tier: {config['subscription_tier']}")
+        
+        elif subaction == "prefer":
+            provider = getattr(args, 'provider', None)
+            if not provider:
+                print(colored("Usage: neuroctl keys config --subaction prefer --provider <provider>", "yellow"))
+                return
+            try:
+                provider_enum = LLMProvider(provider)
+                manager.set_preferred_provider(provider_enum)
+                print(colored(f"✓ Preferred provider set to {provider}", "green"))
+            except ValueError:
+                print(colored(f"Unknown provider: {provider}", "red"))
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: list, add, remove, best, usage, hub, config")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="NeuroLinux Control CLI",
@@ -1176,6 +1396,8 @@ Examples:
   neuroctl voice "what time is it"   Send voice command
   neuroctl vision snapshot           Capture camera image
   neuroctl mesh nodes                List mesh nodes
+  neuroctl keys list                 List configured API keys
+  neuroctl keys add openai sk-xxx    Add OpenAI API key
         """
     )
     
@@ -1235,6 +1457,21 @@ Examples:
     cognitive_parser.add_argument("--strategy", choices=["autonomous", "guided", "collaborative", "supervised"], default="autonomous", help="Execution strategy")
     cognitive_parser.add_argument("--iterations", type=int, default=1000, help="Simulation iterations")
     
+    # keys (LLM API key management)
+    keys_parser = subparsers.add_parser("keys", help="LLM API key management")
+    keys_parser.add_argument("action", choices=["list", "add", "remove", "best", "usage", "hub", "config"], help="Action")
+    keys_parser.add_argument("provider", nargs="?", help="Provider name (openai, anthropic, google, mistral, groq)")
+    keys_parser.add_argument("key", nargs="?", help="API key (for add action)")
+    keys_parser.add_argument("--subaction", "-s", help="Sub-action (register/sync/status for hub, show/prefer for config)")
+    keys_parser.add_argument("--token", help="Hub token for registration")
+    
+    # chat (unified LLM chat via integration service)
+    chat_parser = subparsers.add_parser("chat", help="Chat with LLM (uses integration service)")
+    chat_parser.add_argument("message", nargs="+", help="Message to send")
+    chat_parser.add_argument("-p", "--provider", help="LLM provider (openai, anthropic, etc.)")
+    chat_parser.add_argument("-n", "--max-tokens", type=int, default=500, help="Max tokens")
+    chat_parser.add_argument("-c", "--cognitive", action="store_true", help="Enable cognitive processing")
+    
     args = parser.parse_args()
     
     if not args.command:
@@ -1253,6 +1490,8 @@ Examples:
         "device": cmd_device,
         "store": cmd_store,
         "cognitive": cmd_cognitive,
+        "keys": cmd_keys,
+        "chat": cmd_chat,
     }
     
     if args.command in commands:

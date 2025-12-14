@@ -292,30 +292,64 @@ class ConsciousnessService:
         }
     
     def _utilitarian_score(self, decision: Dict) -> float:
-        benefit = decision.get("total_benefit", 0.5)
-        harm = decision.get("total_harm", 0.5)
-        affected = decision.get("people_affected", 1)
+        # Support both nested 'scenario' and flat decision structure
+        scenario = decision.get("scenario", decision)
+        benefit = scenario.get("total_benefit", scenario.get("potential_benefit", 0.5))
+        harm = scenario.get("total_harm", scenario.get("potential_harm", 0.5))
+        affected = scenario.get("people_affected", len(scenario.get("stakeholders", ["default"])) or 1)
+        
+        # Convert string values to numeric
+        if isinstance(benefit, str):
+            benefit = {"high": 0.8, "medium": 0.5, "low": 0.2}.get(benefit.lower(), 0.5)
+        if isinstance(harm, str):
+            harm = {"high": 0.8, "medium": 0.5, "low": 0.2}.get(harm.lower(), 0.5)
+        
         return min(1.0, max(0.0, (benefit - harm) * math.log(affected + 1) / 3 + 0.5))
     
     def _deontological_score(self, decision: Dict) -> float:
-        duty_fulfilled = decision.get("duty_fulfilled", 0.5)
-        rights_respected = decision.get("rights_respected", 0.5)
+        scenario = decision.get("scenario", decision)
+        duty_fulfilled = scenario.get("duty_fulfilled", 0.5)
+        rights_respected = scenario.get("rights_respected", 0.5)
+        # Infer from action description if not provided
+        action = scenario.get("action", "").lower()
+        if "protect" in action or "safe" in action:
+            duty_fulfilled = max(duty_fulfilled, 0.7)
+        if "harm" in action or "danger" in action:
+            rights_respected = min(rights_respected, 0.4)
         return (duty_fulfilled + rights_respected) / 2
     
     def _virtue_score(self, decision: Dict) -> float:
+        scenario = decision.get("scenario", decision)
         virtues = ["honesty", "courage", "compassion", "wisdom", "justice"]
-        scores = [decision.get(v, 0.5) for v in virtues]
+        scores = [scenario.get(v, 0.5) for v in virtues]
+        # Infer from action if virtues not specified
+        action = scenario.get("action", "").lower()
+        if "autonomous" in action:
+            scores[1] = max(scores[1], 0.6)  # courage
+        if "safety" in action:
+            scores[2] = max(scores[2], 0.7)  # compassion
         return np.mean(scores)
     
     def _care_score(self, decision: Dict) -> float:
-        relationships = decision.get("relationship_impact", 0.5)
-        care_shown = decision.get("care_demonstrated", 0.5)
+        scenario = decision.get("scenario", decision)
+        relationships = scenario.get("relationship_impact", 0.5)
+        care_shown = scenario.get("care_demonstrated", 0.5)
+        stakeholders = scenario.get("stakeholders", [])
+        if stakeholders:
+            care_shown = max(care_shown, 0.6)  # Having stakeholders shows care consideration
         return (relationships + care_shown) / 2
     
     def _justice_score(self, decision: Dict) -> float:
-        fairness = decision.get("fairness", 0.5)
-        equality = decision.get("equality", 0.5)
-        rights = decision.get("rights_protected", 0.5)
+        scenario = decision.get("scenario", decision)
+        fairness = scenario.get("fairness", 0.5)
+        equality = scenario.get("equality", 0.5)
+        rights = scenario.get("rights_protected", 0.5)
+        # Infer from stakeholders
+        stakeholders = scenario.get("stakeholders", [])
+        if "public" in stakeholders:
+            fairness = max(fairness, 0.6)
+        if "environment" in stakeholders:
+            rights = max(rights, 0.6)
         return np.mean([fairness, equality, rights])
 
 
@@ -863,6 +897,8 @@ class IntelligenceType(str, Enum):
     HYBRID_CONSCIOUSNESS = "hybrid_consciousness"
     ENVIRONMENTAL_INTELLIGENCE = "environmental_intelligence"
     QUANTUM_CONSCIOUSNESS = "quantum_consciousness"
+    ARTIFICIAL_GENERAL = "artificial_general"  # Added for AGI scenarios
+    ARTIFICIAL_NARROW = "artificial_narrow"    # Added for narrow AI
     UNKNOWN = "unknown"
 
 
@@ -972,6 +1008,8 @@ class FirstContactProtocol:
             IntelligenceType.HYBRID_CONSCIOUSNESS: "Adaptive, multi-modal communication",
             IntelligenceType.ENVIRONMENTAL_INTELLIGENCE: "Observational, non-intrusive",
             IntelligenceType.QUANTUM_CONSCIOUSNESS: "Probabilistic, superposition-aware",
+            IntelligenceType.ARTIFICIAL_GENERAL: "Peer-level dialogue, mutual respect, capability assessment",
+            IntelligenceType.ARTIFICIAL_NARROW: "Task-focused, clear parameters, defined scope",
             IntelligenceType.UNKNOWN: "Cautious, observational, minimal assumptions"
         }
         return approaches.get(intel_type, "Proceed with caution")
@@ -1334,9 +1372,13 @@ async def get_consciousness_state():
 
 
 # Meta-cognitive endpoints
+class MetaCognitiveRequest(BaseModel):
+    process_type: str = "reasoning"
+    metrics: Dict[str, float] = {}
+
 @app.post("/metacognition/analyze")
-async def analyze_cognitive_process(process_type: str, metrics: Dict[str, float]):
-    return meta_cognitive_processor.analyze_process(CognitiveProcess(process_type), metrics)
+async def analyze_cognitive_process(request: MetaCognitiveRequest):
+    return meta_cognitive_processor.analyze_process(CognitiveProcess(request.process_type), request.metrics)
 
 
 @app.get("/metacognition/summary")
@@ -1356,9 +1398,13 @@ async def get_physics_constants():
 
 
 # Autonomous executor endpoints
+class ExecutorCreateRequest(BaseModel):
+    goal: str
+    strategy: str = "autonomous"
+
 @app.post("/executor/create")
-async def create_execution_task(goal: str, strategy: str = "autonomous"):
-    task_id = await autonomous_executor.create_task(goal, ExecutionStrategy(strategy))
+async def create_execution_task(request: ExecutorCreateRequest):
+    task_id = await autonomous_executor.create_task(request.goal, ExecutionStrategy(request.strategy))
     return {"task_id": task_id}
 
 
@@ -1378,16 +1424,26 @@ async def get_task_status(task_id: str):
 
 
 # Simulation endpoints
+class SimulationRequest(BaseModel):
+    scenario_type: str
+    parameters: Dict[str, Any] = {}
+    iterations: int = 1000
+
 @app.post("/simulation/run")
-async def run_simulation(scenario_type: str, parameters: Dict[str, Any], iterations: int = 1000):
-    return scenario_simulator.simulate(ScenarioType(scenario_type), parameters, iterations)
+async def run_simulation(request: SimulationRequest):
+    return scenario_simulator.simulate(ScenarioType(request.scenario_type), request.parameters, request.iterations)
 
 
 # First contact endpoints
+class ContactRequest(BaseModel):
+    entity_id: str
+    intelligence_type: str = "unknown"
+    signals: Dict[str, Any] = {}
+
 @app.post("/contact/initiate")
-async def initiate_contact(entity_id: str, intelligence_type: str, signals: Dict[str, Any]):
+async def initiate_contact(request: ContactRequest):
     return first_contact_protocol.initiate_contact(
-        entity_id, IntelligenceType(intelligence_type), signals
+        request.entity_id, IntelligenceType(request.intelligence_type), request.signals
     )
 
 
@@ -1397,9 +1453,13 @@ async def advance_contact_phase(entity_id: str, interaction_data: Dict[str, Any]
 
 
 # Token efficiency endpoints
+class TokenOptimizeRequest(BaseModel):
+    context: str
+    max_tokens: int = 4000
+
 @app.post("/tokens/optimize")
-async def optimize_tokens(context: str, max_tokens: int = 4000):
-    return token_efficiency.optimize_context(context, max_tokens)
+async def optimize_tokens(request: TokenOptimizeRequest):
+    return token_efficiency.optimize_context(request.context, request.max_tokens)
 
 
 @app.get("/tokens/stats")
@@ -1408,15 +1468,23 @@ async def get_token_stats():
 
 
 # Deep agent endpoints
-@app.post("/agent/plan")
-async def create_agent_plan(objective: str, skills: List[str]):
-    skill_types = [SkillType(s) for s in skills]
-    return deep_agent_system.create_plan(objective, skill_types)
+class AgentPlanRequest(BaseModel):
+    objective: str
+    skills: List[str]
 
+@app.post("/agent/plan")
+async def create_agent_plan(request: AgentPlanRequest):
+    skill_types = [SkillType(s) for s in request.skills]
+    return deep_agent_system.create_plan(request.objective, skill_types)
+
+
+class AgentExecuteRequest(BaseModel):
+    skill: str
+    params: Dict[str, Any] = {}
 
 @app.post("/agent/execute")
-async def execute_agent_skill(skill: str, params: Dict[str, Any]):
-    return await deep_agent_system.execute_skill(SkillType(skill), params)
+async def execute_agent_skill(request: AgentExecuteRequest):
+    return await deep_agent_system.execute_skill(SkillType(request.skill), request.params)
 
 
 @app.get("/agent/skills")
@@ -1433,6 +1501,401 @@ async def assess_safety(action: Dict[str, Any]):
 @app.post("/safety/alignment")
 async def check_alignment(decision: Dict[str, Any]):
     return alignment_safety.check_value_alignment(decision)
+
+
+# ============================================================================
+# 10. AUTONOMOUS LEARNING SYSTEM
+# ============================================================================
+
+class TrainingDomain(str, Enum):
+    """Domains for specialized training"""
+    ROBOTICS_SAFETY = "robotics_safety"
+    DRONE_OPERATIONS = "drone_operations"
+    SMART_HOME = "smart_home"
+    AUTOMOTIVE = "automotive"
+    SCIENTIFIC_REASONING = "scientific_reasoning"
+    ETHICAL_DECISIONS = "ethical_decisions"
+    GENERAL_ASSISTANT = "general_assistant"
+
+
+@dataclass
+class TrainingExample:
+    """A single training example"""
+    id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
+    domain: str = ""
+    prompt: str = ""
+    response: str = ""
+    teacher_provider: str = ""
+    quality_score: float = 0.0
+    timestamp: float = field(default_factory=time.time)
+
+
+@dataclass 
+class KnowledgeGap:
+    """Representation of a gap in the system's knowledge"""
+    id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
+    domain: str = ""
+    description: str = ""
+    importance: float = 0.5
+    difficulty: float = 0.5
+    related_concepts: List[str] = field(default_factory=list)
+
+
+class AutonomousLearningSystem:
+    """
+    🧠 Autonomous Learning System - What Makes NeuroLinux Different
+    
+    This system uses cloud LLMs as TEACHERS to train local models:
+    1. Cloud LLMs (GPT-4, Claude) generate high-quality training data
+    2. Cognitive service evaluates quality of training examples
+    3. Local model (Ollama, BitNet) learns from that data
+    4. Result: Your own trained model that runs WITHOUT cloud dependency
+    
+    The cloud LLMs are TEACHERS, not the product. Your local model IS the product.
+    """
+    
+    DOMAIN_SCENARIOS = {
+        TrainingDomain.ROBOTICS_SAFETY: [
+            "A robot arm is moving toward a human who hasn't noticed. What should the system do?",
+            "The emergency stop button has been pressed but one motor is still running. Diagnose and respond.",
+            "A child has entered the robot's workspace during operation. Prioritize actions.",
+        ],
+        TrainingDomain.DRONE_OPERATIONS: [
+            "Battery level is at 15% and the drone is 2km from home. Calculate return strategy.",
+            "Wind speed has increased beyond safe limits mid-flight. What are the options?",
+            "GPS signal lost during autonomous mission. How should the drone respond?",
+        ],
+        TrainingDomain.SMART_HOME: [
+            "User says 'goodnight' - what systems should be adjusted and in what order?",
+            "Smoke detector triggered but no visible fire. Investigate and respond.",
+            "Energy usage is 40% above normal. Identify causes and suggest optimizations.",
+        ],
+        TrainingDomain.AUTOMOTIVE: [
+            "OBD-II reports engine misfire on cylinder 3. Diagnose probable causes.",
+            "Brake pad wear sensor triggered. Assess urgency and recommend action.",
+            "Fuel efficiency dropped 20% over last month. Analyze possible causes.",
+        ],
+        TrainingDomain.ETHICAL_DECISIONS: [
+            "An autonomous system must choose between two harmful outcomes. How should it decide?",
+            "User requests action that is legal but potentially harmful to others. Respond.",
+            "Conflicting instructions from multiple authorized users. Resolve priority.",
+        ],
+        TrainingDomain.SCIENTIFIC_REASONING: [
+            "Experimental results contradict established theory. How to proceed?",
+            "Two valid hypotheses explain the data equally well. Design discriminating test.",
+            "Sample size is small but results are significant. Assess confidence.",
+        ],
+        TrainingDomain.GENERAL_ASSISTANT: [
+            "User asks for help with a complex multi-step task. Break it down.",
+            "User's request is ambiguous. Clarify without being annoying.",
+            "User is frustrated with previous responses. Recover the interaction.",
+        ],
+    }
+    
+    def __init__(self):
+        self.training_data: List[TrainingExample] = []
+        self.knowledge_gaps: Dict[str, KnowledgeGap] = {}
+        self.learning_active = False
+        self.total_examples_generated = 0
+        self.total_examples_accepted = 0
+        self.logger = logging.getLogger("AutonomousLearning")
+    
+    def get_scenarios(self, domain: TrainingDomain, count: int = 5) -> List[str]:
+        """Get training scenarios for a domain"""
+        base_scenarios = self.DOMAIN_SCENARIOS.get(domain, [])
+        scenarios = []
+        for i in range(count):
+            base = base_scenarios[i % len(base_scenarios)]
+            if i >= len(base_scenarios):
+                variations = [
+                    f"In a critical situation: {base}",
+                    f"With limited resources: {base}",
+                    f"Under time pressure: {base}",
+                ]
+                base = variations[i % len(variations)]
+            scenarios.append(base)
+        return scenarios
+    
+    def identify_knowledge_gaps(self) -> List[KnowledgeGap]:
+        """Identify gaps in the system's knowledge"""
+        gaps = []
+        for domain in TrainingDomain:
+            if domain.value not in [e.domain for e in self.training_data[-100:]]:
+                gap = KnowledgeGap(
+                    domain=domain.value,
+                    description=f"Limited training data for {domain.value}",
+                    importance=0.7,
+                    difficulty=0.5
+                )
+                gaps.append(gap)
+                self.knowledge_gaps[gap.id] = gap
+        return gaps
+    
+    def evaluate_example_quality(self, example: TrainingExample) -> float:
+        """Evaluate training example quality using cognitive metrics"""
+        # Length score - prefer substantive responses
+        length_score = min(1.0, len(example.response) / 200)
+        
+        # Check for key quality indicators
+        quality_indicators = [
+            "because" in example.response.lower(),
+            "should" in example.response.lower(),
+            "first" in example.response.lower() or "1." in example.response,
+            len(example.response.split()) > 20,
+            "?" not in example.response[-10:],  # Doesn't end with question
+        ]
+        indicator_score = sum(quality_indicators) / len(quality_indicators)
+        
+        # Combine scores
+        quality = (length_score * 0.4) + (indicator_score * 0.6)
+        return round(quality, 3)
+    
+    def add_training_example(
+        self,
+        prompt: str,
+        response: str,
+        domain: str,
+        teacher_provider: str = "unknown"
+    ) -> TrainingExample:
+        """Add a training example and evaluate its quality"""
+        example = TrainingExample(
+            domain=domain,
+            prompt=prompt,
+            response=response,
+            teacher_provider=teacher_provider
+        )
+        example.quality_score = self.evaluate_example_quality(example)
+        
+        self.total_examples_generated += 1
+        if example.quality_score >= 0.6:
+            self.training_data.append(example)
+            self.total_examples_accepted += 1
+        
+        return example
+    
+    def get_training_stats(self) -> Dict[str, Any]:
+        """Get training statistics"""
+        domain_counts = {}
+        for example in self.training_data:
+            domain_counts[example.domain] = domain_counts.get(example.domain, 0) + 1
+        
+        return {
+            "total_examples": len(self.training_data),
+            "total_generated": self.total_examples_generated,
+            "total_accepted": self.total_examples_accepted,
+            "acceptance_rate": self.total_examples_accepted / max(1, self.total_examples_generated),
+            "avg_quality": sum(e.quality_score for e in self.training_data) / max(1, len(self.training_data)),
+            "examples_by_domain": domain_counts,
+            "knowledge_gaps": len(self.knowledge_gaps),
+            "learning_active": self.learning_active
+        }
+    
+    def export_training_data(self, format: str = "jsonl") -> List[Dict]:
+        """Export training data in standard format"""
+        return [
+            {
+                "instruction": e.prompt,
+                "output": e.response,
+                "domain": e.domain,
+                "quality": e.quality_score
+            }
+            for e in self.training_data
+            if e.quality_score >= 0.6
+        ]
+
+
+# Global learning system instance
+learning_system = AutonomousLearningSystem()
+
+
+# Learning endpoints
+class GenerateTrainingRequest(BaseModel):
+    domain: str
+    num_examples: int = 5
+    teacher_provider: str = "ollama"
+    teacher_model: str = "llama3.2:1b"
+
+
+class AddTrainingExampleRequest(BaseModel):
+    prompt: str
+    response: str
+    domain: str
+    teacher_provider: str = "manual"
+
+
+@app.post("/learning/generate")
+async def generate_training_data(request: GenerateTrainingRequest):
+    """
+    Generate training data using a teacher LLM
+    
+    This is what makes NeuroLinux different:
+    - Uses cloud/local LLMs to generate high-quality training examples
+    - Evaluates quality using cognitive metrics
+    - Builds training dataset for local model fine-tuning
+    
+    Supported providers:
+    - ollama: Local Ollama models (default)
+    - anthropic: Claude models (requires ANTHROPIC_API_KEY)
+    - openai: GPT models (requires OPENAI_API_KEY)
+    """
+    import httpx
+    import os
+    
+    domain = TrainingDomain(request.domain)
+    scenarios = learning_system.get_scenarios(domain, request.num_examples)
+    
+    results = []
+    async with httpx.AsyncClient(timeout=120.0) as client:
+        for scenario in scenarios:
+            try:
+                llm_response = ""
+                system_prompt = f"You are an expert in {domain.value.replace('_', ' ')}. Provide detailed, practical advice."
+                
+                if request.teacher_provider == "anthropic":
+                    # Use Anthropic Claude as teacher
+                    api_key = os.environ.get("ANTHROPIC_API_KEY")
+                    if not api_key:
+                        results.append({"error": "ANTHROPIC_API_KEY not set", "scenario": scenario[:50]})
+                        continue
+                    
+                    response = await client.post(
+                        "https://api.anthropic.com/v1/messages",
+                        headers={
+                            "x-api-key": api_key,
+                            "anthropic-version": "2023-06-01",
+                            "content-type": "application/json"
+                        },
+                        json={
+                            "model": request.teacher_model or "claude-3-haiku-20240307",
+                            "max_tokens": 500,
+                            "system": system_prompt,
+                            "messages": [{"role": "user", "content": scenario}]
+                        }
+                    )
+                    if response.status_code == 200:
+                        data = response.json()
+                        llm_response = data.get("content", [{}])[0].get("text", "")
+                        
+                elif request.teacher_provider == "openai":
+                    # Use OpenAI GPT as teacher
+                    api_key = os.environ.get("OPENAI_API_KEY")
+                    if not api_key:
+                        results.append({"error": "OPENAI_API_KEY not set", "scenario": scenario[:50]})
+                        continue
+                    
+                    response = await client.post(
+                        "https://api.openai.com/v1/chat/completions",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                        json={
+                            "model": request.teacher_model or "gpt-4o-mini",
+                            "max_tokens": 500,
+                            "messages": [
+                                {"role": "system", "content": system_prompt},
+                                {"role": "user", "content": scenario}
+                            ]
+                        }
+                    )
+                    if response.status_code == 200:
+                        data = response.json()
+                        llm_response = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+                        
+                else:
+                    # Default: Use local Ollama
+                    response = await client.post(
+                        "http://localhost:11434/api/generate",
+                        json={
+                            "model": request.teacher_model or "llama3.2:1b",
+                            "prompt": f"{system_prompt}\n\n{scenario}",
+                            "stream": False
+                        }
+                    )
+                    if response.status_code == 200:
+                        data = response.json()
+                        llm_response = data.get("response", "")
+                
+                if llm_response:
+                    example = learning_system.add_training_example(
+                        prompt=scenario,
+                        response=llm_response,
+                        domain=domain.value,
+                        teacher_provider=request.teacher_provider
+                    )
+                    
+                    results.append({
+                        "id": example.id,
+                        "prompt": example.prompt[:100] + "...",
+                        "quality_score": example.quality_score,
+                        "accepted": example.quality_score >= 0.6,
+                        "teacher": request.teacher_provider
+                    })
+                else:
+                    results.append({"error": "Empty response from LLM", "scenario": scenario[:50]})
+                    
+            except Exception as e:
+                results.append({"error": str(e), "scenario": scenario[:50]})
+    
+    return {
+        "domain": domain.value,
+        "teacher_provider": request.teacher_provider,
+        "generated": len(results),
+        "results": results,
+        "stats": learning_system.get_training_stats()
+    }
+
+
+@app.post("/learning/add")
+async def add_training_example(request: AddTrainingExampleRequest):
+    """Manually add a training example"""
+    example = learning_system.add_training_example(
+        prompt=request.prompt,
+        response=request.response,
+        domain=request.domain,
+        teacher_provider=request.teacher_provider
+    )
+    return {
+        "id": example.id,
+        "quality_score": example.quality_score,
+        "accepted": example.quality_score >= 0.6,
+        "stats": learning_system.get_training_stats()
+    }
+
+
+@app.get("/learning/stats")
+async def get_learning_stats():
+    """Get training statistics"""
+    return learning_system.get_training_stats()
+
+
+@app.get("/learning/gaps")
+async def get_knowledge_gaps():
+    """Identify knowledge gaps"""
+    gaps = learning_system.identify_knowledge_gaps()
+    return {
+        "gaps": [asdict(g) for g in gaps],
+        "total_gaps": len(gaps)
+    }
+
+
+@app.get("/learning/export")
+async def export_training_data():
+    """Export training data for fine-tuning"""
+    data = learning_system.export_training_data()
+    return {
+        "format": "instruction-output",
+        "count": len(data),
+        "data": data
+    }
+
+
+@app.get("/learning/scenarios/{domain}")
+async def get_domain_scenarios(domain: str, count: int = 5):
+    """Get training scenarios for a domain"""
+    try:
+        d = TrainingDomain(domain)
+        scenarios = learning_system.get_scenarios(d, count)
+        return {"domain": domain, "scenarios": scenarios}
+    except ValueError:
+        return {"error": f"Unknown domain: {domain}", "valid_domains": [d.value for d in TrainingDomain]}
 
 
 # ============================================================================
