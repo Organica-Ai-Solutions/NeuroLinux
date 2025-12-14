@@ -570,6 +570,132 @@ PACKAGE_CATALOG: Dict[str, Package] = {
         min_ram_gb=1.0,
         license="Apache-2.0"
     ),
+    "tool-pymavlink": Package(
+        id="tool-pymavlink",
+        name="PyMAVLink",
+        type=PackageType.TOOL,
+        version="2.4.41",
+        description="MAVLink protocol for drone/autopilot communication.",
+        size_mb=15,
+        download_url="pip:pymavlink",
+        tags=["tool", "drone", "mavlink", "autopilot"],
+        min_ram_gb=0.5,
+        license="LGPL-3.0"
+    ),
+    
+    # ============ SHARED COMPONENTS ============
+    "component-vision": Package(
+        id="component-vision",
+        name="Shared Vision Component",
+        type=PackageType.EXTENSION,
+        version="4.1.0",
+        description="Hardware-agnostic vision processing. YOLO detection, tracking, motion.",
+        size_mb=2,
+        download_url="nis-protocol:deployments/shared/vision_component.py",
+        dependencies=["tool-ultralytics"],
+        tags=["component", "vision", "shared", "yolo", "tracking"],
+        min_ram_gb=1.0,
+        recommended_for=["drone", "automotive", "city", "droid"],
+        license="MIT"
+    ),
+    "component-motor": Package(
+        id="component-motor",
+        name="Shared Motor Component",
+        type=PackageType.EXTENSION,
+        version="4.1.0",
+        description="Hardware-agnostic motor control. PWM, servo, ESC, stepper.",
+        size_mb=1,
+        download_url="nis-protocol:deployments/shared/motor_component.py",
+        tags=["component", "motor", "shared", "pwm", "servo"],
+        min_ram_gb=0.5,
+        recommended_for=["drone", "automotive", "droid"],
+        license="MIT"
+    ),
+    "component-mesh": Package(
+        id="component-mesh",
+        name="Shared Mesh Network Component",
+        type=PackageType.EXTENSION,
+        version="4.1.0",
+        description="UDP multicast mesh networking. Leader election, peer discovery.",
+        size_mb=1,
+        download_url="nis-protocol:deployments/shared/mesh_component.py",
+        tags=["component", "mesh", "shared", "network", "multicast"],
+        min_ram_gb=0.5,
+        recommended_for=["drone", "automotive", "city"],
+        license="MIT"
+    ),
+    
+    # ============ DEPLOYMENT PROFILES ============
+    "profile-drone": Package(
+        id="profile-drone",
+        name="Drone Deployment Profile",
+        type=PackageType.EXTENSION,
+        version="4.1.0",
+        description="Complete drone/UAV deployment. Swarm, MAVLink, aerial vision.",
+        size_mb=10,
+        download_url="nis-protocol:deployments/drone",
+        dependencies=["component-vision", "component-motor", "component-mesh", "tool-pymavlink", "agent-swarm"],
+        tags=["profile", "drone", "uav", "swarm", "aerial"],
+        min_ram_gb=2.0,
+        recommended_for=["pi5", "jetson"],
+        license="MIT"
+    ),
+    "profile-automotive": Package(
+        id="profile-automotive",
+        name="Automotive Deployment Profile",
+        type=PackageType.EXTENSION,
+        version="4.1.0",
+        description="Complete automotive deployment. V2V, OBD-II, lane detection.",
+        size_mb=8,
+        download_url="nis-protocol:deployments/automotive",
+        dependencies=["component-vision", "component-motor", "component-mesh", "agent-obd2"],
+        tags=["profile", "automotive", "v2v", "obd2", "vehicle"],
+        min_ram_gb=2.0,
+        recommended_for=["pi5", "jetson"],
+        license="MIT"
+    ),
+    "profile-smartcity": Package(
+        id="profile-smartcity",
+        name="Smart City Deployment Profile",
+        type=PackageType.EXTENSION,
+        version="4.1.0",
+        description="Complete smart city deployment. Traffic, crowd, sensor networks.",
+        size_mb=6,
+        download_url="nis-protocol:deployments/smart_city",
+        dependencies=["component-vision", "component-mesh"],
+        tags=["profile", "smartcity", "traffic", "crowd", "sensors"],
+        min_ram_gb=1.5,
+        recommended_for=["pi5", "jetson"],
+        license="MIT"
+    ),
+    "profile-droid": Package(
+        id="profile-droid",
+        name="Droid/Robot Deployment Profile",
+        type=PackageType.EXTENSION,
+        version="4.1.0",
+        description="Complete humanoid/service robot deployment. Face detection, gestures.",
+        size_mb=8,
+        download_url="nis-protocol:deployments/droid",
+        dependencies=["component-vision", "component-motor", "agent-action"],
+        tags=["profile", "droid", "robot", "humanoid", "service"],
+        min_ram_gb=2.0,
+        recommended_for=["pi5", "jetson"],
+        license="MIT"
+    ),
+    "mavlink-controller": Package(
+        id="mavlink-controller",
+        name="MAVLink Flight Controller",
+        type=PackageType.AGENT,
+        version="4.1.0",
+        description="Real MAVLink flight control. ArduPilot/PX4, telemetry, missions.",
+        size_mb=2,
+        download_url="nis-protocol:deployments/drone/agents/mavlink_controller.py",
+        dependencies=["tool-pymavlink"],
+        tags=["agent", "drone", "mavlink", "flight", "autopilot"],
+        min_ram_gb=0.5,
+        recommended_for=["pi5", "drone"],
+        license="MIT"
+    ),
 }
 
 
