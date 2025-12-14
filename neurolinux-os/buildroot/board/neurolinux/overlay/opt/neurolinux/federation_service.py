@@ -17,8 +17,9 @@ import socket
 import asyncio
 import logging
 import threading
+import time
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Callable
 from dataclasses import dataclass, asdict, field
 from pathlib import Path
 
@@ -364,6 +365,24 @@ class TaskResponse(BaseModel):
     executed_by: str
 
 
+class P2PMessage(BaseModel):
+    """P2P message for inter-node communication"""
+    message_id: str
+    sender: str
+    message_type: str  # "broadcast", "direct", "request", "response"
+    topic: str
+    payload: Dict[str, Any]
+    timestamp: str
+    ttl: int = 3  # Time-to-live for broadcast forwarding
+
+
+class BroadcastRequest(BaseModel):
+    """Request to broadcast a message to all nodes"""
+    topic: str
+    payload: Dict[str, Any]
+    ttl: int = 3
+
+
 # ============ API ENDPOINTS ============
 
 @app.get("/health")
@@ -480,6 +499,92 @@ async def execute_task(task: TaskRequest):
     return await execute_task_locally(task)
 
 
+# ============ P2P ENDPOINTS ============
+
+@app.post("/p2p/receive")
+async def receive_p2p_message(msg: P2PMessage):
+    """Receive a P2P message from another node"""
+    return await handle_p2p_message(msg)
+
+
+@app.post("/p2p/send/{target_node}")
+async def send_p2p_direct(target_node: str, topic: str, payload: Dict[str, Any]):
+    """Send a direct message to a specific node"""
+    return await send_direct_message(target_node, topic, payload)
+
+
+@app.post("/p2p/broadcast")
+async def broadcast_p2p(request: BroadcastRequest):
+    """Broadcast a message to all nodes in the mesh"""
+    return await broadcast_message(request.topic, request.payload, request.ttl)
+
+
+@app.get("/p2p/peers")
+async def get_peers():
+    """Get list of peer nodes for P2P communication"""
+    nodes = registry.get_all_nodes()
+    return {
+        "local_node": SERVICE_NAME,
+        "peer_count": len(nodes),
+        "peers": [
+            {
+                "node_id": n.node_id,
+                "name": n.name,
+                "address": n.address,
+                "port": n.port,
+                "capabilities": n.capabilities,
+                "status": n.status
+            }
+            for n in nodes
+        ]
+    }
+
+
+@app.post("/p2p/ping/{target_node}")
+async def ping_node(target_node: str):
+    """Ping a specific node to check connectivity"""
+    import httpx
+    import time
+    
+    node = registry.get_node(target_node)
+    if not node:
+        raise HTTPException(status_code=404, detail="Node not found")
+    
+    start = time.time()
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(f"http://{node.address}:{node.port}/health")
+            latency_ms = (time.time() - start) * 1000
+            
+            return {
+                "status": "success",
+                "target": target_node,
+                "latency_ms": round(latency_ms, 2),
+                "response": response.json()
+            }
+    except Exception as e:
+        return {
+            "status": "error",
+            "target": target_node,
+            "message": str(e)
+        }
+
+
+@app.get("/mesh/topology")
+async def get_mesh_topology():
+    """Get the current mesh network topology"""
+    nodes = registry.get_all_nodes()
+    local = registry.local_node
+    
+    return {
+        "local_node": asdict(local) if local else None,
+        "discovered_nodes": len(nodes),
+        "nodes": [asdict(n) for n in nodes],
+        "mesh_type": "p2p",
+        "discovery_method": "mdns"
+    }
+
+
 async def execute_task_locally(task: TaskRequest) -> Any:
     """Execute a task on this node"""
     if task.task_type == "llm":
@@ -494,8 +599,163 @@ async def execute_task_locally(task: TaskRequest) -> Any:
     elif task.task_type == "ping":
         return {"pong": True, "node": SERVICE_NAME}
     
+    elif task.task_type == "system_info":
+        return get_system_info()
+    
+    elif task.task_type == "health":
+        return {"healthy": True, "node": SERVICE_NAME, "uptime": get_uptime()}
+    
     else:
         return {"error": f"Unknown task type: {task.task_type}"}
+
+
+def get_system_info() -> Dict[str, Any]:
+    """Get local system information"""
+    info = {"node": SERVICE_NAME}
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    info["ram_total_kb"] = int(line.split()[1])
+                elif line.startswith("MemAvailable:"):
+                    info["ram_available_kb"] = int(line.split()[1])
+        with open("/proc/loadavg") as f:
+            parts = f.read().split()
+            info["load_1m"] = float(parts[0])
+            info["load_5m"] = float(parts[1])
+            info["load_15m"] = float(parts[2])
+    except:
+        pass
+    return info
+
+
+def get_uptime() -> float:
+    """Get system uptime in seconds"""
+    try:
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0])
+    except:
+        return 0.0
+
+
+# ============ P2P MESSAGING ============
+
+# Message history for deduplication
+_seen_messages: Dict[str, float] = {}
+_message_handlers: Dict[str, List[Callable]] = {}
+
+
+def register_message_handler(topic: str, handler: Callable):
+    """Register a handler for a message topic"""
+    if topic not in _message_handlers:
+        _message_handlers[topic] = []
+    _message_handlers[topic].append(handler)
+
+
+async def handle_p2p_message(msg: P2PMessage):
+    """Handle incoming P2P message"""
+    # Check if we've seen this message
+    if msg.message_id in _seen_messages:
+        return {"status": "duplicate", "message_id": msg.message_id}
+    
+    # Mark as seen (with timestamp for cleanup)
+    _seen_messages[msg.message_id] = time.time()
+    
+    # Clean old messages (older than 5 minutes)
+    current_time = time.time()
+    expired = [mid for mid, ts in _seen_messages.items() if current_time - ts > 300]
+    for mid in expired:
+        del _seen_messages[mid]
+    
+    # Call registered handlers
+    handlers = _message_handlers.get(msg.topic, []) + _message_handlers.get("*", [])
+    for handler in handlers:
+        try:
+            await handler(msg) if asyncio.iscoroutinefunction(handler) else handler(msg)
+        except Exception as e:
+            logger.error(f"Handler error for topic {msg.topic}: {e}")
+    
+    # Forward broadcast messages if TTL > 0
+    if msg.message_type == "broadcast" and msg.ttl > 0:
+        await forward_broadcast(msg)
+    
+    return {"status": "received", "message_id": msg.message_id}
+
+
+async def forward_broadcast(msg: P2PMessage):
+    """Forward a broadcast message to peer nodes"""
+    import httpx
+    
+    # Decrement TTL
+    forwarded_msg = msg.copy()
+    forwarded_msg.ttl = msg.ttl - 1
+    
+    nodes = registry.get_all_nodes()
+    for node in nodes:
+        # Don't send back to sender or to ourselves
+        if node.node_id == msg.sender or node.node_id == SERVICE_NAME:
+            continue
+        
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                await client.post(
+                    f"http://{node.address}:{node.port}/p2p/receive",
+                    json=forwarded_msg.dict()
+                )
+        except Exception as e:
+            logger.debug(f"Failed to forward to {node.name}: {e}")
+
+
+async def send_direct_message(target_node: str, topic: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Send a direct message to a specific node"""
+    import httpx
+    import uuid
+    
+    node = registry.get_node(target_node)
+    if not node:
+        return {"status": "error", "message": "Node not found"}
+    
+    msg = P2PMessage(
+        message_id=str(uuid.uuid4())[:12],
+        sender=SERVICE_NAME,
+        message_type="direct",
+        topic=topic,
+        payload=payload,
+        timestamp=datetime.now().isoformat()
+    )
+    
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                f"http://{node.address}:{node.port}/p2p/receive",
+                json=msg.dict()
+            )
+            return {"status": "sent", "response": response.json()}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+async def broadcast_message(topic: str, payload: Dict[str, Any], ttl: int = 3) -> Dict[str, Any]:
+    """Broadcast a message to all nodes in the mesh"""
+    import uuid
+    
+    msg = P2PMessage(
+        message_id=str(uuid.uuid4())[:12],
+        sender=SERVICE_NAME,
+        message_type="broadcast",
+        topic=topic,
+        payload=payload,
+        timestamp=datetime.now().isoformat(),
+        ttl=ttl
+    )
+    
+    # Mark as seen locally
+    _seen_messages[msg.message_id] = time.time()
+    
+    # Forward to all known nodes
+    await forward_broadcast(msg)
+    
+    return {"status": "broadcast", "message_id": msg.message_id, "topic": topic}
 
 
 @app.on_event("startup")
