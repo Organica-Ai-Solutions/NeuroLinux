@@ -1,0 +1,20 @@
+[Unit]
+Description=NeuroLinux Voice Service
+Documentation=https://github.com/Organica-Ai-Solutions/NeuroLinux
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/neurolinux
+ExecStart=/usr/bin/python3 /opt/neurolinux/voice_service.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=VOICE_SERVICE_PORT=8003
+Environment=VOSK_MODEL_PATH=/opt/neurolinux/models/vosk-model-small-en-us-0.15
+Environment=WAKE_WORD=hey neuro
+
+[Install]
+WantedBy=multi-user.target
