@@ -125,6 +125,27 @@ services:
     networks:
       - neurolinux-net
 
+  # Cognitive AI Service
+  cognitive-service:
+    build:
+      context: ./phase4-distributed/nis-integration
+      dockerfile: Dockerfile.cognitive
+    image: neurolinux/cognitive-service:latest
+    container_name: cognitive-service
+    restart: unless-stopped
+    ports:
+      - "8007:8007"
+    environment:
+      - COGNITIVE_SERVICE_PORT=8007
+      - LOG_LEVEL=INFO
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8007/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - neurolinux-net
+
   # Infrastructure Services
   postgres:
     image: postgres:14-alpine
