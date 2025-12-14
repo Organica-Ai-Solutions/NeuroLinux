@@ -33,6 +33,10 @@ from fastapi import FastAPI, HTTPException, WebSocket, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import uvicorn
+import httpx
+
+# Learning system integration
+COGNITIVE_SERVICE_URL = os.environ.get("COGNITIVE_SERVICE_URL", "http://localhost:8007")
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -1037,6 +1041,74 @@ async def offload_detection_to_federation(image_base64: str) -> Optional[Dict]:
     except Exception as e:
         logger.error(f"Federation offload error: {e}")
         return None
+
+
+# ============================================================================
+# LEARNING SYSTEM INTEGRATION
+# ============================================================================
+
+async def capture_vision_training(scenario: str, detections: List[Dict], action: str):
+    """Capture vision detection scenario for training"""
+    try:
+        detection_summary = ", ".join([f"{d.get('class_name', 'object')} ({d.get('confidence', 0):.2f})" for d in detections[:5]])
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{COGNITIVE_SERVICE_URL}/learning/add",
+                json={
+                    "prompt": f"Vision scenario: {scenario}\nDetected objects: {detection_summary}",
+                    "response": f"Recommended action: {action}",
+                    "domain": "smart_home",
+                    "teacher_provider": "vision_system"
+                }
+            )
+            logger.info(f"🎓 Vision training captured: {scenario[:30]}...")
+    except Exception as e:
+        logger.warning(f"Failed to capture vision training: {e}")
+
+
+@app.post("/vision/train")
+async def add_vision_training(scenario: str, detections: List[Dict], action: str):
+    """Manually add vision training example"""
+    await capture_vision_training(scenario, detections, action)
+    return {"status": "captured", "scenario": scenario}
+
+
+@app.post("/vision/learn_anomaly")
+async def learn_from_anomaly(anomaly_type: str, context: Dict, response_taken: str):
+    """Learn from detected anomalies"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{COGNITIVE_SERVICE_URL}/learning/add",
+                json={
+                    "prompt": f"Vision anomaly detected: {anomaly_type}\nContext: {json.dumps(context)}",
+                    "response": f"Response taken: {response_taken}",
+                    "domain": "smart_home",
+                    "teacher_provider": "vision_anomaly"
+                }
+            )
+        return {"status": "learned", "anomaly_type": anomaly_type}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+
+
+@app.post("/vision/learn_person")
+async def learn_person_behavior(person_id: str, behavior: str, zone: str, action: str):
+    """Learn from person detection and behavior"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{COGNITIVE_SERVICE_URL}/learning/add",
+                json={
+                    "prompt": f"Person detected: {person_id}\nBehavior: {behavior}\nZone: {zone}",
+                    "response": f"System action: {action}",
+                    "domain": "smart_home",
+                    "teacher_provider": "vision_person_tracking"
+                }
+            )
+        return {"status": "learned", "person_id": person_id}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
 
 
 if __name__ == "__main__":

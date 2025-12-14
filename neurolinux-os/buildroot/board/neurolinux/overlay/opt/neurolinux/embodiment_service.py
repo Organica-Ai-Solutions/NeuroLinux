@@ -29,6 +29,10 @@ from dataclasses import dataclass, asdict, field
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from pydantic import BaseModel
 import uvicorn
+import httpx
+
+# Learning system integration
+COGNITIVE_SERVICE_URL = os.environ.get("COGNITIVE_SERVICE_URL", "http://localhost:8007")
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -849,6 +853,111 @@ async def import_config(config: Dict[str, Any]):
         return {"status": "imported"}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+# ============================================================================
+# LEARNING SYSTEM INTEGRATION
+# ============================================================================
+
+async def capture_embodiment_training(scenario: str, hardware: List[str], action: str, outcome: str):
+    """Capture hardware/embodiment scenario for training"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{COGNITIVE_SERVICE_URL}/learning/add",
+                json={
+                    "prompt": f"Embodiment scenario: {scenario}\nHardware involved: {', '.join(hardware)}",
+                    "response": f"Action taken: {action}\nOutcome: {outcome}",
+                    "domain": "robotics_safety",
+                    "teacher_provider": "embodiment_system"
+                }
+            )
+            logger.info(f"🎓 Embodiment training captured: {scenario[:30]}...")
+    except Exception as e:
+        logger.warning(f"Failed to capture embodiment training: {e}")
+
+
+@app.post("/embodiment/train")
+async def add_embodiment_training(scenario: str, hardware: List[str], action: str, outcome: str):
+    """Manually add embodiment training example"""
+    await capture_embodiment_training(scenario, hardware, action, outcome)
+    return {"status": "captured", "scenario": scenario}
+
+
+@app.post("/embodiment/learn_hardware")
+async def learn_hardware_interaction(device_type: str, device_path: str, operation: str, result: str):
+    """Learn from hardware interaction"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{COGNITIVE_SERVICE_URL}/learning/add",
+                json={
+                    "prompt": f"Hardware interaction: {device_type} at {device_path}\nOperation: {operation}",
+                    "response": f"Result: {result}",
+                    "domain": "robotics_safety",
+                    "teacher_provider": "hardware_interaction"
+                }
+            )
+        return {"status": "learned", "device_type": device_type}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+
+
+@app.post("/embodiment/learn_onboarding")
+async def learn_onboarding_flow(device_name: str, steps_completed: List[str], issues: List[str], resolution: str):
+    """Learn from device onboarding experience"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{COGNITIVE_SERVICE_URL}/learning/add",
+                json={
+                    "prompt": f"Device onboarding: {device_name}\nSteps: {', '.join(steps_completed)}\nIssues: {', '.join(issues) if issues else 'None'}",
+                    "response": f"Resolution: {resolution}",
+                    "domain": "general_assistant",
+                    "teacher_provider": "onboarding_flow"
+                }
+            )
+        return {"status": "learned", "device_name": device_name}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+
+
+@app.post("/embodiment/learn_gpio")
+async def learn_gpio_control(pin: int, operation: str, context: str, outcome: str):
+    """Learn from GPIO control operations"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{COGNITIVE_SERVICE_URL}/learning/add",
+                json={
+                    "prompt": f"GPIO control: Pin {pin}\nOperation: {operation}\nContext: {context}",
+                    "response": f"Outcome: {outcome}",
+                    "domain": "smart_home",
+                    "teacher_provider": "gpio_control"
+                }
+            )
+        return {"status": "learned", "pin": pin}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+
+
+@app.post("/embodiment/learn_can")
+async def learn_can_bus(message_id: str, data: str, context: str, response: str):
+    """Learn from CAN bus interactions"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{COGNITIVE_SERVICE_URL}/learning/add",
+                json={
+                    "prompt": f"CAN bus message: ID={message_id}, Data={data}\nContext: {context}",
+                    "response": f"System response: {response}",
+                    "domain": "automotive",
+                    "teacher_provider": "can_bus"
+                }
+            )
+        return {"status": "learned", "message_id": message_id}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
 
 
 if __name__ == "__main__":

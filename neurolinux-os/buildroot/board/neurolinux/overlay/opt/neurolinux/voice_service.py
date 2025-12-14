@@ -25,6 +25,10 @@ from dataclasses import dataclass
 from fastapi import FastAPI, HTTPException, WebSocket
 from pydantic import BaseModel
 import uvicorn
+import httpx
+
+# Learning system integration
+COGNITIVE_SERVICE_URL = os.environ.get("COGNITIVE_SERVICE_URL", "http://localhost:8007")
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -445,6 +449,54 @@ async def websocket_endpoint(websocket: WebSocket):
         logger.error(f"WebSocket error: {e}")
     finally:
         await websocket.close()
+
+
+# ============================================================================
+# LEARNING SYSTEM INTEGRATION
+# ============================================================================
+
+async def capture_voice_training(command: str, response: str, success: bool = True):
+    """Capture voice command/response pair for training"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{COGNITIVE_SERVICE_URL}/learning/add",
+                json={
+                    "prompt": f"Voice command: {command}",
+                    "response": f"System response: {response}\nSuccess: {success}",
+                    "domain": "general_assistant",
+                    "teacher_provider": "voice_interaction"
+                }
+            )
+            logger.info(f"🎓 Voice training captured: {command[:30]}...")
+    except Exception as e:
+        logger.warning(f"Failed to capture voice training: {e}")
+
+
+@app.post("/voice/train")
+async def add_voice_training(command: str, response: str, success: bool = True):
+    """Manually add voice command training example"""
+    await capture_voice_training(command, response, success)
+    return {"status": "captured", "command": command}
+
+
+@app.get("/voice/capabilities")
+async def get_voice_capabilities():
+    """Get voice service capabilities for federation"""
+    return {
+        "service": "voice",
+        "version": "1.0.0",
+        "capabilities": {
+            "speech_recognition": VOSK_AVAILABLE,
+            "microphone_input": PYAUDIO_AVAILABLE,
+            "wake_word_detection": True,
+            "text_to_speech": True,
+            "llm_integration": True
+        },
+        "wake_word": WAKE_WORD,
+        "sample_rate": SAMPLE_RATE,
+        "status": "ready" if voice_service.running else "stopped"
+    }
 
 
 if __name__ == "__main__":
