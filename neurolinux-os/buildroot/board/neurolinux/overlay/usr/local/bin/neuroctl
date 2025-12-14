@@ -35,6 +35,7 @@ SERVICES = {
     "federation": {"port": 8002, "name": "Federation"},
     "voice": {"port": 8003, "name": "Voice"},
     "vision": {"port": 8004, "name": "Vision"},
+    "embodiment": {"port": 8005, "name": "Embodiment"},
 }
 
 BASE_URL = "http://localhost"
@@ -372,6 +373,130 @@ def cmd_mesh(args):
         print("Available: nodes, ping, topology")
 
 
+def cmd_device(args):
+    """Device embodiment commands"""
+    action = args.action
+    
+    if action == "status":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8005/status")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8005/status", timeout=10).read())
+            
+            print(colored("🤖 Device Status:", "cyan"))
+            print(f"  Device ID: {data.get('device_id', 'unknown')}")
+            print(f"  Name: {data.get('device_name', 'unknown')}")
+            print(f"  Platform: {data.get('platform', 'unknown')} ({data.get('architecture', '')})")
+            print(f"  Setup: {colored('Complete', 'green') if data.get('setup_complete') else colored('Pending', 'yellow')}")
+            print(f"  Hardware: {data.get('hardware_count', 0)} devices")
+            print(f"  Capabilities: {', '.join(data.get('capabilities', []))}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "hardware":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.post(f"{BASE_URL}:8005/hardware/detect")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8005/hardware/detect", method="POST")
+                data = json.loads(urllib.request.urlopen(req, timeout=10).read())
+            
+            print(colored(f"🔌 Detected {data.get('count', 0)} hardware devices:", "cyan"))
+            for hw in data.get("hardware", []):
+                status_color = "green" if hw.get("status") == "active" else "yellow"
+                print(f"  [{colored(hw.get('device_type', 'unknown'), 'blue')}] {hw.get('name', 'unknown')}")
+                print(f"      Path: {hw.get('device_path', 'N/A')}")
+                if hw.get('capabilities'):
+                    print(f"      Capabilities: {', '.join(hw.get('capabilities', []))}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "identity":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8005/identity")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8005/identity", timeout=10).read())
+            
+            print(colored("🆔 Device Identity:", "cyan"))
+            print(f"  ID: {data.get('device_id', 'unknown')}")
+            print(f"  Name: {data.get('device_name', 'unknown')}")
+            print(f"  Hostname: {data.get('hostname', 'unknown')}")
+            print(f"  Platform: {data.get('platform', 'unknown')}")
+            print(f"  Architecture: {data.get('architecture', 'unknown')}")
+            print(f"  Created: {data.get('created_at', 'unknown')}")
+            if data.get('location'):
+                print(f"  Location: {data.get('location')}")
+            if data.get('owner'):
+                print(f"  Owner: {data.get('owner')}")
+            if data.get('tags'):
+                print(f"  Tags: {', '.join(data.get('tags', []))}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "capabilities":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8005/capabilities")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8005/capabilities", timeout=10).read())
+            
+            print(colored("⚡ Device Capabilities:", "cyan"))
+            for cap in data.get("capabilities", []):
+                print(f"  • {cap}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "setup":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.post(f"{BASE_URL}:8005/setup/wizard")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8005/setup/wizard", method="POST")
+                data = json.loads(urllib.request.urlopen(req, timeout=10).read())
+            
+            print(colored("🧙 Setup Wizard:", "cyan"))
+            print(f"\n  Suggested name: {data.get('suggestions', {}).get('device_name', 'unknown')}")
+            print(f"  Detected capabilities: {', '.join(data.get('suggestions', {}).get('detected_capabilities', []))}")
+            print(f"  Recommended services: {', '.join(data.get('suggestions', {}).get('recommended_services', []))}")
+            print(f"\n  Hardware detected: {len(data.get('hardware', []))} devices")
+            
+            print(colored("\n  To complete setup, use the web UI or API:", "yellow"))
+            print(f"    curl -X POST http://localhost:8005/setup -d '{{\"device_name\": \"my-device\"}}'")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: status, hardware, setup, identity, capabilities")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="NeuroLinux Control CLI",
@@ -423,6 +548,10 @@ Examples:
     mesh_parser.add_argument("action", choices=["nodes", "ping", "topology"], help="Action")
     mesh_parser.add_argument("target", nargs="?", help="Target node for ping")
     
+    # device (embodiment)
+    device_parser = subparsers.add_parser("device", help="Device embodiment commands")
+    device_parser.add_argument("action", choices=["status", "hardware", "setup", "identity", "capabilities"], help="Action")
+    
     args = parser.parse_args()
     
     if not args.command:
@@ -438,6 +567,7 @@ Examples:
         "voice": cmd_voice,
         "vision": cmd_vision,
         "mesh": cmd_mesh,
+        "device": cmd_device,
     }
     
     if args.command in commands:
