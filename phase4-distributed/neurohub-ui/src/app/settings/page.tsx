@@ -40,15 +40,70 @@ interface OTAHealth {
   blocking_issues: string[]
 }
 
+interface SettingsState {
+  apiEndpoint: string
+  nisEndpoint: string
+  wsEndpoint: string
+  autoRefresh: boolean
+  refreshInterval: number
+  realtimeCharts: boolean
+  requireAuth: boolean
+  twoFactorAuth: boolean
+  sessionTimeout: number
+  agentAlerts: boolean
+  deviceAlerts: boolean
+  performanceAlerts: boolean
+  soundNotifications: boolean
+  darkMode: boolean
+  compactMode: boolean
+  animations: boolean
+}
+
+const defaultSettings: SettingsState = {
+  apiEndpoint: 'http://localhost:8080',
+  nisEndpoint: 'http://localhost:8000',
+  wsEndpoint: 'ws://localhost:8000/ws',
+  autoRefresh: true,
+  refreshInterval: 30,
+  realtimeCharts: true,
+  requireAuth: true,
+  twoFactorAuth: false,
+  sessionTimeout: 60,
+  agentAlerts: true,
+  deviceAlerts: true,
+  performanceAlerts: true,
+  soundNotifications: false,
+  darkMode: true,
+  compactMode: false,
+  animations: true
+}
+
 export default function SettingsPage() {
-  const [apiEndpoint, setApiEndpoint] = useState('http://localhost:8080')
-  const [nisEndpoint, setNisEndpoint] = useState('http://localhost:8000')
+  const [settings, setSettings] = useState<SettingsState>(defaultSettings)
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle')
   const [systemInfo, setSystemInfo] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   const [otaHealth, setOtaHealth] = useState<OTAHealth | null>(null)
   const [checkingUpdates, setCheckingUpdates] = useState(false)
   const [updateAvailable, setUpdateAvailable] = useState(false)
+  const [hasChanges, setHasChanges] = useState(false)
+
+  // Load settings from localStorage on mount
+  useEffect(() => {
+    const saved = localStorage.getItem('neurolinux_settings')
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved)
+        setSettings({ ...defaultSettings, ...parsed })
+      } catch {}
+    }
+  }, [])
+
+  // Track changes
+  const updateSetting = <K extends keyof SettingsState>(key: K, value: SettingsState[K]) => {
+    setSettings(prev => ({ ...prev, [key]: value }))
+    setHasChanges(true)
+  }
 
   useEffect(() => {
     // Fetch system info on load
@@ -94,7 +149,7 @@ export default function SettingsPage() {
   const testConnection = async () => {
     setConnectionStatus('testing')
     try {
-      const resp = await fetch(`${apiEndpoint}/health`)
+      const resp = await fetch(`${settings.apiEndpoint}/health`, { signal: AbortSignal.timeout(5000) })
       if (resp.ok) {
         setConnectionStatus('success')
       } else {
@@ -108,12 +163,31 @@ export default function SettingsPage() {
   const saveSettings = async () => {
     setSaving(true)
     try {
-      // Save to localStorage for now
-      localStorage.setItem('neurolinux_api_endpoint', apiEndpoint)
-      localStorage.setItem('neurolinux_nis_endpoint', nisEndpoint)
+      // Save to localStorage
+      localStorage.setItem('neurolinux_settings', JSON.stringify(settings))
+      setHasChanges(false)
+      
+      // Also try to save to backend if available
+      try {
+        await fetch(`${settings.apiEndpoint}/v4/settings`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(settings)
+        })
+      } catch {
+        // Backend save failed, but localStorage succeeded
+      }
+      
       alert('Settings saved!')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const resetSettings = () => {
+    if (confirm('Reset all settings to defaults?')) {
+      setSettings(defaultSettings)
+      setHasChanges(true)
     }
   }
   return (
@@ -206,7 +280,7 @@ export default function SettingsPage() {
                     Automatically refresh dashboard data
                   </p>
                 </div>
-                <Switch defaultChecked />
+                <Switch checked={settings.autoRefresh} onCheckedChange={v => updateSetting('autoRefresh', v)} />
               </div>
               <Separator />
               <div className="flex items-center justify-between">
@@ -216,12 +290,12 @@ export default function SettingsPage() {
                     Enable live updating charts
                   </p>
                 </div>
-                <Switch defaultChecked />
+                <Switch checked={settings.realtimeCharts} onCheckedChange={v => updateSetting('realtimeCharts', v)} />
               </div>
               <Separator />
               <div className="space-y-2">
                 <Label>Refresh Interval (seconds)</Label>
-                <Input type="number" defaultValue="30" className="w-32" />
+                <Input type="number" value={settings.refreshInterval} onChange={e => updateSetting('refreshInterval', parseInt(e.target.value) || 30)} className="w-32" />
               </div>
             </CardContent>
           </Card>
@@ -238,11 +312,11 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label>NeuroLinux Core API</Label>
-                <Input value={apiEndpoint} onChange={e => setApiEndpoint(e.target.value)} />
+                <Input value={settings.apiEndpoint} onChange={e => updateSetting('apiEndpoint', e.target.value)} />
               </div>
               <div className="space-y-2">
                 <Label>NIS Protocol API</Label>
-                <Input value={nisEndpoint} onChange={e => setNisEndpoint(e.target.value)} />
+                <Input value={settings.nisEndpoint} onChange={e => updateSetting('nisEndpoint', e.target.value)} />
               </div>
               <div className="flex items-center gap-2">
                 <Label>Connection Status:</Label>
@@ -256,9 +330,12 @@ export default function SettingsPage() {
                   <RefreshCw className="mr-2 h-4 w-4" />
                   Test Connection
                 </Button>
-                <Button onClick={saveSettings} disabled={saving}>
+                <Button onClick={saveSettings} disabled={saving || !hasChanges}>
                   <Save className="mr-2 h-4 w-4" />
-                  {saving ? 'Saving...' : 'Save'}
+                  {saving ? 'Saving...' : hasChanges ? 'Save Changes' : 'Saved'}
+                </Button>
+                <Button variant="outline" onClick={resetSettings}>
+                  Reset
                 </Button>
               </div>
             </CardContent>
@@ -274,7 +351,7 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label>WebSocket URL</Label>
-                <Input defaultValue="ws://localhost:8000/ws" />
+                <Input value={settings.wsEndpoint} onChange={e => updateSetting('wsEndpoint', e.target.value)} />
               </div>
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
