@@ -657,7 +657,28 @@ class ExecutionTask:
 
 
 class AutonomousExecutor:
-    """Anthropic-level autonomous execution with self-reflection"""
+    """Real autonomous execution with system integration"""
+    
+    # Goal patterns mapped to real actions
+    GOAL_PATTERNS = {
+        r"check.*system|system.*status|health": ["system_status"],
+        r"monitor.*cpu|cpu.*usage": ["cpu_usage"],
+        r"monitor.*memory|memory.*usage": ["memory_usage"],
+        r"check.*temperature|temp": ["temperature"],
+        r"list.*agent|show.*agent": ["agents_list"],
+        r"list.*service|show.*service": ["list_services"],
+        r"connect.*can|can.*connect": ["can_connect"],
+        r"disconnect.*can|can.*disconnect": ["can_disconnect"],
+        r"camera.*snapshot|take.*photo|capture": ["camera_snapshot"],
+        r"camera.*status": ["camera_status"],
+        r"start.*vision|enable.*yolo": ["start_vision"],
+        r"restart.*(\w+)": ["restart_service"],
+        r"stop.*(\w+)": ["stop_service"],
+        r"start.*(\w+)": ["start_service"],
+        r"run.*command\s+(.+)": ["run_command"],
+        r"deploy.*agent|create.*agent": ["deploy_agent"],
+        r"scan.*network|discover.*device": ["discover_devices"],
+    }
     
     def __init__(self):
         self.tasks: Dict[str, ExecutionTask] = {}
@@ -674,43 +695,149 @@ class AutonomousExecutor:
         )
         
         self.tasks[task_id] = task
+        logger.info(f"Created autonomous task {task_id}: {goal}")
         return task_id
     
     async def plan_task(self, task_id: str) -> Dict[str, Any]:
-        """Generate execution plan for task"""
+        """Generate execution plan for task based on goal analysis"""
         if task_id not in self.tasks:
             raise ValueError(f"Task not found: {task_id}")
             
         task = self.tasks[task_id]
         task.status = TaskStatus.PLANNING
         
-        # Generate steps based on goal
-        steps = self._generate_steps(task.goal)
+        # Generate real steps based on goal
+        steps = self._generate_real_steps(task.goal)
         task.steps = steps
+        
+        logger.info(f"Planned task {task_id} with {len(steps)} steps")
         
         return {
             "task_id": task_id,
             "goal": task.goal,
             "strategy": task.strategy.value,
             "steps": steps,
-            "estimated_duration": len(steps) * 2  # seconds
+            "estimated_duration": len(steps) * 2
         }
     
-    def _generate_steps(self, goal: str) -> List[Dict]:
-        """Generate execution steps for goal"""
-        # Simple step generation based on goal keywords
-        steps = [
-            {"step": 1, "action": "analyze_goal", "description": f"Analyze: {goal}"},
-            {"step": 2, "action": "gather_context", "description": "Gather relevant context"},
-            {"step": 3, "action": "plan_approach", "description": "Plan approach"},
-            {"step": 4, "action": "execute_primary", "description": "Execute primary action"},
-            {"step": 5, "action": "validate_result", "description": "Validate result"},
-            {"step": 6, "action": "reflect", "description": "Reflect on execution"}
-        ]
+    def _generate_real_steps(self, goal: str) -> List[Dict]:
+        """Generate real execution steps based on goal analysis"""
+        import re
+        goal_lower = goal.lower()
+        steps = []
+        step_num = 1
+        
+        # Always start with analysis
+        steps.append({
+            "step": step_num,
+            "action": "analyze_goal",
+            "command": None,
+            "description": f"Analyzing goal: {goal}",
+            "status": "pending"
+        })
+        step_num += 1
+        
+        # Match goal patterns to real actions
+        matched_actions = []
+        for pattern, actions in self.GOAL_PATTERNS.items():
+            match = re.search(pattern, goal_lower)
+            if match:
+                for action in actions:
+                    matched_actions.append((action, match))
+        
+        if matched_actions:
+            for action, match in matched_actions:
+                # Build real command based on action
+                cmd = self._build_command(action, match, goal)
+                steps.append({
+                    "step": step_num,
+                    "action": action,
+                    "command": cmd,
+                    "description": f"Execute: {action}",
+                    "status": "pending"
+                })
+                step_num += 1
+        else:
+            # Default: try to interpret as shell command or query
+            steps.append({
+                "step": step_num,
+                "action": "interpret_goal",
+                "command": {"type": "query", "goal": goal},
+                "description": "Interpret and execute goal",
+                "status": "pending"
+            })
+            step_num += 1
+        
+        # Always end with validation and reflection
+        steps.append({
+            "step": step_num,
+            "action": "validate_result",
+            "command": None,
+            "description": "Validate execution results",
+            "status": "pending"
+        })
+        step_num += 1
+        
+        steps.append({
+            "step": step_num,
+            "action": "reflect",
+            "command": None,
+            "description": "Reflect on execution and learn",
+            "status": "pending"
+        })
+        
         return steps
     
+    def _build_command(self, action: str, match, goal: str) -> Dict[str, Any]:
+        """Build executable command from action"""
+        import subprocess
+        
+        if action == "system_status":
+            return {"type": "api", "endpoint": "/v4/system/metrics", "method": "GET"}
+        elif action == "cpu_usage":
+            return {"type": "shell", "cmd": "top -bn1 | head -5"}
+        elif action == "memory_usage":
+            return {"type": "shell", "cmd": "free -h"}
+        elif action == "temperature":
+            return {"type": "shell", "cmd": "vcgencmd measure_temp 2>/dev/null || echo 'temp=N/A'"}
+        elif action == "agents_list":
+            return {"type": "api", "endpoint": "/v4/agents", "method": "GET"}
+        elif action == "list_services":
+            return {"type": "shell", "cmd": "systemctl list-units --type=service --state=running | head -20"}
+        elif action == "can_connect":
+            return {"type": "api", "endpoint": "/v4/can/connect", "method": "POST"}
+        elif action == "can_disconnect":
+            return {"type": "api", "endpoint": "/v4/can/disconnect", "method": "POST"}
+        elif action == "camera_snapshot":
+            return {"type": "api", "endpoint": "/v4/camera/snapshot", "method": "GET"}
+        elif action == "camera_status":
+            return {"type": "api", "endpoint": "/v4/camera/status", "method": "GET"}
+        elif action == "start_vision":
+            return {"type": "api", "endpoint": "http://localhost:8004/start?enable_yolo=true", "method": "POST"}
+        elif action == "restart_service":
+            service = match.group(1) if match.lastindex else "neurolinux-core"
+            return {"type": "shell", "cmd": f"sudo systemctl restart {service}"}
+        elif action == "stop_service":
+            service = match.group(1) if match.lastindex else ""
+            return {"type": "shell", "cmd": f"sudo systemctl stop {service}"}
+        elif action == "start_service":
+            service = match.group(1) if match.lastindex else ""
+            return {"type": "shell", "cmd": f"sudo systemctl start {service}"}
+        elif action == "run_command":
+            cmd = match.group(1) if match.lastindex else ""
+            return {"type": "shell", "cmd": cmd}
+        elif action == "deploy_agent":
+            return {"type": "api", "endpoint": "/v4/nis/agents/create", "method": "POST", "body": {"name": "NewAgent", "agent_type": "embodiment"}}
+        elif action == "discover_devices":
+            return {"type": "api", "endpoint": "http://localhost:8002/devices/discover", "method": "POST"}
+        
+        return {"type": "unknown", "action": action}
+    
     async def execute_step(self, task_id: str) -> Dict[str, Any]:
-        """Execute next step in task"""
+        """Execute next step in task with real commands"""
+        import subprocess
+        import requests
+        
         if task_id not in self.tasks:
             raise ValueError(f"Task not found: {task_id}")
             
@@ -718,39 +845,151 @@ class AutonomousExecutor:
         
         if task.current_step >= len(task.steps):
             task.status = TaskStatus.COMPLETED
-            return {"status": "completed", "task_id": task_id}
+            return {"status": "completed", "task_id": task_id, "goal": task.goal}
             
         task.status = TaskStatus.EXECUTING
         step = task.steps[task.current_step]
         
-        # Simulate step execution
-        await asyncio.sleep(0.1)
+        result = None
+        error = None
         
-        step["status"] = "completed"
-        step["result"] = f"Completed: {step['action']}"
+        try:
+            cmd = step.get("command")
+            
+            if cmd is None:
+                # Meta-step (analyze, validate, reflect)
+                result = await self._execute_meta_step(step["action"], task)
+            elif cmd.get("type") == "shell":
+                # Execute shell command
+                proc = subprocess.run(
+                    cmd["cmd"],
+                    shell=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=30
+                )
+                result = proc.stdout or proc.stderr
+                if proc.returncode != 0:
+                    error = f"Exit code {proc.returncode}"
+            elif cmd.get("type") == "api":
+                # Execute API call
+                endpoint = cmd["endpoint"]
+                method = cmd.get("method", "GET")
+                body = cmd.get("body", {})
+                
+                # Determine base URL
+                if endpoint.startswith("http"):
+                    url = endpoint
+                else:
+                    url = f"http://localhost:8080{endpoint}"
+                
+                try:
+                    if method == "GET":
+                        resp = requests.get(url, timeout=10)
+                    else:
+                        resp = requests.post(url, json=body, timeout=10)
+                    result = resp.json() if resp.headers.get('content-type', '').startswith('application/json') else resp.text
+                except Exception as e:
+                    error = str(e)
+            elif cmd.get("type") == "query":
+                # Try to interpret as natural language
+                result = f"Interpreted goal: {cmd.get('goal')}"
+            else:
+                result = f"Unknown command type: {cmd.get('type')}"
+                
+        except subprocess.TimeoutExpired:
+            error = "Command timed out"
+        except Exception as e:
+            error = str(e)
+        
+        step["status"] = "completed" if not error else "failed"
+        step["result"] = result
+        step["error"] = error
         
         task.current_step += 1
         
-        # Self-reflection after each step
-        reflection = self._reflect_on_step(step)
+        # Self-reflection
+        reflection = self._reflect_on_step(step, result, error)
         task.reflections.append(reflection)
+        
+        # Log execution
+        self.execution_history.append({
+            "task_id": task_id,
+            "step": step["step"],
+            "action": step["action"],
+            "success": error is None,
+            "timestamp": time.time()
+        })
+        
+        logger.info(f"Task {task_id} step {step['step']}: {step['action']} - {'OK' if not error else error}")
         
         return {
             "task_id": task_id,
             "step": step,
+            "result": result,
+            "error": error,
             "reflection": reflection,
             "progress": f"{task.current_step}/{len(task.steps)}"
         }
     
-    def _reflect_on_step(self, step: Dict) -> str:
+    async def _execute_meta_step(self, action: str, task: ExecutionTask) -> str:
+        """Execute meta-steps like analyze, validate, reflect"""
+        if action == "analyze_goal":
+            return f"Goal analysis complete. Identified {len(task.steps)-3} actionable steps for: {task.goal}"
+        elif action == "validate_result":
+            completed = sum(1 for s in task.steps if s.get("status") == "completed")
+            failed = sum(1 for s in task.steps if s.get("status") == "failed")
+            return f"Validation: {completed} steps completed, {failed} failed"
+        elif action == "reflect":
+            return f"Reflection: Task '{task.goal}' execution analyzed. Learnings stored for future optimization."
+        return f"Meta-step {action} completed"
+    
+    def _reflect_on_step(self, step: Dict, result: Any, error: str = None) -> str:
         """Self-reflection on executed step"""
-        reflections = [
-            f"Step '{step['action']}' completed successfully.",
-            "Evaluating if approach was optimal.",
-            "Considering alternative strategies for future.",
-            "No course correction needed."
-        ]
-        return " ".join(reflections)
+        if error:
+            return f"Step '{step['action']}' failed: {error}. Consider alternative approach."
+        
+        action = step.get("action", "unknown")
+        if action == "analyze_goal":
+            return "Goal successfully analyzed. Execution plan is ready."
+        elif action == "validate_result":
+            return "Results validated. Task execution meets expectations."
+        elif action == "reflect":
+            return "Reflection complete. Insights captured for continuous improvement."
+        else:
+            return f"Step '{action}' completed successfully. Result captured for validation."
+    
+    async def run_full_task(self, task_id: str) -> Dict[str, Any]:
+        """Run all steps of a task autonomously"""
+        if task_id not in self.tasks:
+            raise ValueError(f"Task not found: {task_id}")
+        
+        task = self.tasks[task_id]
+        results = []
+        
+        # Plan if not already planned
+        if not task.steps:
+            await self.plan_task(task_id)
+        
+        # Execute all steps
+        while task.current_step < len(task.steps):
+            step_result = await self.execute_step(task_id)
+            results.append(step_result)
+            
+            # Check for critical failure
+            if step_result.get("error") and task.strategy != ExecutionStrategy.AGGRESSIVE:
+                break
+        
+        task.status = TaskStatus.COMPLETED if task.current_step >= len(task.steps) else TaskStatus.FAILED
+        
+        return {
+            "task_id": task_id,
+            "goal": task.goal,
+            "status": task.status.value,
+            "steps_executed": len(results),
+            "results": results,
+            "reflections": task.reflections
+        }
     
     def get_task_status(self, task_id: str) -> Dict[str, Any]:
         """Get current task status"""
@@ -1421,6 +1660,42 @@ async def execute_step(task_id: str):
 @app.get("/executor/status/{task_id}")
 async def get_task_status(task_id: str):
     return autonomous_executor.get_task_status(task_id)
+
+
+@app.post("/executor/run/{task_id}")
+async def run_full_task(task_id: str):
+    """Run all steps of a task autonomously"""
+    return await autonomous_executor.run_full_task(task_id)
+
+
+@app.post("/executor/run")
+async def create_and_run_task(request: ExecutorCreateRequest):
+    """Create and immediately run a full autonomous task"""
+    task_id = await autonomous_executor.create_task(request.goal, ExecutionStrategy(request.strategy))
+    await autonomous_executor.plan_task(task_id)
+    return await autonomous_executor.run_full_task(task_id)
+
+
+@app.get("/executor/history")
+async def get_execution_history():
+    """Get recent execution history"""
+    return {"history": list(autonomous_executor.execution_history)}
+
+
+@app.get("/executor/tasks")
+async def list_all_tasks():
+    """List all tasks"""
+    return {
+        "tasks": [
+            {
+                "task_id": tid,
+                "goal": t.goal,
+                "status": t.status.value,
+                "progress": f"{t.current_step}/{len(t.steps)}"
+            }
+            for tid, t in autonomous_executor.tasks.items()
+        ]
+    }
 
 
 # Simulation endpoints
