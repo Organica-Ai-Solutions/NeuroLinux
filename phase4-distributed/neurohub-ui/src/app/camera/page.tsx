@@ -57,7 +57,16 @@ interface VisionSettings {
   fps: number
 }
 
-const getApiBase = () => {
+// Vision service runs on port 8004
+const getVisionBase = () => {
+  if (typeof window !== 'undefined') {
+    return `http://${window.location.hostname}:8004`
+  }
+  return 'http://localhost:8004'
+}
+
+// NIS integration on port 8080 (for chat commands)
+const getNisBase = () => {
   if (typeof window !== 'undefined') {
     return `http://${window.location.hostname}:8080`
   }
@@ -92,16 +101,61 @@ export default function CameraPage() {
   const imgRef = useRef<HTMLImageElement>(null)
   const streamRef = useRef<HTMLImageElement>(null)
 
+  const [error, setError] = useState<string | null>(null)
+  const [visionServiceRunning, setVisionServiceRunning] = useState(false)
+  const streamingRef = useRef(false)
+
   const fetchStatus = async () => {
-    const API_BASE = getApiBase()
+    const VISION_BASE = getVisionBase()
     try {
-      const resp = await fetch(`${API_BASE}/v4/camera/status`)
-      const data = await resp.json()
-      setStatus(data)
-    } catch (error) {
-      console.error("Failed to fetch camera status:", error)
+      // Check vision service health first
+      const healthResp = await fetch(`${VISION_BASE}/health`, { signal: AbortSignal.timeout(3000) })
+      if (!healthResp.ok) throw new Error('Vision service not responding')
+      
+      // Get full status
+      const statusResp = await fetch(`${VISION_BASE}/status`, { signal: AbortSignal.timeout(3000) })
+      const data = await statusResp.json()
+      
+      setStatus({
+        detected: data.camera_open || false,
+        device: data.cv2_available ? '/dev/video0' : null,
+        model: data.model_type || null,
+        streaming: data.running || false,
+        resolution: '1280x720',
+        fps: data.fps || 0
+      })
+      setVisionServiceRunning(data.running || false)
+      setError(null)
+    } catch (err) {
+      console.error("Failed to fetch camera status:", err)
+      setError('Vision service not available on port 8004. Start it with: python vision_service.py')
+      setStatus(null)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // Start vision service
+  const startVisionService = async () => {
+    const VISION_BASE = getVisionBase()
+    try {
+      const resp = await fetch(`${VISION_BASE}/start?enable_yolo=true`, { method: 'POST' })
+      if (resp.ok) {
+        await fetchStatus()
+      }
+    } catch (err) {
+      setError('Failed to start vision service')
+    }
+  }
+
+  // Stop vision service
+  const stopVisionService = async () => {
+    const VISION_BASE = getVisionBase()
+    try {
+      await fetch(`${VISION_BASE}/stop`, { method: 'POST' })
+      await fetchStatus()
+    } catch (err) {
+      console.error('Failed to stop vision service:', err)
     }
   }
 
@@ -112,60 +166,69 @@ export default function CameraPage() {
   }, [])
 
   const captureSnapshot = async () => {
-    const API_BASE = getApiBase()
+    const VISION_BASE = getVisionBase()
     setCapturing(true)
     try {
-      const timestamp = Date.now()
-      setSnapshotUrl(`${API_BASE}/v4/camera/snapshot?t=${timestamp}`)
-    } catch (error) {
-      console.error("Failed to capture snapshot:", error)
+      // Get snapshot with detections
+      const resp = await fetch(`${VISION_BASE}/snapshot/base64?detect=${settings.yoloEnabled}`)
+      if (resp.ok) {
+        const data = await resp.json()
+        setSnapshotUrl(`data:image/jpeg;base64,${data.image_base64}`)
+        if (data.detections) {
+          setDetections(data.detections.map((det: any) => ({
+            class: det.class_name || 'unknown',
+            confidence: det.confidence || 0,
+            bbox: det.bbox || [0, 0, 100, 100],
+            tracked: det.track_id !== undefined
+          })))
+        }
+      } else {
+        setError('Failed to capture snapshot - is vision service running?')
+      }
+    } catch (err) {
+      console.error("Failed to capture snapshot:", err)
+      setError('Vision service not responding')
     } finally {
       setCapturing(false)
     }
   }
 
   const startStreaming = async () => {
+    // First ensure vision service is running
+    if (!visionServiceRunning) {
+      await startVisionService()
+    }
     setStreaming(true)
-    // Start polling for real detections from vision service
+    streamingRef.current = true
     pollDetections()
   }
 
   const pollDetections = async () => {
-    const API_BASE = getApiBase()
-    const VISION_PORT = 8004 // NeuroLinux Vision Service
-    const visionBase = `http://${typeof window !== 'undefined' ? window.location.hostname : 'localhost'}:${VISION_PORT}`
+    const VISION_BASE = getVisionBase()
     
     const poll = async () => {
-      if (!streaming) return
+      if (!streamingRef.current) return
       
       try {
-        // Try to get real detections from vision service
-        const resp = await fetch(`${visionBase}/detect`, { 
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ confidence_threshold: settings.confidenceThreshold })
-        })
+        const resp = await fetch(`${VISION_BASE}/detections`, { signal: AbortSignal.timeout(2000) })
         
         if (resp.ok) {
           const data = await resp.json()
           if (data.detections && Array.isArray(data.detections)) {
-            const realDetections: DetectedObject[] = data.detections.map((det: any) => ({
-              class: det.class_name || det.class || 'unknown',
+            setDetections(data.detections.map((det: any) => ({
+              class: det.class_name || 'unknown',
               confidence: det.confidence || 0,
               bbox: det.bbox || [0, 0, 100, 100],
               tracked: det.track_id !== undefined
-            }))
-            setDetections(realDetections)
+            })))
           }
         }
-      } catch (error) {
-        console.log('Vision service not available, waiting...')
-        // Don't show mock data - just show empty until real service responds
+      } catch (err) {
+        // Silent fail - stream image will show error if service is down
       }
       
-      // Continue polling while streaming
-      if (streaming) {
-        setTimeout(poll, 500) // Poll every 500ms
+      if (streamingRef.current) {
+        setTimeout(poll, 200) // Poll every 200ms for smoother updates
       }
     }
     
@@ -174,29 +237,70 @@ export default function CameraPage() {
 
   const stopStreaming = () => {
     setStreaming(false)
+    streamingRef.current = false
     setDetections([])
   }
 
-  // Effect to manage polling lifecycle
+  // Cleanup on unmount
   useEffect(() => {
-    if (streaming) {
-      pollDetections()
-    }
     return () => {
-      // Cleanup handled by streaming state check in poll function
+      streamingRef.current = false
     }
-  }, [streaming])
+  }, [])
 
   const runYoloDetection = async () => {
-    const API_BASE = getApiBase()
+    const VISION_BASE = getVisionBase()
     try {
-      const resp = await fetch(`${API_BASE}/v4/nis/chat?message=detect%20objects`, { method: 'POST' })
-      const data = await resp.json()
-      alert(data.response || 'Detection complete')
+      const resp = await fetch(`${VISION_BASE}/detect`, { method: 'POST' })
+      if (resp.ok) {
+        const data = await resp.json()
+        setDetections(data.detections?.map((det: any) => ({
+          class: det.class_name || 'unknown',
+          confidence: det.confidence || 0,
+          bbox: det.bbox || [0, 0, 100, 100],
+          tracked: det.track_id !== undefined
+        })) || [])
+      } else {
+        setError('Detection failed - check if YOLO model is loaded')
+      }
     } catch (e) {
       console.error('Detection failed:', e)
+      setError('Vision service not responding')
     }
   }
+
+  // Save settings to vision service
+  const saveSettings = async () => {
+    const VISION_BASE = getVisionBase()
+    try {
+      // Enable/disable tracking
+      if (settings.waldoEnabled) {
+        await fetch(`${VISION_BASE}/tracking/enable`, { method: 'POST' })
+      } else {
+        await fetch(`${VISION_BASE}/tracking/disable`, { method: 'POST' })
+      }
+      
+      // Switch model if needed
+      await fetch(`${VISION_BASE}/model/switch?use_waldo=${settings.waldoEnabled}`, { method: 'POST' })
+      
+      // Store settings locally
+      localStorage.setItem('neurolinux_vision_settings', JSON.stringify(settings))
+      
+      alert('Settings saved!')
+    } catch (err) {
+      setError('Failed to save settings')
+    }
+  }
+
+  // Load settings from localStorage on mount
+  useEffect(() => {
+    const saved = localStorage.getItem('neurolinux_vision_settings')
+    if (saved) {
+      try {
+        setSettings(JSON.parse(saved))
+      } catch {}
+    }
+  }, [])
 
   const downloadSnapshot = () => {
     if (snapshotUrl) {
@@ -221,14 +325,58 @@ export default function CameraPage() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Badge variant={visionServiceRunning ? "default" : "secondary"}>
+            {visionServiceRunning ? "Service Running" : "Service Stopped"}
+          </Badge>
           <Badge variant={status?.detected ? "default" : "destructive"}>
             {status?.detected ? "Camera Online" : "Camera Offline"}
           </Badge>
+          {!visionServiceRunning ? (
+            <Button size="sm" onClick={startVisionService}>
+              <Play className="mr-2 h-4 w-4" /> Start Service
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" onClick={stopVisionService}>
+              <Square className="mr-2 h-4 w-4" /> Stop Service
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={fetchStatus}>
             <RefreshCw className="h-4 w-4" />
           </Button>
         </div>
       </div>
+
+      {/* Error Display */}
+      {error && (
+        <Card className="border-red-500/50 bg-red-500/10">
+          <CardContent className="flex items-center gap-3 py-4">
+            <VideoOff className="h-5 w-5 text-red-500" />
+            <div className="flex-1">
+              <p className="text-sm text-red-400 font-medium">Vision Service Error</p>
+              <p className="text-xs text-red-300">{error}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setError(null)}>
+              Dismiss
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Service Status Card */}
+      {!visionServiceRunning && !loading && (
+        <Card className="border-yellow-500/50 bg-yellow-500/10">
+          <CardContent className="flex items-center gap-3 py-4">
+            <Camera className="h-5 w-5 text-yellow-500" />
+            <div className="flex-1">
+              <p className="text-sm text-yellow-400 font-medium">Vision Service Not Running</p>
+              <p className="text-xs text-yellow-300">Start the vision service to enable camera streaming and YOLO detection</p>
+            </div>
+            <Button size="sm" onClick={startVisionService}>
+              <Play className="mr-2 h-4 w-4" /> Start Vision Service
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Tabs defaultValue="preview" className="space-y-4">
         <TabsList className="grid w-full grid-cols-4">
@@ -267,7 +415,7 @@ export default function CameraPage() {
                     <>
                       {/* Real MJPEG Stream from Pi Camera */}
                       <img 
-                        src={`${getApiBase()}/v4/camera/stream`}
+                        src={`${getVisionBase()}/stream`}
                         alt="Live Camera Feed"
                         className="w-full h-full object-contain"
                         onError={(e) => {
@@ -373,7 +521,7 @@ export default function CameraPage() {
                 {settings.yoloEnabled ? (
                   <>
                     <img 
-                      src={`${getApiBase()}/v4/camera/stream/detection`}
+                      src={`${getVisionBase()}/stream`}
                       alt="YOLO Detection Feed"
                       className="w-full h-full object-contain"
                       onError={(e) => {
@@ -598,14 +746,55 @@ export default function CameraPage() {
                   </div>
                   <Switch checked={settings.waldoEnabled} onCheckedChange={(v) => setSettings(s => ({...s, waldoEnabled: v}))} />
                 </div>
-                <div className="pt-4 border-t">
-                  <Button variant="outline" className="w-full">
+                <div className="pt-4 border-t space-y-2">
+                  <Button className="w-full" onClick={saveSettings}>
+                    <Settings className="mr-2 h-4 w-4" /> Save Settings
+                  </Button>
+                  <Button variant="outline" className="w-full" onClick={() => {
+                    setSettings({
+                      yoloEnabled: true,
+                      waldoEnabled: false,
+                      confidenceThreshold: 0.5,
+                      maxDetections: 10,
+                      trackingMode: 'none',
+                      modelSize: 'nano',
+                      resolution: '1280x720',
+                      fps: 30
+                    })
+                  }}>
                     <RefreshCw className="mr-2 h-4 w-4" /> Reset to Defaults
                   </Button>
                 </div>
               </CardContent>
             </Card>
           </div>
+
+          {/* Service Info Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Vision Service Status</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="text-center p-3 bg-muted rounded-lg">
+                  <p className="text-2xl font-bold">{status?.fps?.toFixed(1) || 0}</p>
+                  <p className="text-xs text-muted-foreground">FPS</p>
+                </div>
+                <div className="text-center p-3 bg-muted rounded-lg">
+                  <p className="text-2xl font-bold">{detections.length}</p>
+                  <p className="text-xs text-muted-foreground">Detections</p>
+                </div>
+                <div className="text-center p-3 bg-muted rounded-lg">
+                  <p className="text-2xl font-bold">{status?.model || 'none'}</p>
+                  <p className="text-xs text-muted-foreground">Model</p>
+                </div>
+                <div className="text-center p-3 bg-muted rounded-lg">
+                  <p className="text-2xl font-bold">{visionServiceRunning ? '✓' : '✗'}</p>
+                  <p className="text-xs text-muted-foreground">Service</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </div>
