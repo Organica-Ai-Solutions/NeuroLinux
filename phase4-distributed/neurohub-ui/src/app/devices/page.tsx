@@ -128,6 +128,66 @@ export default function DevicesPage() {
     await fetchDevices()
   }
 
+  const [discoveryRunning, setDiscoveryRunning] = useState(false)
+  const [deviceHealth, setDeviceHealth] = useState<Record<string, 'checking' | 'healthy' | 'unhealthy'>>({})
+
+  // Start mDNS discovery
+  const startDiscovery = async () => {
+    const FEDERATION_BASE = getFederationBase()
+    try {
+      setDiscoveryRunning(true)
+      await fetch(`${FEDERATION_BASE}/discovery/start`, { method: 'POST' })
+      // Poll for new devices
+      setTimeout(fetchDevices, 3000)
+      setTimeout(() => setDiscoveryRunning(false), 10000)
+    } catch (err) {
+      setError('Failed to start discovery')
+      setDiscoveryRunning(false)
+    }
+  }
+
+  // Check device health
+  const checkDeviceHealth = async (device: Device) => {
+    setDeviceHealth(prev => ({ ...prev, [device.id]: 'checking' }))
+    try {
+      const resp = await fetch(`http://${device.ip}:8002/health`, { 
+        signal: AbortSignal.timeout(3000) 
+      })
+      setDeviceHealth(prev => ({ 
+        ...prev, 
+        [device.id]: resp.ok ? 'healthy' : 'unhealthy' 
+      }))
+    } catch {
+      setDeviceHealth(prev => ({ ...prev, [device.id]: 'unhealthy' }))
+    }
+  }
+
+  // Check all devices health
+  const checkAllHealth = async () => {
+    for (const device of devices) {
+      await checkDeviceHealth(device)
+    }
+  }
+
+  // Send command to device
+  const sendDeviceCommand = async (device: Device, command: string) => {
+    try {
+      const resp = await fetch(`http://${device.ip}:8080/v4/nis/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: command })
+      })
+      if (resp.ok) {
+        const data = await resp.json()
+        alert(`Command sent: ${data.response || 'OK'}`)
+      } else {
+        alert('Command failed')
+      }
+    } catch {
+      alert('Failed to connect to device')
+    }
+  }
+
   const handleAddDevice = async () => {
     if (!newDeviceName || !newDeviceIp) {
       alert('Please enter device name and IP address')
@@ -225,6 +285,14 @@ export default function DevicesPage() {
           <Button variant="outline" onClick={handleRefresh} disabled={refreshing}>
             <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
             {refreshing ? 'Refreshing...' : 'Refresh'}
+          </Button>
+          <Button variant="outline" onClick={startDiscovery} disabled={discoveryRunning}>
+            <Wifi className={`mr-2 h-4 w-4 ${discoveryRunning ? 'animate-pulse' : ''}`} />
+            {discoveryRunning ? 'Discovering...' : 'Discover'}
+          </Button>
+          <Button variant="outline" onClick={checkAllHealth}>
+            <Server className="mr-2 h-4 w-4" />
+            Check Health
           </Button>
           <Button onClick={() => setShowAddDialog(true)}>
             <Plus className="mr-2 h-4 w-4" />
@@ -385,10 +453,17 @@ export default function DevicesPage() {
                         <CardDescription>{platform.name} • {device.ip}</CardDescription>
                       </div>
                     </div>
-                    <Badge variant={device.status === 'online' ? 'default' : device.status === 'warning' ? 'secondary' : 'outline'}>
-                      <span className={`mr-1 h-2 w-2 rounded-full ${statusColors[device.status]}`} />
-                      {device.status}
-                    </Badge>
+                    <div className="flex gap-2">
+                      {deviceHealth[device.id] && (
+                        <Badge variant={deviceHealth[device.id] === 'healthy' ? 'default' : deviceHealth[device.id] === 'checking' ? 'secondary' : 'destructive'}>
+                          {deviceHealth[device.id] === 'checking' ? '...' : deviceHealth[device.id] === 'healthy' ? '✓' : '✗'}
+                        </Badge>
+                      )}
+                      <Badge variant={device.status === 'online' ? 'default' : device.status === 'warning' ? 'secondary' : 'outline'}>
+                        <span className={`mr-1 h-2 w-2 rounded-full ${statusColors[device.status]}`} />
+                        {device.status}
+                      </Badge>
+                    </div>
                   </CardHeader>
                   <CardContent>
                     {device.status === 'online' && device.metrics ? (
