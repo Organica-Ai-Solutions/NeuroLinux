@@ -167,11 +167,37 @@ class VisionService:
         self.total_detections = 0
         self.person_count_history: List[int] = []
         
+        # Altitude for model switching
+        self.altitude = 0.0
+        self.altitude_threshold = 20.0  # Meters
+        self.last_model_switch = 0
+        self.model_switch_cooldown = 10.0  # Seconds
+        
         # Lock for thread safety
         self._lock = threading.Lock()
         
         logger.info(f"VisionService initialized (WALDO: {self.use_waldo}, Tracking: {self.tracking_enabled})")
     
+    def update_altitude(self, altitude: float):
+        """Update altitude and switch model if needed"""
+        self.altitude = altitude
+        
+        # Check if we should switch models
+        current_time = time.time()
+        if current_time - self.last_model_switch < self.model_switch_cooldown:
+            return
+
+        if altitude > self.altitude_threshold and self.model_type != "waldo":
+            logger.info(f"Altitude {altitude:.1f}m > {self.altitude_threshold}m: Switching to WALDO (High Altitude)")
+            self.use_waldo = True
+            self.load_yolo()
+            self.last_model_switch = current_time
+        elif altitude <= self.altitude_threshold and self.model_type != "yolo":
+            logger.info(f"Altitude {altitude:.1f}m <= {self.altitude_threshold}m: Switching to YOLO (Low Altitude)")
+            self.use_waldo = False
+            self.load_yolo()
+            self.last_model_switch = current_time
+
     def load_yolo(self) -> bool:
         """Load YOLO or WALDO model"""
         if not YOLO_AVAILABLE:
@@ -721,6 +747,17 @@ async def get_motion():
     return {
         "enabled": vision_service.motion_enabled,
         "detected": vision_service.motion_detected
+    }
+
+
+@app.post("/telemetry")
+async def update_telemetry(altitude: float):
+    """Update telemetry data (altitude)"""
+    vision_service.update_altitude(altitude)
+    return {
+        "status": "updated",
+        "altitude": altitude,
+        "active_model": vision_service.model_type
     }
 
 
