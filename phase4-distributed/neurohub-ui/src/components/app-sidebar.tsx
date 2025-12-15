@@ -39,7 +39,7 @@ import { Badge } from "@/components/ui/badge"
 const mainNavItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Chat", url: "/chat", icon: MessageSquare, badge: "NEW" },
-  { title: "Agents", url: "/agents", icon: Bot, badge: "5" },
+  { title: "Agents", url: "/agents", icon: Bot },
   { title: "Devices", url: "/devices", icon: Server },
   { title: "CAN Bus", url: "/can", icon: Cable },
   { title: "Camera", url: "/camera", icon: Camera },

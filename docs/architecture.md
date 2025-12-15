@@ -6,12 +6,10 @@
 
 NeuroLinux is an **agentic AI operating layer** for Linux-based edge systems. It is not a replacement kernel—it builds *on* Linux to provide cognitive orchestration, natural language control, and multi-agent coordination.
 
-**The honest elevator pitch:**
-> Linux runs the machine. NeuroLinux runs *why* the machine does things.
 
-## What This Is / What This Is Not
 
-### ✅ What NeuroLinux IS
+
+### What NeuroLinux IS
 
 | Capability | Description |
 |------------|-------------|
