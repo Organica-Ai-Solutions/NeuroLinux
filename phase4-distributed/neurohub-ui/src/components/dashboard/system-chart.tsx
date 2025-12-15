@@ -28,36 +28,46 @@ interface DataPoint {
   network: number
 }
 
+const getApiBase = () => {
+  if (typeof window !== 'undefined') {
+    return `http://${window.location.hostname}:8080`
+  }
+  return 'http://localhost:8080'
+}
+
 export function SystemChart() {
   const [data, setData] = useState<DataPoint[]>([])
 
   useEffect(() => {
-    // Generate initial data
-    const initialData: DataPoint[] = []
-    for (let i = 30; i >= 0; i--) {
-      const time = new Date(Date.now() - i * 60000)
-      initialData.push({
-        time: time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        cpu: Math.floor(Math.random() * 30) + 15,
-        memory: Math.floor(Math.random() * 20) + 40,
-        network: Math.floor(Math.random() * 50) + 10,
-      })
+    const API_BASE = getApiBase()
+    
+    // Fetch real metrics from API
+    const fetchMetrics = async () => {
+      try {
+        const resp = await fetch(`${API_BASE}/v4/system/metrics`)
+        if (resp.ok) {
+          const metrics = await resp.json()
+          setData(prev => {
+            const newData = prev.length >= 30 ? [...prev.slice(1)] : [...prev]
+            newData.push({
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              cpu: metrics.cpu_usage || 0,
+              memory: metrics.memory_usage || 0,
+              network: (metrics.network_in || 0) + (metrics.network_out || 0),
+            })
+            return newData
+          })
+        }
+      } catch (error) {
+        console.error('Failed to fetch metrics for chart:', error)
+      }
     }
-    setData(initialData)
 
-    // Update every 5 seconds
-    const interval = setInterval(() => {
-      setData(prev => {
-        const newData = [...prev.slice(1)]
-        newData.push({
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          cpu: Math.floor(Math.random() * 30) + 15,
-          memory: Math.floor(Math.random() * 20) + 40,
-          network: Math.floor(Math.random() * 50) + 10,
-        })
-        return newData
-      })
-    }, 5000)
+    // Initial fetch
+    fetchMetrics()
+
+    // Update every 5 seconds with real data
+    const interval = setInterval(fetchMetrics, 5000)
 
     return () => clearInterval(interval)
   }, [])

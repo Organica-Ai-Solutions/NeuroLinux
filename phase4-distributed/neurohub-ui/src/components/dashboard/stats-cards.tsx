@@ -19,16 +19,16 @@ interface StatsCardsProps {
   }
 }
 
-// Default values to prevent undefined errors
+// Default values to prevent undefined errors - all zeros until real data loads
 const defaultMetrics = {
   cpu_usage: 0,
   memory_usage: 0,
   disk_usage: 0,
-  temperature: 45,
+  temperature: 0,
   active_agents: 0,
-  total_agents: 1,
-  active_devices: 1,
-  total_devices: 1,
+  total_agents: 0,
+  active_devices: 0,
+  total_devices: 0,
   uptime: 0,
 }
 
