@@ -26,7 +26,7 @@ import {
   X
 } from "lucide-react"
 import { type Agent } from "@/lib/api"
-import { CreateAgentWizard } from "@/components/wizards"
+import { CreateAgentWizard, EmbodimentWizard } from "@/components/wizards"
 
 // API endpoints
 const getNisBase = () => {
@@ -60,6 +60,7 @@ export default function AgentsPage() {
   const [error, setError] = useState<string | null>(null)
   const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null)
   const [showCreateDialog, setShowCreateDialog] = useState(false)
+  const [showEmbodimentWizard, setShowEmbodimentWizard] = useState(false)
   const [newAgentName, setNewAgentName] = useState('')
   const [newAgentType, setNewAgentType] = useState<'embodiment' | 'cognitive' | 'hardware'>('embodiment')
   const [creating, setCreating] = useState(false)
@@ -175,6 +176,10 @@ export default function AgentsPage() {
             <Plus className="mr-2 h-4 w-4" />
             Create Agent
           </Button>
+          <Button onClick={() => setShowEmbodimentWizard(true)} className="bg-purple-600 hover:bg-purple-700">
+            <Bot className="mr-2 h-4 w-4" />
+            Deploy Embodiment
+          </Button>
         </div>
       </div>
 
@@ -183,6 +188,13 @@ export default function AgentsPage() {
         isOpen={showCreateDialog}
         onClose={() => setShowCreateDialog(false)}
         onCreated={() => fetchAgents()}
+      />
+
+      {/* Embodiment Workflow Wizard */}
+      <EmbodimentWizard
+        isOpen={showEmbodimentWizard}
+        onClose={() => setShowEmbodimentWizard(false)}
+        onDeployed={() => fetchAgents()}
       />
 
       {/* Error Display */}
