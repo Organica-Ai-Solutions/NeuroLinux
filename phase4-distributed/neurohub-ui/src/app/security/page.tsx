@@ -15,30 +15,54 @@ const getApiBase = () => {
 }
 const API_BASE = getApiBase()
 
+interface SecurityStatus {
+  score: string
+  score_label: string
+  api_keys_total: number
+  api_keys_active: number
+  threats_blocked: number
+  features: { name: string; status: string }[]
+}
+
 export default function SecurityPage() {
   const [scanning, setScanning] = useState(false)
   const [scanResult, setScanResult] = useState<string | null>(null)
   const [systemStatus, setSystemStatus] = useState<any>(null)
-  const [securityEvents, setSecurityEvents] = useState([
-    { id: 1, type: 'success', message: 'System started', time: 'Just now' },
-  ])
+  const [securityStatus, setSecurityStatus] = useState<SecurityStatus | null>(null)
+  const [securityEvents, setSecurityEvents] = useState<{ id: number; type: string; message: string; time: string }[]>([])
 
   useEffect(() => {
     // Fetch real system status
-    fetch(`${API_BASE}/v4/system/metrics`)
-      .then(r => r.json())
-      .then(d => {
-        setSystemStatus(d)
-        // Generate security events from real data
-        const events = [
-          { id: 1, type: 'success', message: `System running - CPU ${d.cpu_usage?.toFixed(1)}%`, time: 'Live' },
-          { id: 2, type: d.temperature > 70 ? 'warning' : 'success', message: `Temperature: ${d.temperature?.toFixed(1)}°C`, time: 'Live' },
-          { id: 3, type: 'success', message: `${d.active_agents}/${d.total_agents} agents active`, time: 'Live' },
-          { id: 4, type: d.memory_usage > 80 ? 'warning' : 'success', message: `Memory usage: ${d.memory_usage?.toFixed(1)}%`, time: 'Live' },
-        ]
-        setSecurityEvents(events)
-      })
-      .catch(() => {})
+    const fetchData = async () => {
+      try {
+        // Fetch system metrics
+        const metricsResp = await fetch(`${API_BASE}/v4/system/metrics`)
+        if (metricsResp.ok) {
+          const d = await metricsResp.json()
+          setSystemStatus(d)
+          // Generate security events from real data
+          const events = [
+            { id: 1, type: 'success', message: `System running - CPU ${d.cpu_usage?.toFixed(1) || 0}%`, time: 'Live' },
+            { id: 2, type: (d.temperature || 0) > 70 ? 'warning' : 'success', message: `Temperature: ${d.temperature?.toFixed(1) || 'N/A'}°C`, time: 'Live' },
+            { id: 3, type: 'success', message: `${d.active_agents || 0}/${d.total_agents || 0} agents active`, time: 'Live' },
+            { id: 4, type: (d.memory_usage || 0) > 80 ? 'warning' : 'success', message: `Memory usage: ${d.memory_usage?.toFixed(1) || 0}%`, time: 'Live' },
+          ]
+          setSecurityEvents(events)
+        }
+        
+        // Fetch security status
+        const secResp = await fetch(`${API_BASE}/v4/security/status`)
+        if (secResp.ok) {
+          const secData = await secResp.json()
+          setSecurityStatus(secData)
+        }
+      } catch (e) {
+        console.error('Failed to fetch security data:', e)
+      }
+    }
+    fetchData()
+    const interval = setInterval(fetchData, 10000)
+    return () => clearInterval(interval)
   }, [])
 
   const runSecurityScan = async () => {
@@ -87,8 +111,8 @@ export default function SecurityPage() {
             <Shield className="h-4 w-4 text-green-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-500">A+</div>
-            <p className="text-xs text-muted-foreground">Excellent</p>
+            <div className="text-2xl font-bold text-green-500">{securityStatus?.score || '--'}</div>
+            <p className="text-xs text-muted-foreground">{securityStatus?.score_label || 'Loading...'}</p>
           </CardContent>
         </Card>
         <Card>
@@ -107,8 +131,8 @@ export default function SecurityPage() {
             <Key className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">5</div>
-            <p className="text-xs text-muted-foreground">2 active</p>
+            <div className="text-2xl font-bold">{securityStatus?.api_keys_total || 0}</div>
+            <p className="text-xs text-muted-foreground">{securityStatus?.api_keys_active || 0} active</p>
           </CardContent>
         </Card>
         <Card>
@@ -117,7 +141,7 @@ export default function SecurityPage() {
             <Lock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">12</div>
+            <div className="text-2xl font-bold">{securityStatus?.threats_blocked || 0}</div>
             <p className="text-xs text-muted-foreground">Last 24 hours</p>
           </CardContent>
         </Card>
@@ -130,19 +154,19 @@ export default function SecurityPage() {
             <CardDescription>System security configuration</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {[
-              { name: 'TLS/SSL', status: 'enabled', icon: Lock },
-              { name: 'Firewall', status: 'active', icon: Shield },
-              { name: 'API Authentication', status: 'enabled', icon: Key },
-              { name: 'Sandboxed Execution', status: 'enabled', icon: Shield },
-              { name: 'Audit Logging', status: 'enabled', icon: CheckCircle },
-            ].map((item) => (
+            {(securityStatus?.features || [
+              { name: 'TLS/SSL', status: 'checking...' },
+              { name: 'Firewall', status: 'checking...' },
+              { name: 'API Authentication', status: 'checking...' },
+              { name: 'Sandboxed Execution', status: 'checking...' },
+              { name: 'Audit Logging', status: 'checking...' },
+            ]).map((item) => (
               <div key={item.name} className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <item.icon className="h-4 w-4 text-muted-foreground" />
+                  <Shield className="h-4 w-4 text-muted-foreground" />
                   <span>{item.name}</span>
                 </div>
-                <Badge variant="outline" className="text-green-500">
+                <Badge variant="outline" className={item.status === 'enabled' || item.status === 'active' ? 'text-green-500' : 'text-muted-foreground'}>
                   {item.status}
                 </Badge>
               </div>

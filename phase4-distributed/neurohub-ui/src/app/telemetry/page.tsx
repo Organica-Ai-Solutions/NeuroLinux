@@ -16,6 +16,11 @@ interface Metrics {
   uptime: number
   network_in: number
   network_out: number
+  cpu_cores?: number
+  cpu_freq?: number
+  memory_total_gb?: number
+  disk_total_gb?: number
+  per_core_usage?: number[]
 }
 
 // Dynamic API URL based on current hostname
@@ -30,6 +35,7 @@ const API_BASE = getApiBase()
 export default function TelemetryPage() {
   const [metrics, setMetrics] = useState<Metrics | null>(null)
   const [history, setHistory] = useState<Metrics[]>([])
+  const [memoryBreakdown, setMemoryBreakdown] = useState<{ name: string; usage: number }[]>([])
 
   const fetchMetrics = async () => {
     try {
@@ -37,6 +43,11 @@ export default function TelemetryPage() {
       const data = await resp.json()
       setMetrics(data)
       setHistory(prev => [...prev.slice(-29), data])
+      
+      // Fetch memory breakdown if available
+      if (data.memory_breakdown) {
+        setMemoryBreakdown(data.memory_breakdown)
+      }
     } catch (error) {
       console.error("Failed to fetch metrics:", error)
     }
@@ -78,7 +89,7 @@ export default function TelemetryPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{metrics?.cpu_usage || 0}%</div>
-            <p className="text-xs text-muted-foreground">4 cores @ 2.4GHz</p>
+            <p className="text-xs text-muted-foreground">{metrics?.cpu_cores || '?'} cores @ {metrics?.cpu_freq ? `${(metrics.cpu_freq / 1000).toFixed(1)}GHz` : '?'}</p>
           </CardContent>
         </Card>
         <Card>
@@ -88,7 +99,7 @@ export default function TelemetryPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{metrics?.memory_usage || 0}%</div>
-            <p className="text-xs text-muted-foreground">of 2 GB used</p>
+            <p className="text-xs text-muted-foreground">of {metrics?.memory_total_gb?.toFixed(1) || '?'} GB</p>
           </CardContent>
         </Card>
         <Card>
@@ -98,7 +109,7 @@ export default function TelemetryPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{metrics?.disk_usage || 0}%</div>
-            <p className="text-xs text-muted-foreground">SD Card</p>
+            <p className="text-xs text-muted-foreground">{metrics?.disk_total_gb ? `${metrics.disk_total_gb.toFixed(0)} GB` : 'Storage'}</p>
           </CardContent>
         </Card>
         <Card>
@@ -145,16 +156,16 @@ export default function TelemetryPage() {
             </CardHeader>
             <CardContent>
               <div className="grid gap-4 md:grid-cols-4">
-                {[0, 1, 2, 3].map((core) => (
+                {(metrics?.per_core_usage || Array(metrics?.cpu_cores || 4).fill(0)).map((usage, core) => (
                   <div key={core} className="space-y-2">
                     <div className="flex justify-between">
                       <span className="text-sm">Core {core}</span>
-                      <Badge variant="outline">{Math.floor(Math.random() * 40 + 10)}%</Badge>
+                      <Badge variant="outline">{typeof usage === 'number' ? usage.toFixed(0) : 0}%</Badge>
                     </div>
                     <div className="h-2 bg-muted rounded-full overflow-hidden">
                       <div 
                         className="h-full bg-primary" 
-                        style={{ width: `${Math.floor(Math.random() * 40 + 10)}%` }}
+                        style={{ width: `${typeof usage === 'number' ? usage : 0}%` }}
                       />
                     </div>
                   </div>
@@ -172,17 +183,14 @@ export default function TelemetryPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {[
-                  { name: 'NIS Protocol', usage: 1.2 },
-                  { name: 'NeuroKernel', usage: 0.8 },
-                  { name: 'Agents', usage: 1.5 },
-                  { name: 'System', usage: 0.7 },
-                ].map((item) => (
+                {memoryBreakdown.length > 0 ? memoryBreakdown.map((item) => (
                   <div key={item.name} className="flex items-center justify-between">
                     <span className="text-sm">{item.name}</span>
-                    <span className="text-sm font-medium">{item.usage} GB</span>
+                    <span className="text-sm font-medium">{item.usage.toFixed(2)} GB</span>
                   </div>
-                ))}
+                )) : (
+                  <p className="text-sm text-muted-foreground">Memory breakdown not available</p>
+                )}
               </div>
             </CardContent>
           </Card>
