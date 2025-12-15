@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { 
   Bot, 
   Eye, 
@@ -16,9 +18,22 @@ import {
   Pause, 
   RotateCcw,
   Plus,
-  Activity
+  Activity,
+  RefreshCw,
+  Loader2,
+  Trash2,
+  AlertCircle,
+  X
 } from "lucide-react"
-import { api, type Agent } from "@/lib/api"
+import { type Agent } from "@/lib/api"
+
+// API endpoints
+const getNisBase = () => {
+  if (typeof window !== 'undefined') {
+    return `http://${window.location.hostname}:8080`
+  }
+  return 'http://localhost:8080'
+}
 
 const agentIcons: Record<string, React.ElementType> = {
   'Robotics Agent': Cog,
@@ -40,22 +55,101 @@ const statusColors: Record<string, string> = {
 export default function AgentsPage() {
   const [agents, setAgents] = useState<Agent[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null)
+  const [showCreateDialog, setShowCreateDialog] = useState(false)
+  const [newAgentName, setNewAgentName] = useState('')
+  const [newAgentType, setNewAgentType] = useState<'embodiment' | 'cognitive' | 'hardware'>('embodiment')
+  const [creating, setCreating] = useState(false)
+
+  const fetchAgents = async () => {
+    const NIS_BASE = getNisBase()
+    try {
+      setError(null)
+      const resp = await fetch(`${NIS_BASE}/v4/agents`, { signal: AbortSignal.timeout(5000) })
+      if (resp.ok) {
+        const data = await resp.json()
+        setAgents(data)
+        if (data.length > 0 && !selectedAgent) setSelectedAgent(data[0])
+      } else {
+        setError('Failed to fetch agents from NIS Protocol')
+      }
+    } catch (err) {
+      console.error("Failed to fetch agents:", err)
+      setError('NIS Protocol not available on port 8080')
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    await fetchAgents()
+  }
+
+  const createAgent = async () => {
+    if (!newAgentName) {
+      alert('Please enter an agent name')
+      return
+    }
+    setCreating(true)
+    const NIS_BASE = getNisBase()
+    try {
+      const resp = await fetch(`${NIS_BASE}/v4/agents/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newAgentName, type: newAgentType })
+      })
+      if (resp.ok) {
+        setShowCreateDialog(false)
+        setNewAgentName('')
+        await fetchAgents()
+      } else {
+        alert('Failed to create agent')
+      }
+    } catch {
+      alert('Failed to connect to NIS Protocol')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const controlAgent = async (agentId: string, action: 'start' | 'stop' | 'restart') => {
+    const NIS_BASE = getNisBase()
+    try {
+      const resp = await fetch(`${NIS_BASE}/v4/agents/${agentId}/${action}`, { method: 'POST' })
+      if (resp.ok) {
+        await fetchAgents()
+      } else {
+        alert(`Failed to ${action} agent`)
+      }
+    } catch {
+      alert('Failed to connect to NIS Protocol')
+    }
+  }
+
+  const deleteAgent = async (agentId: string) => {
+    if (!confirm('Delete this agent?')) return
+    const NIS_BASE = getNisBase()
+    try {
+      const resp = await fetch(`${NIS_BASE}/v4/agents/${agentId}`, { method: 'DELETE' })
+      if (resp.ok) {
+        setSelectedAgent(null)
+        await fetchAgents()
+      } else {
+        alert('Failed to delete agent')
+      }
+    } catch {
+      alert('Failed to connect to NIS Protocol')
+    }
+  }
 
   useEffect(() => {
-    const fetchAgents = async () => {
-      try {
-        const data = await api.getAgents()
-        setAgents(data)
-        if (data.length > 0) setSelectedAgent(data[0])
-      } catch (error) {
-        console.error("Failed to fetch agents:", error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
     fetchAgents()
+    const interval = setInterval(fetchAgents, 10000) // Refresh every 10s
+    return () => clearInterval(interval)
   }, [])
 
   const embodimentAgents = agents.filter(a => a.type === 'embodiment')
@@ -71,23 +165,92 @@ export default function AgentsPage() {
             Manage and monitor NIS Protocol v4.0 agents
           </p>
         </div>
-        <Button onClick={async () => {
-          const name = prompt('Agent name:')
-          if (!name) return
-          const type = prompt('Agent type (embodiment/cognitive/hardware):') || 'embodiment'
-          try {
-            const apiBase = typeof window !== 'undefined' ? `http://${window.location.hostname}:8080` : 'http://localhost:8080'
-            await fetch(`${apiBase}/v4/nis/agents/create?name=${encodeURIComponent(name)}&agent_type=${type}`, { method: 'POST' })
-            alert(`Agent "${name}" creation requested via Genesis`)
-            window.location.reload()
-          } catch (e) {
-            alert('Failed to create agent')
-          }
-        }}>
-          <Plus className="mr-2 h-4 w-4" />
-          Create Agent
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={handleRefresh} disabled={refreshing}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Refreshing...' : 'Refresh'}
+          </Button>
+          <Button onClick={() => setShowCreateDialog(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Create Agent
+          </Button>
+        </div>
       </div>
+
+      {/* Create Agent Dialog */}
+      {showCreateDialog && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <Card className="w-full max-w-md">
+            <CardHeader>
+              <CardTitle>Create Agent</CardTitle>
+              <CardDescription>Deploy a new NIS Protocol agent</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="agentName">Agent Name</Label>
+                <Input
+                  id="agentName"
+                  placeholder="e.g., Vision Agent"
+                  value={newAgentName}
+                  onChange={(e) => setNewAgentName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Agent Type</Label>
+                <div className="flex gap-2">
+                  {(['embodiment', 'cognitive', 'hardware'] as const).map(type => (
+                    <Button
+                      key={type}
+                      size="sm"
+                      variant={newAgentType === type ? 'default' : 'outline'}
+                      onClick={() => setNewAgentType(type)}
+                    >
+                      {type === 'embodiment' && <Cog className="mr-1 h-3 w-3" />}
+                      {type === 'cognitive' && <Brain className="mr-1 h-3 w-3" />}
+                      {type === 'hardware' && <Database className="mr-1 h-3 w-3" />}
+                      {type.charAt(0).toUpperCase() + type.slice(1)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-2 pt-4">
+                <Button variant="outline" className="flex-1" onClick={() => setShowCreateDialog(false)}>
+                  Cancel
+                </Button>
+                <Button className="flex-1" onClick={createAgent} disabled={creating}>
+                  {creating ? (
+                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating...</>
+                  ) : (
+                    <><Plus className="mr-2 h-4 w-4" /> Create Agent</>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Error Display */}
+      {error && (
+        <Card className="border-red-500/50 bg-red-500/10">
+          <CardContent className="flex items-center gap-3 py-4">
+            <AlertCircle className="h-5 w-5 text-red-500" />
+            <div className="flex-1">
+              <p className="text-sm text-red-400">{error}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setError(null)}>
+              <X className="h-4 w-4" />
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Loading State */}
+      {loading && (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      )}
 
       <Tabs defaultValue="all" className="space-y-4">
         <TabsList>
@@ -237,17 +400,31 @@ export default function AgentsPage() {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm">
-                  <Pause className="mr-2 h-4 w-4" />
-                  Pause
-                </Button>
-                <Button variant="outline" size="sm">
+                {selectedAgent.status === 'active' ? (
+                  <Button variant="outline" size="sm" onClick={() => controlAgent(selectedAgent.id, 'stop')}>
+                    <Pause className="mr-2 h-4 w-4" />
+                    Stop
+                  </Button>
+                ) : (
+                  <Button variant="outline" size="sm" onClick={() => controlAgent(selectedAgent.id, 'start')}>
+                    <Play className="mr-2 h-4 w-4" />
+                    Start
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" onClick={() => controlAgent(selectedAgent.id, 'restart')}>
                   <RotateCcw className="mr-2 h-4 w-4" />
                   Restart
                 </Button>
-                <Button size="sm">
+                <Button variant="outline" size="sm" onClick={() => {
+                  const NIS_BASE = getNisBase()
+                  window.open(`${NIS_BASE}/v4/agents/${selectedAgent.id}/logs`, '_blank')
+                }}>
                   <Activity className="mr-2 h-4 w-4" />
                   View Logs
+                </Button>
+                <Button variant="destructive" size="sm" onClick={() => deleteAgent(selectedAgent.id)}>
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Delete
                 </Button>
               </div>
             </div>
