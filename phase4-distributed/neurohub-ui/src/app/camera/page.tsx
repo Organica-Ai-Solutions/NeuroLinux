@@ -682,6 +682,19 @@ export default function CameraPage() {
                     <li>• Multi-camera fusion ready</li>
                   </ul>
                 </div>
+                <div className="p-4 bg-blue-500/10 border border-blue-500/30 rounded-lg">
+                  <h4 className="font-medium mb-2 text-blue-400">🚁 Altitude-Based Switching</h4>
+                  <p className="text-sm text-muted-foreground mb-2">
+                    Model automatically switches based on drone altitude:
+                  </p>
+                  <ul className="text-xs text-muted-foreground space-y-1">
+                    <li>• <strong>Below 20m:</strong> YOLO (ground detection)</li>
+                    <li>• <strong>Above 30m:</strong> WALDO (aerial detection)</li>
+                  </ul>
+                  <p className="text-xs text-blue-300 mt-2">
+                    Flight controller sends altitude via POST /altitude
+                  </p>
+                </div>
                 <Button className="w-full" disabled={!settings.waldoEnabled}>
                   <Crosshair className="mr-2 h-4 w-4" /> Start Tracking
                 </Button>

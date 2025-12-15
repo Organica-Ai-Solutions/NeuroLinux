@@ -132,6 +132,10 @@ class FrameResult:
 class VisionService:
     """Camera and vision processing service with NIS Protocol integration"""
     
+    # Altitude thresholds for model switching (meters)
+    ALTITUDE_WALDO_THRESHOLD = 30.0  # Switch to WALDO above this altitude
+    ALTITUDE_YOLO_THRESHOLD = 20.0   # Switch back to YOLO below this (hysteresis)
+    
     def __init__(self):
         self.camera: Optional[Any] = None
         self.yolo_model: Optional[Any] = None
@@ -166,6 +170,11 @@ class VisionService:
         self.total_frames = 0
         self.total_detections = 0
         self.person_count_history: List[int] = []
+        
+        # Altitude-based model switching
+        self.current_altitude: float = 0.0  # meters
+        self.auto_model_switch: bool = True  # Enable automatic YOLO<->WALDO switching
+        self._model_switch_pending: bool = False
         
         # Lock for thread safety
         self._lock = threading.Lock()
@@ -204,6 +213,109 @@ class VisionService:
         except Exception as e:
             logger.error(f"❌ Failed to load model: {e}")
             return False
+    
+    def update_altitude(self, altitude: float):
+        """
+        Update current altitude for automatic model switching.
+        
+        WALDO is optimized for aerial/overhead imagery (high altitude)
+        YOLO is better for ground-level detection (low altitude)
+        
+        Args:
+            altitude: Current altitude in meters
+        """
+        self.current_altitude = altitude
+        
+        if not self.auto_model_switch or not YOLO_AVAILABLE:
+            return
+        
+        # Check if we need to switch models based on altitude
+        should_use_waldo = False
+        
+        if self.use_waldo:
+            # Currently using WALDO - switch to YOLO if below threshold (with hysteresis)
+            if altitude < self.ALTITUDE_YOLO_THRESHOLD:
+                should_use_waldo = False
+                if self.model_type == "waldo":
+                    logger.info(f"🔄 Altitude {altitude:.1f}m < {self.ALTITUDE_YOLO_THRESHOLD}m - switching to YOLO")
+                    self._switch_model_async(use_waldo=False)
+        else:
+            # Currently using YOLO - switch to WALDO if above threshold
+            if altitude > self.ALTITUDE_WALDO_THRESHOLD:
+                should_use_waldo = True
+                if self.model_type == "yolo":
+                    logger.info(f"🔄 Altitude {altitude:.1f}m > {self.ALTITUDE_WALDO_THRESHOLD}m - switching to WALDO")
+                    self._switch_model_async(use_waldo=True)
+    
+    def _switch_model_async(self, use_waldo: bool):
+        """Switch model in background thread to avoid blocking"""
+        if self._model_switch_pending:
+            return  # Already switching
+        
+        def do_switch():
+            self._model_switch_pending = True
+            try:
+                self.use_waldo = use_waldo
+                if use_waldo:
+                    self.yolo_model = YOLO("StephanST/WALDO30")
+                    self.model_type = "waldo"
+                    logger.info("✅ Switched to WALDO (aerial detection)")
+                else:
+                    self.yolo_model = YOLO(YOLO_MODEL)
+                    self.model_type = "yolo"
+                    logger.info("✅ Switched to YOLO (ground detection)")
+            except Exception as e:
+                logger.error(f"Model switch failed: {e}")
+            finally:
+                self._model_switch_pending = False
+        
+        threading.Thread(target=do_switch, daemon=True).start()
+    
+    def generate_test_pattern(self) -> Any:
+        """
+        Generate a test pattern frame when camera is unavailable.
+        Shows service is running but no camera connected.
+        """
+        if not CV2_AVAILABLE:
+            return None
+        
+        # Create a test pattern image
+        frame = np.zeros((FRAME_HEIGHT, FRAME_WIDTH, 3), dtype=np.uint8)
+        
+        # Draw gradient background
+        for y in range(FRAME_HEIGHT):
+            frame[y, :, 0] = int(50 + (y / FRAME_HEIGHT) * 50)  # Blue gradient
+            frame[y, :, 1] = int(30 + (y / FRAME_HEIGHT) * 30)  # Green gradient
+        
+        # Draw grid
+        grid_color = (80, 80, 80)
+        for x in range(0, FRAME_WIDTH, 64):
+            cv2.line(frame, (x, 0), (x, FRAME_HEIGHT), grid_color, 1)
+        for y in range(0, FRAME_HEIGHT, 64):
+            cv2.line(frame, (0, y), (FRAME_WIDTH, y), grid_color, 1)
+        
+        # Draw center crosshair
+        cx, cy = FRAME_WIDTH // 2, FRAME_HEIGHT // 2
+        cv2.line(frame, (cx - 50, cy), (cx + 50, cy), (0, 255, 0), 2)
+        cv2.line(frame, (cx, cy - 50), (cx, cy + 50), (0, 255, 0), 2)
+        cv2.circle(frame, (cx, cy), 30, (0, 255, 0), 2)
+        
+        # Add text
+        cv2.putText(frame, "NEUROLINUX VISION", (cx - 150, 50),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+        cv2.putText(frame, "No Camera Connected", (cx - 120, FRAME_HEIGHT - 80),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 200, 255), 2)
+        cv2.putText(frame, f"Model: {self.model_type.upper()}", (cx - 80, FRAME_HEIGHT - 50),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
+        cv2.putText(frame, f"Altitude: {self.current_altitude:.1f}m", (cx - 70, FRAME_HEIGHT - 25),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (150, 150, 150), 1)
+        
+        # Timestamp
+        timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        cv2.putText(frame, timestamp, (10, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (100, 255, 100), 1)
+        
+        return frame
     
     def open_camera(self) -> bool:
         """Open camera device"""
@@ -801,16 +913,21 @@ async def get_anomalies():
 
 @app.get("/stream")
 async def video_stream():
-    """MJPEG video stream"""
+    """MJPEG video stream - shows test pattern if no camera"""
     if not vision_service.running:
         raise HTTPException(status_code=503, detail="Vision service not running")
     
     def generate():
         while vision_service.running:
             frame = vision_service.current_frame
+            
+            # Use test pattern if no camera frame available
+            if frame is None:
+                frame = vision_service.generate_test_pattern()
+            
             if frame is not None:
-                # Draw detections if available
-                if vision_service.last_detections:
+                # Draw detections if available (real detections only, not mock)
+                if vision_service.last_detections and vision_service.current_frame is not None:
                     frame = vision_service.draw_detections(frame, vision_service.last_detections)
                 
                 jpeg_bytes = vision_service.frame_to_jpeg(frame, quality=70)
@@ -939,6 +1056,57 @@ async def get_model_classes():
                 "classes": {},
                 "description": "Unable to retrieve class names"
             }
+
+
+# ============ ALTITUDE-BASED MODEL SWITCHING ============
+
+@app.post("/altitude")
+async def update_altitude(altitude: float):
+    """
+    Update current altitude for automatic YOLO<->WALDO model switching.
+    
+    - Below 20m: Uses YOLO (ground-level detection)
+    - Above 30m: Uses WALDO (aerial/overhead detection)
+    - Hysteresis prevents rapid switching
+    
+    Call this from flight controller telemetry.
+    """
+    vision_service.update_altitude(altitude)
+    return {
+        "altitude": altitude,
+        "model_type": vision_service.model_type,
+        "auto_switch_enabled": vision_service.auto_model_switch,
+        "thresholds": {
+            "waldo_above": vision_service.ALTITUDE_WALDO_THRESHOLD,
+            "yolo_below": vision_service.ALTITUDE_YOLO_THRESHOLD
+        }
+    }
+
+
+@app.post("/altitude/auto_switch")
+async def set_auto_switch(enabled: bool = True):
+    """Enable or disable automatic altitude-based model switching"""
+    vision_service.auto_model_switch = enabled
+    return {
+        "auto_switch_enabled": enabled,
+        "current_model": vision_service.model_type
+    }
+
+
+@app.get("/altitude")
+async def get_altitude_status():
+    """Get current altitude and model switching status"""
+    return {
+        "altitude": vision_service.current_altitude,
+        "model_type": vision_service.model_type,
+        "use_waldo": vision_service.use_waldo,
+        "auto_switch_enabled": vision_service.auto_model_switch,
+        "switch_pending": vision_service._model_switch_pending,
+        "thresholds": {
+            "waldo_above": vision_service.ALTITUDE_WALDO_THRESHOLD,
+            "yolo_below": vision_service.ALTITUDE_YOLO_THRESHOLD
+        }
+    }
 
 
 # ============ FEDERATION ENDPOINTS ============
