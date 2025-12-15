@@ -25,6 +25,7 @@ import {
   AlertCircle
 } from "lucide-react"
 import { type Device } from "@/lib/api"
+import { AddDeviceWizard } from "@/components/wizards"
 
 const platformInfo: Record<string, { name: string; icon: string; color: string }> = {
   'raspberrypi5': { name: 'Raspberry Pi 5', icon: '🍓', color: 'text-pink-500' },
@@ -301,49 +302,12 @@ export default function DevicesPage() {
         </div>
       </div>
 
-      {/* Add Device Dialog */}
-      {showAddDialog && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-md">
-            <CardHeader>
-              <CardTitle>Add Device</CardTitle>
-              <CardDescription>Manually register a NeuroLinux device</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="deviceName">Device Name</Label>
-                <Input
-                  id="deviceName"
-                  placeholder="e.g., Pi5-Robot-01"
-                  value={newDeviceName}
-                  onChange={(e) => setNewDeviceName(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="deviceIp">IP Address</Label>
-                <Input
-                  id="deviceIp"
-                  placeholder="e.g., 192.168.1.100"
-                  value={newDeviceIp}
-                  onChange={(e) => setNewDeviceIp(e.target.value)}
-                />
-              </div>
-              <div className="flex gap-2 pt-4">
-                <Button variant="outline" className="flex-1" onClick={() => setShowAddDialog(false)}>
-                  Cancel
-                </Button>
-                <Button className="flex-1" onClick={handleAddDevice} disabled={addingDevice}>
-                  {addingDevice ? (
-                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Adding...</>
-                  ) : (
-                    <><Plus className="mr-2 h-4 w-4" /> Add Device</>
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {/* Add Device Wizard */}
+      <AddDeviceWizard
+        isOpen={showAddDialog}
+        onClose={() => setShowAddDialog(false)}
+        onAdded={() => fetchDevices()}
+      />
 
       {/* Error State */}
       {error && (

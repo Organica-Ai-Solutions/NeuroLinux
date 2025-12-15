@@ -26,6 +26,7 @@ import {
   X
 } from "lucide-react"
 import { type Agent } from "@/lib/api"
+import { CreateAgentWizard } from "@/components/wizards"
 
 // API endpoints
 const getNisBase = () => {
@@ -177,58 +178,12 @@ export default function AgentsPage() {
         </div>
       </div>
 
-      {/* Create Agent Dialog */}
-      {showCreateDialog && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-md">
-            <CardHeader>
-              <CardTitle>Create Agent</CardTitle>
-              <CardDescription>Deploy a new NIS Protocol agent</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="agentName">Agent Name</Label>
-                <Input
-                  id="agentName"
-                  placeholder="e.g., Vision Agent"
-                  value={newAgentName}
-                  onChange={(e) => setNewAgentName(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Agent Type</Label>
-                <div className="flex gap-2">
-                  {(['embodiment', 'cognitive', 'hardware'] as const).map(type => (
-                    <Button
-                      key={type}
-                      size="sm"
-                      variant={newAgentType === type ? 'default' : 'outline'}
-                      onClick={() => setNewAgentType(type)}
-                    >
-                      {type === 'embodiment' && <Cog className="mr-1 h-3 w-3" />}
-                      {type === 'cognitive' && <Brain className="mr-1 h-3 w-3" />}
-                      {type === 'hardware' && <Database className="mr-1 h-3 w-3" />}
-                      {type.charAt(0).toUpperCase() + type.slice(1)}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-              <div className="flex gap-2 pt-4">
-                <Button variant="outline" className="flex-1" onClick={() => setShowCreateDialog(false)}>
-                  Cancel
-                </Button>
-                <Button className="flex-1" onClick={createAgent} disabled={creating}>
-                  {creating ? (
-                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating...</>
-                  ) : (
-                    <><Plus className="mr-2 h-4 w-4" /> Create Agent</>
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {/* Create Agent Wizard */}
+      <CreateAgentWizard
+        isOpen={showCreateDialog}
+        onClose={() => setShowCreateDialog(false)}
+        onCreated={() => fetchAgents()}
+      />
 
       {/* Error Display */}
       {error && (
