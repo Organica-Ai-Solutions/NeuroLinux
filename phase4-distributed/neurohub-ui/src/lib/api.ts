@@ -92,8 +92,18 @@ class NISProtocolAPI {
     try {
       return await this.fetch<DashboardData>('/v4/dashboard/complete');
     } catch {
-      // Return mock data if API unavailable
-      return this.getMockDashboard();
+      console.warn('Failed to fetch dashboard from API');
+      // Return empty structure instead of mock
+      return {
+        system: {
+          cpu_usage: 0, memory_usage: 0, disk_usage: 0,
+          network_in: 0, network_out: 0, active_agents: 0,
+          total_agents: 0, active_devices: 0, total_devices: 0, uptime: 0
+        },
+        agents: [],
+        devices: [],
+        recentActivity: []
+      };
     }
   }
 
@@ -102,7 +112,8 @@ class NISProtocolAPI {
     try {
       return await this.fetch<Agent[]>('/v4/agents');
     } catch {
-      return this.getMockAgents();
+      console.warn('Failed to fetch agents from API');
+      return [];
     }
   }
 
@@ -115,7 +126,9 @@ class NISProtocolAPI {
     try {
       return await this.fetch<Device[]>('/v4/devices');
     } catch {
-      return this.getMockDevices();
+      // Don't return mock data - let the UI handle the error state
+      console.warn('Failed to fetch devices from API');
+      return [];
     }
   }
 
@@ -128,7 +141,12 @@ class NISProtocolAPI {
     try {
       return await this.fetch<SystemMetrics>('/v4/system/metrics');
     } catch {
-      return this.getMockMetrics();
+      console.warn('Failed to fetch system metrics from API');
+      return {
+        cpu_usage: 0, memory_usage: 0, disk_usage: 0,
+        network_in: 0, network_out: 0, active_agents: 0,
+        total_agents: 0, active_devices: 0, total_devices: 0, uptime: 0
+      };
     }
   }
 

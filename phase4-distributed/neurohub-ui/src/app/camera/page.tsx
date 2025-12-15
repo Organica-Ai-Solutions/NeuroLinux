@@ -124,20 +124,68 @@ export default function CameraPage() {
     }
   }
 
-  const startStreaming = () => {
+  const startStreaming = async () => {
     setStreaming(true)
-    // Simulate detections for demo
-    const demoDetections: DetectedObject[] = [
-      { class: 'person', confidence: 0.92, bbox: [100, 50, 200, 300], tracked: true },
-      { class: 'car', confidence: 0.87, bbox: [350, 200, 150, 100] },
-    ]
-    setDetections(demoDetections)
+    // Start polling for real detections from vision service
+    pollDetections()
+  }
+
+  const pollDetections = async () => {
+    const API_BASE = getApiBase()
+    const VISION_PORT = 8004 // NeuroLinux Vision Service
+    const visionBase = `http://${typeof window !== 'undefined' ? window.location.hostname : 'localhost'}:${VISION_PORT}`
+    
+    const poll = async () => {
+      if (!streaming) return
+      
+      try {
+        // Try to get real detections from vision service
+        const resp = await fetch(`${visionBase}/detect`, { 
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confidence_threshold: settings.confidenceThreshold })
+        })
+        
+        if (resp.ok) {
+          const data = await resp.json()
+          if (data.detections && Array.isArray(data.detections)) {
+            const realDetections: DetectedObject[] = data.detections.map((det: any) => ({
+              class: det.class_name || det.class || 'unknown',
+              confidence: det.confidence || 0,
+              bbox: det.bbox || [0, 0, 100, 100],
+              tracked: det.track_id !== undefined
+            }))
+            setDetections(realDetections)
+          }
+        }
+      } catch (error) {
+        console.log('Vision service not available, waiting...')
+        // Don't show mock data - just show empty until real service responds
+      }
+      
+      // Continue polling while streaming
+      if (streaming) {
+        setTimeout(poll, 500) // Poll every 500ms
+      }
+    }
+    
+    poll()
   }
 
   const stopStreaming = () => {
     setStreaming(false)
     setDetections([])
   }
+
+  // Effect to manage polling lifecycle
+  useEffect(() => {
+    if (streaming) {
+      pollDetections()
+    }
+    return () => {
+      // Cleanup handled by streaming state check in poll function
+    }
+  }, [streaming])
 
   const runYoloDetection = async () => {
     const API_BASE = getApiBase()
