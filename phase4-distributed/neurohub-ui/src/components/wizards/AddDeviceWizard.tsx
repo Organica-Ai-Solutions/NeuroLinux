@@ -91,22 +91,12 @@ export function AddDeviceWizard({ isOpen, onClose, onAdded }: AddDeviceWizardPro
       console.error('Discovery failed:', e)
     }
 
-    // Add demo device if none found
-    if (discoveredDevices.length === 0) {
-      setDiscoveredDevices([
-        {
-          id: 'demo-pi5',
-          name: 'NeuroLinux Pi5',
-          ip: '192.168.1.100',
-          platform: 'raspberrypi5',
-          status: 'online',
-          version: '0.5.0'
-        }
-      ])
-    }
-
     setDiscovering(false)
-    setStatusMessage('Discovery complete!')
+    if (discoveredDevices.length === 0) {
+      setStatusMessage('No devices found. Try manual entry or check network.')
+    } else {
+      setStatusMessage('Discovery complete!')
+    }
   }
 
   const handleAdd = async () => {
