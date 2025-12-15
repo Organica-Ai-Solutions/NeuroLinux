@@ -103,6 +103,8 @@ export default function CameraPage() {
 
   const [error, setError] = useState<string | null>(null)
   const [visionServiceRunning, setVisionServiceRunning] = useState(false)
+  const [visionServiceAvailable, setVisionServiceAvailable] = useState(false)
+  const [streamError, setStreamError] = useState(false)
   const streamingRef = useRef(false)
 
   const fetchStatus = async () => {
@@ -112,12 +114,14 @@ export default function CameraPage() {
       const healthResp = await fetch(`${VISION_BASE}/health`, { signal: AbortSignal.timeout(3000) })
       if (!healthResp.ok) throw new Error('Vision service not responding')
       
+      setVisionServiceAvailable(true)
+      
       // Get full status
       const statusResp = await fetch(`${VISION_BASE}/status`, { signal: AbortSignal.timeout(3000) })
       const data = await statusResp.json()
       
       setStatus({
-        detected: data.camera_open || false,
+        detected: data.camera_open || data.cv2_available || false,
         device: data.cv2_available ? '/dev/video0' : null,
         model: data.model_type || null,
         streaming: data.running || false,
@@ -126,9 +130,12 @@ export default function CameraPage() {
       })
       setVisionServiceRunning(data.running || false)
       setError(null)
+      setStreamError(false)
     } catch (err) {
       console.error("Failed to fetch camera status:", err)
-      setError('Vision service not available on port 8004. Start it with: python vision_service.py')
+      setVisionServiceAvailable(false)
+      setVisionServiceRunning(false)
+      setError('Vision service not available on port 8004')
       setStatus(null)
     } finally {
       setLoading(false)
@@ -194,9 +201,13 @@ export default function CameraPage() {
   }
 
   const startStreaming = async () => {
+    setStreamError(false)
     // First ensure vision service is running
     if (!visionServiceRunning) {
       await startVisionService()
+      // Wait a moment for service to start
+      await new Promise(r => setTimeout(r, 1000))
+      await fetchStatus()
     }
     setStreaming(true)
     streamingRef.current = true
@@ -324,20 +335,28 @@ export default function CameraPage() {
             Pi Camera with YOLO detection and WALDO tracking
           </p>
         </div>
-        <div className="flex gap-2">
-          <Badge variant={visionServiceRunning ? "default" : "secondary"}>
-            {visionServiceRunning ? "Service Running" : "Service Stopped"}
+        <div className="flex gap-2 flex-wrap">
+          <Badge variant={visionServiceAvailable ? (visionServiceRunning ? "default" : "secondary") : "destructive"}>
+            {!visionServiceAvailable ? "Service Unavailable" : visionServiceRunning ? "Service Running" : "Service Stopped"}
           </Badge>
-          <Badge variant={status?.detected ? "default" : "destructive"}>
-            {status?.detected ? "Camera Online" : "Camera Offline"}
-          </Badge>
-          {!visionServiceRunning ? (
-            <Button size="sm" onClick={startVisionService}>
-              <Play className="mr-2 h-4 w-4" /> Start Service
-            </Button>
+          {visionServiceAvailable && (
+            <Badge variant={status?.detected ? "default" : "secondary"}>
+              {status?.detected ? "Camera Online" : "Camera Offline"}
+            </Badge>
+          )}
+          {visionServiceAvailable ? (
+            !visionServiceRunning ? (
+              <Button size="sm" onClick={startVisionService}>
+                <Play className="mr-2 h-4 w-4" /> Start Service
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={stopVisionService}>
+                <Square className="mr-2 h-4 w-4" /> Stop Service
+              </Button>
+            )
           ) : (
-            <Button variant="outline" size="sm" onClick={stopVisionService}>
-              <Square className="mr-2 h-4 w-4" /> Stop Service
+            <Button size="sm" variant="outline" onClick={fetchStatus}>
+              <RefreshCw className="mr-2 h-4 w-4" /> Check Connection
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={fetchStatus}>
@@ -363,7 +382,27 @@ export default function CameraPage() {
       )}
 
       {/* Service Status Card */}
-      {!visionServiceRunning && !loading && (
+      {!visionServiceAvailable && !loading && (
+        <Card className="border-red-500/50 bg-red-500/10">
+          <CardContent className="flex items-center gap-3 py-4">
+            <VideoOff className="h-5 w-5 text-red-500" />
+            <div className="flex-1">
+              <p className="text-sm text-red-400 font-medium">Vision Service Not Available</p>
+              <p className="text-xs text-red-300">
+                Cannot connect to vision service on port 8004. Start it on your NeuroLinux device:
+              </p>
+              <code className="text-xs text-red-200 bg-red-900/30 px-2 py-1 rounded mt-1 inline-block">
+                python /opt/neurolinux/vision_service.py
+              </code>
+            </div>
+            <Button size="sm" variant="outline" onClick={fetchStatus}>
+              <RefreshCw className="mr-2 h-4 w-4" /> Retry Connection
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {visionServiceAvailable && !visionServiceRunning && !loading && (
         <Card className="border-yellow-500/50 bg-yellow-500/10">
           <CardContent className="flex items-center gap-3 py-4">
             <Camera className="h-5 w-5 text-yellow-500" />
@@ -414,33 +453,31 @@ export default function CameraPage() {
                   {streaming ? (
                     <>
                       {/* Real MJPEG Stream from Pi Camera */}
-                      <img 
-                        src={`${getVisionBase()}/stream`}
-                        alt="Live Camera Feed"
-                        className="w-full h-full object-contain"
-                        onError={(e) => {
-                          const img = e.target as HTMLImageElement;
-                          img.style.display = 'none';
-                          // Show error overlay
-                          const parent = img.parentElement;
-                          if (parent && !parent.querySelector('.stream-error')) {
-                            const errorDiv = document.createElement('div');
-                            errorDiv.className = 'stream-error absolute inset-0 flex flex-col items-center justify-center text-center p-4';
-                            errorDiv.innerHTML = `
-                              <div class="text-red-500 text-6xl mb-4">📷</div>
-                              <div class="text-white text-lg font-bold mb-2">Camera Stream Unavailable</div>
-                              <div class="text-gray-400 text-sm max-w-md">
-                                The Pi Camera 3 is detected but experiencing I/O errors.<br/>
-                                <span class="text-yellow-500">Check the ribbon cable connection.</span>
-                              </div>
-                            `;
-                            parent.appendChild(errorDiv);
-                          }
-                        }}
-                        onLoad={(e) => {
-                          (e.target as HTMLImageElement).style.display = 'block';
-                        }}
-                      />
+                      {!streamError ? (
+                        <img 
+                          src={`${getVisionBase()}/stream?t=${Date.now()}`}
+                          alt="Live Camera Feed"
+                          className="w-full h-full object-contain"
+                          onError={() => setStreamError(true)}
+                          onLoad={() => setStreamError(false)}
+                        />
+                      ) : (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 bg-black">
+                          <VideoOff className="h-16 w-16 text-red-500 mb-4" />
+                          <p className="text-white text-lg font-bold mb-2">Camera Stream Unavailable</p>
+                          <p className="text-gray-400 text-sm max-w-md mb-4">
+                            Vision service is not streaming. Make sure the camera is connected and the service is started.
+                          </p>
+                          <div className="flex gap-2">
+                            <Button size="sm" onClick={startVisionService}>
+                              <Play className="mr-2 h-4 w-4" /> Start Service
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => { setStreamError(false); fetchStatus(); }}>
+                              <RefreshCw className="mr-2 h-4 w-4" /> Retry
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                       <div className="absolute top-2 left-2 bg-red-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
                         <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
                         LIVE • {settings.resolution} @ {settings.fps}fps
