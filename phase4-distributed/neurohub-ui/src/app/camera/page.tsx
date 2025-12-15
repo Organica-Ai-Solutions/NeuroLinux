@@ -202,11 +202,12 @@ export default function CameraPage() {
 
   const startStreaming = async () => {
     setStreamError(false)
+    setDetections([]) // Clear any stale detections
     // First ensure vision service is running
     if (!visionServiceRunning) {
       await startVisionService()
       // Wait a moment for service to start
-      await new Promise(r => setTimeout(r, 1000))
+      await new Promise(r => setTimeout(r, 2000))
       await fetchStatus()
     }
     setStreaming(true)
@@ -482,24 +483,12 @@ export default function CameraPage() {
                         <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
                         LIVE • {settings.resolution} @ {settings.fps}fps
                       </div>
-                      {/* Detection overlays - these come from the stream with YOLO */}
-                      {detections.map((det, i) => (
-                        <div
-                          key={i}
-                          className="absolute border-2 border-green-500"
-                          style={{
-                            left: det.bbox[0],
-                            top: det.bbox[1],
-                            width: det.bbox[2],
-                            height: det.bbox[3],
-                          }}
-                        >
-                          <span className="absolute -top-6 left-0 bg-green-500 text-black text-xs px-1 rounded">
-                            {det.class} {(det.confidence * 100).toFixed(0)}%
-                            {det.tracked && " 🎯"}
-                          </span>
+                      {/* Detection count indicator - detections are drawn on the stream by vision service */}
+                      {detections.length > 0 && (
+                        <div className="absolute top-2 right-2 bg-green-600 text-white text-xs px-2 py-1 rounded">
+                          {detections.length} objects detected
                         </div>
-                      ))}
+                      )}
                     </>
                   ) : snapshotUrl ? (
                     <img ref={imgRef} src={snapshotUrl} alt="Snapshot" className="w-full h-full object-contain" onError={() => setSnapshotUrl(null)} />
