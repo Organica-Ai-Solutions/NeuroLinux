@@ -24,77 +24,32 @@ interface PackageInfo {
   category: string
 }
 
-const defaultPackages: PackageInfo[] = [
-  { 
-    name: 'nis-vision-agent', 
-    version: '4.0.0', 
-    description: 'YOLO + WALDO vision processing agent',
-    downloads: 1234,
-    stars: 45,
-    installed: true,
-    category: 'agent'
-  },
-  { 
-    name: 'nis-robotics-agent', 
-    version: '4.0.0', 
-    description: 'TMR + Inverse Kinematics motor control',
-    downloads: 987,
-    stars: 38,
-    installed: true,
-    category: 'agent'
-  },
-  { 
-    name: 'nis-voice-agent', 
-    version: '3.2.0', 
-    description: 'Multi-speaker voice synthesis',
-    downloads: 756,
-    stars: 29,
-    installed: false,
-    category: 'agent'
-  },
-  { 
-    name: 'nis-memory-enhanced', 
-    version: '4.0.0', 
-    description: 'Persistent conversation intelligence',
-    downloads: 543,
-    stars: 22,
-    installed: true,
-    category: 'module'
-  },
-  { 
-    name: 'nis-physics-validator', 
-    version: '2.1.0', 
-    description: 'PINN physics validation module',
-    downloads: 321,
-    stars: 15,
-    installed: false,
-    category: 'module'
-  },
-  { 
-    name: 'nis-can-bridge', 
-    version: '4.0.1', 
-    description: 'Arduino CAN bus communication bridge',
-    downloads: 892,
-    stars: 31,
-    installed: true,
-    category: 'hardware'
-  },
-  { 
-    name: 'nis-camera-agent', 
-    version: '4.0.0', 
-    description: 'Pi Camera 3 integration with streaming',
-    downloads: 1567,
-    stars: 52,
-    installed: true,
-    category: 'hardware'
-  },
-]
-
 export default function NeuroStorePage() {
-  const [packages, setPackages] = useState<PackageInfo[]>(defaultPackages)
+  const [packages, setPackages] = useState<PackageInfo[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [installing, setInstalling] = useState<string | null>(null)
   const [filter, setFilter] = useState<string>('all')
+  const [loading, setLoading] = useState(true)
+
+  // Fetch packages from API
+  useEffect(() => {
+    const fetchPackages = async () => {
+      try {
+        const API_BASE = getApiBase()
+        const resp = await fetch(`${API_BASE}/v4/packages`, { signal: AbortSignal.timeout(5000) })
+        if (resp.ok) {
+          const data = await resp.json()
+          setPackages(data)
+        }
+      } catch (error) {
+        console.error('Failed to fetch packages:', error)
+        // Show empty state instead of mock data
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchPackages()
+  }, [])
 
   const filteredPackages = packages.filter(pkg => {
     const matchesSearch = pkg.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -111,12 +66,25 @@ export default function NeuroStorePage() {
 
   const handleInstall = async (pkgName: string) => {
     setInstalling(pkgName)
-    // Simulate installation
-    await new Promise(resolve => setTimeout(resolve, 1500))
-    setPackages(prev => prev.map(p => 
-      p.name === pkgName ? { ...p, installed: !p.installed } : p
-    ))
-    setInstalling(null)
+    try {
+      const API_BASE = getApiBase()
+      const pkg = packages.find(p => p.name === pkgName)
+      const action = pkg?.installed ? 'uninstall' : 'install'
+      const resp = await fetch(`${API_BASE}/v4/packages/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ package: pkgName })
+      })
+      if (resp.ok) {
+        setPackages(prev => prev.map(p => 
+          p.name === pkgName ? { ...p, installed: !p.installed } : p
+        ))
+      }
+    } catch (error) {
+      console.error('Failed to install package:', error)
+    } finally {
+      setInstalling(null)
+    }
   }
 
   return (

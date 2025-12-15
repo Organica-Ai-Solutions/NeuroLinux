@@ -77,36 +77,6 @@ interface TrainingStatus {
   }
 }
 
-const availableModels: ModelInfo[] = [
-  {
-    name: "BitNet b1.58 700M",
-    size: "~350MB",
-    memory: "44MB RAM",
-    parameters: "700M",
-    downloaded: false,
-    active: false,
-    version: "1.0.0"
-  },
-  {
-    name: "BitNet b1.58 1.3B",
-    size: "~650MB",
-    memory: "81MB RAM",
-    parameters: "1.3B",
-    downloaded: true,
-    active: true,
-    version: "1.0.0"
-  },
-  {
-    name: "BitNet b1.58 3B",
-    size: "~1.5GB",
-    memory: "188MB RAM",
-    parameters: "3B",
-    downloaded: false,
-    active: false,
-    version: "1.0.0"
-  }
-]
-
 interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
@@ -114,7 +84,7 @@ interface ChatMessage {
 }
 
 export default function ModelsPage() {
-  const [models, setModels] = useState<ModelInfo[]>(availableModels)
+  const [models, setModels] = useState<ModelInfo[]>([])
   const [offlineMode, setOfflineMode] = useState(false)
   const [trainingStatus, setTrainingStatus] = useState<TrainingStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -127,14 +97,31 @@ export default function ModelsPage() {
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    fetchModels()
     fetchTrainingStatus()
     fetchBitnetStatus()
     const interval = setInterval(() => {
+      fetchModels()
       fetchTrainingStatus()
       fetchBitnetStatus()
     }, 10000)
     return () => clearInterval(interval)
   }, [])
+
+  const fetchModels = async () => {
+    try {
+      const API_BASE = getApiBase()
+      const resp = await fetch(`${API_BASE}/v4/models`, { signal: AbortSignal.timeout(5000) })
+      if (resp.ok) {
+        const data = await resp.json()
+        setModels(data)
+      }
+    } catch (e) {
+      console.error('Failed to fetch models:', e)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })

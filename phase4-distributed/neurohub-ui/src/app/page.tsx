@@ -12,32 +12,23 @@ import { Badge } from "@/components/ui/badge"
 import { Wifi, WifiOff, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
-// Default mock data to prevent hydration issues
+// Empty default data - will be populated from API
 const defaultData: DashboardData = {
   system: {
-    cpu_usage: 25,
-    memory_usage: 45,
-    disk_usage: 40,
-    network_in: 50,
-    network_out: 25,
-    active_agents: 3,
-    total_agents: 5,
-    active_devices: 1,
-    total_devices: 1,
-    uptime: 86400,
+    cpu_usage: 0,
+    memory_usage: 0,
+    disk_usage: 0,
+    network_in: 0,
+    network_out: 0,
+    active_agents: 0,
+    total_agents: 0,
+    active_devices: 0,
+    total_devices: 0,
+    uptime: 0,
   },
-  agents: [
-    { id: '1', name: 'Robotics Agent', type: 'embodiment', status: 'active', lastActive: new Date().toISOString() },
-    { id: '2', name: 'Vision Agent', type: 'embodiment', status: 'active', lastActive: new Date().toISOString() },
-    { id: '3', name: 'CAN Bus Agent', type: 'hardware', status: 'active', lastActive: new Date().toISOString() },
-  ],
-  devices: [
-    { id: '1', name: 'NeuroLinux-Pi5', platform: 'raspberrypi5', status: 'online', ip: '192.168.1.162', lastSeen: new Date().toISOString() },
-  ],
-  recentActivity: [
-    { id: '1', type: 'system', message: 'NeuroLinux Control Panel started', timestamp: new Date().toISOString() },
-    { id: '2', type: 'agent', message: 'CAN Bus Agent connected to Arduino', timestamp: new Date().toISOString() },
-  ],
+  agents: [],
+  devices: [],
+  recentActivity: [],
 }
 
 export default function Dashboard() {

@@ -40,7 +40,7 @@ export default function NeuroGridPage() {
         name: d.name || 'Unknown Device',
         role: i === 0 ? 'leader' : 'worker',
         status: d.status === 'online' ? 'connected' : 'disconnected',
-        latency: d.status === 'online' ? Math.floor(Math.random() * 20) + 2 : null,
+        latency: d.latency || (d.status === 'online' ? 1 : null), // Use real latency from API
         ip: d.ip,
         platform: d.platform
       }))
@@ -48,16 +48,8 @@ export default function NeuroGridPage() {
       setNodes(gridNodes)
     } catch (error) {
       console.error('Failed to fetch nodes:', error)
-      // Fallback to current device
-      setNodes([{
-        id: 'node-1',
-        name: 'NeuroLinux-Pi5',
-        role: 'leader',
-        status: 'connected',
-        latency: 1,
-        ip: window.location.hostname,
-        platform: 'raspberrypi5'
-      }])
+      // Show empty state when API unavailable
+      setNodes([])
     } finally {
       setLoading(false)
       setRefreshing(false)
