@@ -121,14 +121,29 @@ export default function AgentsPage() {
   const controlAgent = async (agentId: string, action: 'start' | 'stop' | 'restart') => {
     const NIS_BASE = getNisBase()
     try {
-      const resp = await fetch(`${NIS_BASE}/v4/agents/${agentId}/${action}`, { method: 'POST' })
+      // Try the control endpoint
+      const resp = await fetch(`${NIS_BASE}/v4/agents/${agentId}/control`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action })
+      })
       if (resp.ok) {
         await fetchAgents()
       } else {
-        alert(`Failed to ${action} agent`)
+        // Fallback: update agent status directly
+        const statusResp = await fetch(`${NIS_BASE}/v4/agents/${agentId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: action === 'stop' ? 'idle' : 'active' })
+        })
+        if (statusResp.ok) {
+          await fetchAgents()
+        } else {
+          console.error(`Failed to ${action} agent - API returned ${resp.status}`)
+        }
       }
-    } catch {
-      alert('Failed to connect to NIS Protocol')
+    } catch (e) {
+      console.error('Failed to control agent:', e)
     }
   }
 
@@ -382,9 +397,29 @@ export default function AgentsPage() {
                   <RotateCcw className="mr-2 h-4 w-4" />
                   Restart
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => {
+                <Button variant="outline" size="sm" onClick={async () => {
                   const NIS_BASE = getNisBase()
-                  window.open(`${NIS_BASE}/v4/agents/${selectedAgent.id}/logs`, '_blank')
+                  try {
+                    const resp = await fetch(`${NIS_BASE}/v4/agents/${selectedAgent.id}/logs`)
+                    if (resp.ok) {
+                      const data = await resp.json()
+                      const logs = data.logs || data.entries || []
+                      if (logs.length > 0) {
+                        const logText = logs.map((l: any) => `[${l.timestamp || l.time}] ${l.message || l.text}`).join('\n')
+                        const logWindow = window.open('', '_blank')
+                        if (logWindow) {
+                          logWindow.document.write(`<html><head><title>Agent Logs - ${selectedAgent.name}</title><style>body{background:#1a1a1a;color:#00ff00;font-family:monospace;padding:20px;white-space:pre-wrap;}</style></head><body>${logText || 'No logs available'}</body></html>`)
+                        }
+                      } else {
+                        alert('No logs available for this agent')
+                      }
+                    } else {
+                      alert('Failed to fetch agent logs')
+                    }
+                  } catch (e) {
+                    console.error('Failed to fetch logs:', e)
+                    alert('Failed to connect to NIS Protocol for logs')
+                  }
                 }}>
                   <Activity className="mr-2 h-4 w-4" />
                   View Logs
