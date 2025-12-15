@@ -72,6 +72,99 @@ class AggregationStrategy(str, Enum):
 
 
 @dataclass
+class TrustScore:
+    """
+    Probabilistic trust scoring for federation nodes.
+    
+    Trust is earned through consistent, verifiable behavior - not identity alone.
+    Based on NeuroLinux Federation Principles doctrine.
+    """
+    base_trust: float = 0.5  # Start neutral
+    uptime_score: float = 0.5
+    consistency_score: float = 0.5
+    quality_score: float = 0.5
+    safety_score: float = 1.0
+    observations: int = 0
+    divergence_count: int = 0
+    last_updated: str = field(default_factory=lambda: datetime.utcnow().isoformat())
+    
+    # TTL for trust score (1 hour)
+    TTL_SECONDS: int = 3600
+    
+    def update_from_observation(self, peer_consensus: float, local_value: float):
+        """Bayesian update based on divergence from peer consensus."""
+        divergence = abs(peer_consensus - local_value)
+        self.observations += 1
+        
+        if divergence < 0.1:
+            # Agrees with consensus - increase trust
+            self.consistency_score = min(1.0, self.consistency_score + 0.05)
+        elif divergence > 0.5:
+            # Significant divergence - decrease trust
+            self.consistency_score = max(0.0, self.consistency_score - 0.15)
+            self.divergence_count += 1
+        
+        self.last_updated = datetime.utcnow().isoformat()
+        self._recalculate_base()
+    
+    def update_uptime(self, was_online: bool):
+        """Update uptime score based on availability."""
+        if was_online:
+            self.uptime_score = min(1.0, self.uptime_score + 0.02)
+        else:
+            self.uptime_score = max(0.0, self.uptime_score - 0.1)
+        self._recalculate_base()
+    
+    def update_quality(self, contribution_quality: float):
+        """Update quality score based on contribution quality."""
+        # Exponential moving average
+        alpha = 0.3
+        self.quality_score = alpha * contribution_quality + (1 - alpha) * self.quality_score
+        self._recalculate_base()
+    
+    def _recalculate_base(self):
+        """Recalculate base trust from component scores."""
+        # Weighted combination per Federation Principles
+        self.base_trust = (
+            0.15 * self.uptime_score +
+            0.25 * self.consistency_score +
+            0.20 * self.quality_score +
+            0.25 * self.safety_score +
+            0.15 * min(1.0, self.observations / 100)  # Experience factor
+        )
+    
+    def get_weight(self, context: Dict[str, Any] = None) -> float:
+        """Get context-adjusted trust weight for aggregation."""
+        weight = self.base_trust
+        context = context or {}
+        
+        # Environmental adjustments
+        if context.get("sensor_degraded"):
+            weight *= 0.7
+        if context.get("low_battery"):
+            weight *= 0.9
+        if context.get("safety_critical"):
+            weight *= self.safety_score
+        
+        # Check if trust score is stale
+        try:
+            last_update = datetime.fromisoformat(self.last_updated)
+            age_seconds = (datetime.utcnow() - last_update).total_seconds()
+            if age_seconds > self.TTL_SECONDS:
+                # Stale trust - decay toward neutral
+                decay_factor = min(1.0, age_seconds / (self.TTL_SECONDS * 2))
+                weight = weight * (1 - decay_factor) + 0.5 * decay_factor
+        except:
+            pass
+        
+        return max(0.0, min(1.0, weight))
+    
+    def is_byzantine(self) -> bool:
+        """Check if node shows Byzantine behavior (consistent divergence)."""
+        return self.divergence_count > 5 and self.consistency_score < 0.3
+
+
+@dataclass
 class PeerDevice:
     device_id: str
     address: str
@@ -81,6 +174,19 @@ class PeerDevice:
     training_examples: int = 0
     model_version: str = "1.0.0"
     is_online: bool = True
+    trust: TrustScore = field(default_factory=TrustScore)
+    
+    # Soft state TTL (30 seconds for heartbeat)
+    HEARTBEAT_TTL: int = 30
+    
+    def is_stale(self) -> bool:
+        """Check if peer data is stale (soft state expired)."""
+        try:
+            last_seen = datetime.fromisoformat(self.last_seen)
+            age = (datetime.utcnow() - last_seen).total_seconds()
+            return age > self.HEARTBEAT_TTL
+        except:
+            return True
 
 
 @dataclass
@@ -209,30 +315,82 @@ async def sync_with_peer(peer: PeerDevice) -> bool:
     return False
 
 
-async def aggregate_contributions(round: TrainingRound) -> Dict[str, Any]:
-    """Aggregate training contributions using federated averaging"""
+async def aggregate_contributions(round: TrainingRound, min_contributors: int = 2) -> Dict[str, Any]:
+    """
+    Aggregate training contributions using trust-weighted federated averaging.
+    
+    Per Federation Principles:
+    - Probabilistic trust weights each contribution
+    - Byzantine nodes are excluded
+    - Minimum crowd threshold enforced for privacy
+    """
     if not round.contributions:
         return {"error": "No contributions to aggregate"}
     
-    total_examples = sum(c.get("num_examples", 0) for c in round.contributions.values())
+    # Filter out Byzantine nodes and stale peers
+    valid_contributions = {}
+    excluded_nodes = []
     
-    # Weighted average of quality scores
-    weighted_quality = sum(
-        c.get("quality_score", 0.5) * c.get("num_examples", 1)
-        for c in round.contributions.values()
-    ) / max(total_examples, 1)
+    for device_id, contribution in round.contributions.items():
+        peer = peers.get(device_id)
+        if peer:
+            if peer.trust.is_byzantine():
+                excluded_nodes.append({"device_id": device_id, "reason": "byzantine_behavior"})
+                logger.warning(f"Excluding Byzantine node {device_id} from aggregation")
+                continue
+            if peer.is_stale():
+                excluded_nodes.append({"device_id": device_id, "reason": "stale_data"})
+                continue
+            valid_contributions[device_id] = contribution
+        else:
+            # Unknown peer - include with neutral trust
+            valid_contributions[device_id] = contribution
     
-    # Collect all domains
+    # Enforce minimum crowd threshold (differential privacy requirement)
+    if len(valid_contributions) < min_contributors:
+        return {
+            "error": f"Insufficient contributors: {len(valid_contributions)} < {min_contributors}",
+            "excluded_nodes": excluded_nodes
+        }
+    
+    # Trust-weighted aggregation
+    total_weight = 0.0
+    weighted_examples = 0.0
+    weighted_quality = 0.0
     all_domains = set()
-    for c in round.contributions.values():
-        all_domains.update(c.get("domains", []))
+    trust_scores = {}
+    
+    for device_id, contribution in valid_contributions.items():
+        peer = peers.get(device_id)
+        trust_weight = peer.trust.get_weight() if peer else 0.5
+        num_examples = contribution.get("num_examples", 0)
+        quality = contribution.get("quality_score", 0.5)
+        
+        # Weight by both trust and number of examples
+        combined_weight = trust_weight * num_examples
+        total_weight += combined_weight
+        weighted_examples += num_examples
+        weighted_quality += quality * combined_weight
+        
+        all_domains.update(contribution.get("domains", []))
+        trust_scores[device_id] = trust_weight
+        
+        # Update peer trust based on contribution quality
+        if peer:
+            peer.trust.update_quality(quality)
+    
+    # Compute weighted averages
+    final_quality = weighted_quality / max(total_weight, 1)
     
     return {
-        "total_examples": total_examples,
-        "num_contributors": len(round.contributions),
-        "weighted_quality": weighted_quality,
+        "total_examples": int(weighted_examples),
+        "num_contributors": len(valid_contributions),
+        "excluded_contributors": len(excluded_nodes),
+        "weighted_quality": final_quality,
         "domains_covered": list(all_domains),
-        "aggregation_strategy": "federated_averaging"
+        "aggregation_strategy": "trust_weighted_federated_averaging",
+        "trust_scores": trust_scores,
+        "excluded_nodes": excluded_nodes
     }
 
 
@@ -507,6 +665,96 @@ async def list_local_gradients():
         "device_id": DEVICE_ID,
         "gradients": [asdict(g) for g in local_gradients]
     }
+
+
+@app.get("/federation/trust")
+async def get_trust_scores():
+    """
+    Get trust scores for all peers.
+    
+    Per Federation Principles: Trust is probabilistic, not binary.
+    Nodes are weighted by uptime, consistency, quality, and safety.
+    """
+    trust_data = {}
+    for device_id, peer in peers.items():
+        trust_data[device_id] = {
+            "base_trust": peer.trust.base_trust,
+            "uptime_score": peer.trust.uptime_score,
+            "consistency_score": peer.trust.consistency_score,
+            "quality_score": peer.trust.quality_score,
+            "safety_score": peer.trust.safety_score,
+            "observations": peer.trust.observations,
+            "divergence_count": peer.trust.divergence_count,
+            "is_byzantine": peer.trust.is_byzantine(),
+            "is_stale": peer.is_stale(),
+            "current_weight": peer.trust.get_weight(),
+            "last_updated": peer.trust.last_updated
+        }
+    
+    return {
+        "device_id": DEVICE_ID,
+        "peers": trust_data,
+        "total_peers": len(peers),
+        "trusted_peers": sum(1 for p in peers.values() if p.trust.get_weight() > 0.5),
+        "byzantine_peers": sum(1 for p in peers.values() if p.trust.is_byzantine()),
+        "stale_peers": sum(1 for p in peers.values() if p.is_stale())
+    }
+
+
+@app.post("/federation/trust/{device_id}/report")
+async def report_peer_observation(device_id: str, consensus_value: float, observed_value: float):
+    """
+    Report an observation about a peer for trust scoring.
+    
+    This allows nodes to cross-validate each other's observations
+    and update trust scores based on divergence from consensus.
+    """
+    if device_id not in peers:
+        raise HTTPException(status_code=404, detail="Peer not found")
+    
+    peer = peers[device_id]
+    old_trust = peer.trust.base_trust
+    peer.trust.update_from_observation(consensus_value, observed_value)
+    
+    return {
+        "device_id": device_id,
+        "old_trust": old_trust,
+        "new_trust": peer.trust.base_trust,
+        "divergence": abs(consensus_value - observed_value),
+        "is_byzantine": peer.trust.is_byzantine()
+    }
+
+
+# ============================================================================
+# SOFT STATE CLEANUP (Background Task)
+# ============================================================================
+
+async def cleanup_stale_peers():
+    """
+    Periodically clean up stale peer data.
+    
+    Per Federation Principles: Soft state everywhere.
+    Data expires fast. No device is a single point of truth.
+    """
+    while True:
+        await asyncio.sleep(60)  # Run every minute
+        
+        stale_count = 0
+        for device_id, peer in list(peers.items()):
+            if peer.is_stale():
+                peer.is_online = False
+                peer.trust.update_uptime(False)
+                stale_count += 1
+        
+        if stale_count > 0:
+            logger.info(f"Marked {stale_count} stale peers as offline")
+
+
+@app.on_event("startup")
+async def startup_event():
+    """Start background tasks on startup."""
+    asyncio.create_task(cleanup_stale_peers())
+    logger.info("🌐 Federation Learning Service started with soft-state cleanup")
 
 
 # ============================================================================
