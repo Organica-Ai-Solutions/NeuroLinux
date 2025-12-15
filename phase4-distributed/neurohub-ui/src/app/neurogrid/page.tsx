@@ -23,10 +23,22 @@ interface GridNode {
   platform?: string
 }
 
+interface GridStatus {
+  consensus: string
+  consensus_status: string
+  protocol: string
+  protocol_extra: string
+  current_term: number
+  leader: string
+  committed_index: number
+  applied_index: number
+}
+
 export default function NeuroGridPage() {
   const [nodes, setNodes] = useState<GridNode[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [gridStatus, setGridStatus] = useState<GridStatus | null>(null)
 
   const fetchNodes = async () => {
     try {
@@ -46,6 +58,17 @@ export default function NeuroGridPage() {
       }))
       
       setNodes(gridNodes)
+      
+      // Fetch grid status
+      try {
+        const statusResp = await fetch(`${API_BASE}/v4/grid/status`)
+        if (statusResp.ok) {
+          const statusData = await statusResp.json()
+          setGridStatus(statusData)
+        }
+      } catch {
+        // Grid status not available
+      }
     } catch (error) {
       console.error('Failed to fetch nodes:', error)
       // Show empty state when API unavailable
@@ -114,8 +137,8 @@ export default function NeuroGridPage() {
             <Shield className="h-4 w-4 text-green-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-500">Raft</div>
-            <p className="text-xs text-muted-foreground">Leader elected</p>
+            <div className="text-2xl font-bold text-green-500">{gridStatus?.consensus || '--'}</div>
+            <p className="text-xs text-muted-foreground">{gridStatus?.consensus_status || 'Loading...'}</p>
           </CardContent>
         </Card>
         <Card>
@@ -134,8 +157,8 @@ export default function NeuroGridPage() {
             <Globe className="h-4 w-4 text-blue-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">libp2p</div>
-            <p className="text-xs text-muted-foreground">+ ZeroMQ</p>
+            <div className="text-2xl font-bold">{gridStatus?.protocol || '--'}</div>
+            <p className="text-xs text-muted-foreground">{gridStatus?.protocol_extra || ''}</p>
           </CardContent>
         </Card>
       </div>
@@ -186,19 +209,19 @@ export default function NeuroGridPage() {
           <CardContent className="space-y-4">
             <div className="flex justify-between">
               <span>Current Term</span>
-              <span className="font-mono">42</span>
+              <span className="font-mono">{gridStatus?.current_term ?? '--'}</span>
             </div>
             <div className="flex justify-between">
               <span>Leader</span>
-              <span className="font-mono">Hub-Server</span>
+              <span className="font-mono">{gridStatus?.leader || '--'}</span>
             </div>
             <div className="flex justify-between">
               <span>Committed Index</span>
-              <span className="font-mono">1,247</span>
+              <span className="font-mono">{gridStatus?.committed_index?.toLocaleString() ?? '--'}</span>
             </div>
             <div className="flex justify-between">
-              <span>Last Heartbeat</span>
-              <span className="font-mono">2ms ago</span>
+              <span>Applied Index</span>
+              <span className="font-mono">{gridStatus?.applied_index?.toLocaleString() ?? '--'}</span>
             </div>
           </CardContent>
         </Card>
@@ -209,22 +232,24 @@ export default function NeuroGridPage() {
             <CardDescription>Inter-node communication</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex justify-between">
-              <span>Messages/sec</span>
-              <span className="font-mono">1,234</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Queue Depth</span>
-              <span className="font-mono">12</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Dropped</span>
-              <span className="font-mono text-green-500">0</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Protocol</span>
-              <span className="font-mono">ZeroMQ</span>
-            </div>
+            {nodes.length > 0 ? (
+              <>
+                <div className="flex justify-between">
+                  <span>Active Nodes</span>
+                  <span className="font-mono">{connectedNodes.length}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Total Messages</span>
+                  <span className="font-mono">--</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Protocol</span>
+                  <span className="font-mono">{gridStatus?.protocol || '--'}</span>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">No nodes connected</p>
+            )}
           </CardContent>
         </Card>
       </div>
