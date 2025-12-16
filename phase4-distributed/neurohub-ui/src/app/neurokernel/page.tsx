@@ -84,11 +84,14 @@ export default function NeuroKernelPage() {
     setChatResponse("Thinking...")
     
     try {
-      const resp = await fetch(`${API_BASE}/v4/nis/chat?message=${encodeURIComponent(chatMessage)}`, {
-        method: 'POST'
+      // Use the correct /chat endpoint with JSON body
+      const resp = await fetch(`${API_BASE}/chat/simple`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: chatMessage })
       })
       const data = await resp.json()
-      setChatResponse(data.response || data.error || JSON.stringify(data))
+      setChatResponse(data.response || data.content || data.error || JSON.stringify(data))
     } catch (error) {
       setChatResponse("Error: Could not reach NIS Protocol")
     } finally {
@@ -96,21 +99,36 @@ export default function NeuroKernelPage() {
     }
   }
 
+  const [taskResult, setTaskResult] = useState<string>("")
+
   const createTask = async () => {
     if (!taskGoal.trim()) return
     setLoading(true)
+    setTaskResult("Processing task...")
     
     try {
-      const resp = await fetch(`${API_BASE}/v4/nis/autonomous/task?goal=${encodeURIComponent(taskGoal)}&max_steps=10`, {
-        method: 'POST'
+      // Use the unified chat endpoint for task execution
+      const resp = await fetch(`${API_BASE}/unified/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          message: taskGoal,
+          mode: 'autonomous',
+          max_iterations: 5
+        })
       })
       const data = await resp.json()
-      alert(data.task_id ? `Task created: ${data.task_id}` : JSON.stringify(data))
+      if (data.response) {
+        setTaskResult(data.response)
+      } else if (data.result) {
+        setTaskResult(typeof data.result === 'string' ? data.result : JSON.stringify(data.result, null, 2))
+      } else {
+        setTaskResult(JSON.stringify(data, null, 2))
+      }
     } catch (error) {
-      alert("Error creating task")
+      setTaskResult("Error: Could not execute task")
     } finally {
       setLoading(false)
-      setTaskGoal("")
     }
   }
 
@@ -131,16 +149,28 @@ export default function NeuroKernelPage() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={async () => {
-            await fetch(`${API_BASE}/v4/nis/chat?message=stop%20neurolinux-core`, { method: 'POST' })
-            alert('Pause command sent')
+            try {
+              await fetch(`${API_BASE}/chat/simple`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: 'pause all agents' })
+              })
+              alert('Pause command sent')
+            } catch { alert('Failed to send command') }
           }}>
             <Pause className="mr-2 h-4 w-4" />
             Pause All
           </Button>
           <Button variant="outline" onClick={async () => {
-            await fetch(`${API_BASE}/v4/nis/chat?message=restart%20neurolinux-core`, { method: 'POST' })
-            alert('Restart command sent - refreshing...')
-            setTimeout(() => window.location.reload(), 2000)
+            try {
+              await fetch(`${API_BASE}/chat/simple`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: 'restart all agents' })
+              })
+              alert('Restart command sent - refreshing...')
+              setTimeout(() => window.location.reload(), 2000)
+            } catch { alert('Failed to send command') }
           }}>
             <RotateCcw className="mr-2 h-4 w-4" />
             Restart
@@ -252,12 +282,18 @@ export default function NeuroKernelPage() {
               placeholder="Enter task goal (e.g., 'Analyze system performance')"
               value={taskGoal}
               onChange={(e) => setTaskGoal(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && createTask()}
             />
             <Button onClick={createTask} disabled={loading}>
               <Play className="h-4 w-4 mr-2" />
-              Run
+              {loading ? 'Running...' : 'Run'}
             </Button>
           </div>
+          {taskResult && (
+            <div className="p-4 bg-muted rounded-lg border-l-4 border-yellow-500 max-h-64 overflow-auto">
+              <p className="text-sm whitespace-pre-wrap font-mono">{taskResult}</p>
+            </div>
+          )}
         </CardContent>
       </Card>
 
