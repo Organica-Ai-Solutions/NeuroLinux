@@ -40,11 +40,11 @@ class NeuroLinuxPanel:
         self.running = True
         self.selected_service = 0
         self.services = [
-            {"name": "neurolinux-core", "type": "systemd", "display": "NeuroLinux Core"},
-            {"name": "neurohub-ui", "type": "systemd", "display": "NeuroHub UI"},
+            {"name": "nis-protocol", "type": "systemd", "display": "NIS Protocol API"},
             {"name": "docker", "type": "systemd", "display": "Docker Engine"},
-            {"name": "neurolinux", "type": "docker", "display": "NIS Protocol (Docker)"},
+            {"name": "neurolinux", "type": "docker", "display": "NeuroLinux Container"},
             {"name": "neurolinux-redis", "type": "docker", "display": "Redis (Docker)"},
+            {"name": "ssh", "type": "systemd", "display": "SSH Server"},
         ]
         self.selected_agent = 0
         self.agents_list = []
@@ -863,28 +863,24 @@ class NeuroLinuxPanel:
                 pass
                 
     def take_snapshot(self):
-        """Take a camera snapshot via API or direct command"""
+        """Take a camera snapshot via direct command (most reliable on Pi)"""
         curses.endwin()
         
-        # Try API first
-        if HAS_REQUESTS:
-            try:
-                resp = requests.post("http://localhost:8080/v4/camera/snapshot", timeout=10)
-                data = resp.json()
-                if data.get('success'):
-                    print(f"Snapshot saved: {data.get('path', '/tmp/snapshot.jpg')}")
-                    time.sleep(2)
-                    self.stdscr = curses.initscr()
-                    return
-            except:
-                pass
-        
-        # Fallback to direct command
+        # Use direct rpicam-still command - most reliable
+        print("Taking snapshot...")
         result = subprocess.run(["rpicam-still", "-o", "/tmp/snapshot.jpg", "-t", "1000"], capture_output=True)
         if result.returncode == 0:
             print("Snapshot saved to /tmp/snapshot.jpg")
+            # Try to open with image viewer
+            subprocess.run(["xdg-open", "/tmp/snapshot.jpg"], 
+                          start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:
-            print(f"Error: {result.stderr.decode() if result.stderr else 'Camera not available'}")
+            # Try libcamera-still as fallback
+            result = subprocess.run(["libcamera-still", "-o", "/tmp/snapshot.jpg", "-t", "1000"], capture_output=True)
+            if result.returncode == 0:
+                print("Snapshot saved to /tmp/snapshot.jpg")
+            else:
+                print(f"Error: Camera not available or not configured")
         time.sleep(2)
         self.stdscr = curses.initscr()
         
