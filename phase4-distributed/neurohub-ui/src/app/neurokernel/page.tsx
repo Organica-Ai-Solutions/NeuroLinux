@@ -84,14 +84,12 @@ export default function NeuroKernelPage() {
     setChatResponse("Thinking...")
     
     try {
-      // Use the correct /chat endpoint with JSON body
-      const resp = await fetch(`${API_BASE}/chat/simple`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: chatMessage })
+      // Use the v4 NIS chat endpoint with query parameter
+      const resp = await fetch(`${API_BASE}/v4/nis/chat?message=${encodeURIComponent(chatMessage)}`, {
+        method: 'POST'
       })
       const data = await resp.json()
-      setChatResponse(data.response || data.content || data.error || JSON.stringify(data))
+      setChatResponse(data.response || data.content || data.result || data.error || JSON.stringify(data))
     } catch (error) {
       setChatResponse("Error: Could not reach NIS Protocol")
     } finally {
@@ -107,21 +105,17 @@ export default function NeuroKernelPage() {
     setTaskResult("Processing task...")
     
     try {
-      // Use the unified chat endpoint for task execution
-      const resp = await fetch(`${API_BASE}/unified/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          message: taskGoal,
-          mode: 'autonomous',
-          max_iterations: 5
-        })
+      // Use the v4 NIS autonomous task endpoint with query parameters
+      const resp = await fetch(`${API_BASE}/v4/nis/autonomous/task?goal=${encodeURIComponent(taskGoal)}&max_steps=5`, {
+        method: 'POST'
       })
       const data = await resp.json()
       if (data.response) {
         setTaskResult(data.response)
       } else if (data.result) {
         setTaskResult(typeof data.result === 'string' ? data.result : JSON.stringify(data.result, null, 2))
+      } else if (data.task_id) {
+        setTaskResult(`Task created: ${data.task_id}\nStatus: ${data.status || 'pending'}`)
       } else {
         setTaskResult(JSON.stringify(data, null, 2))
       }
@@ -150,10 +144,10 @@ export default function NeuroKernelPage() {
         <div className="flex gap-2">
           <Button variant="outline" onClick={async () => {
             try {
-              await fetch(`${API_BASE}/chat/simple`, {
+              await fetch(`${API_BASE}/v4/agentic/command`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: 'pause all agents' })
+                body: JSON.stringify({ command: 'pause_all' })
               })
               alert('Pause command sent')
             } catch { alert('Failed to send command') }
@@ -163,10 +157,10 @@ export default function NeuroKernelPage() {
           </Button>
           <Button variant="outline" onClick={async () => {
             try {
-              await fetch(`${API_BASE}/chat/simple`, {
+              await fetch(`${API_BASE}/v4/agentic/command`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: 'restart all agents' })
+                body: JSON.stringify({ command: 'restart_all' })
               })
               alert('Restart command sent - refreshing...')
               setTimeout(() => window.location.reload(), 2000)
