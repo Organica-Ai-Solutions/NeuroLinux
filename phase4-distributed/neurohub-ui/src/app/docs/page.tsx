@@ -37,7 +37,7 @@ export default function DocsPage() {
             </CardHeader>
             <CardContent className="prose prose-sm dark:prose-invert max-w-none">
               <h3>1. Connect to Your Device</h3>
-              <p>Access the NeuroHub UI at <code>http://NeuroLinux.local:3000</code> or use the device's IP address.</p>
+              <p>Access the NeuroHub UI at <code>http://NeuroLinux.local:3000</code> or use the device&apos;s IP address.</p>
               
               <h3>2. Check System Status</h3>
               <p>The Dashboard shows real-time system health including CPU, memory, temperature, and connected hardware.</p>
@@ -353,7 +353,7 @@ export default function DocsPage() {
               <h3>⚠️ Emergency Stop</h3>
               <p>Always know how to stop the robot immediately:</p>
               <ul>
-                <li>Voice: Say "emergency stop" or "e-stop"</li>
+                <li>Voice: Say &quot;emergency stop&quot; or &quot;e-stop&quot;</li>
                 <li>Chat: Type <code>emergency stop</code></li>
                 <li>UI: Click the red E-STOP button on Safety page</li>
                 <li>Hardware: Physical kill switch (if installed)</li>

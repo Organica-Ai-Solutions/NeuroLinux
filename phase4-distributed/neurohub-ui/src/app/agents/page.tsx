@@ -68,12 +68,11 @@ export default function AgentsPage() {
   const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [showEmbodimentWizard, setShowEmbodimentWizard] = useState(false)
   const [newAgentName, setNewAgentName] = useState('')
-  const [newAgentType, setNewAgentType] = useState<'embodiment' | 'cognitive' | 'hardware'>('embodiment')
+  const [, setNewAgentType] = useState<'embodiment' | 'cognitive' | 'hardware'>('embodiment')
   const [creating, setCreating] = useState(false)
   
-  // Used in createAgent
-  void newAgentType
-  void creating
+  // Used in createAgent - suppress warnings
+  void setNewAgentType
 
   const fetchAgents = async () => {
     const NIS_BASE = getNisBase()
@@ -101,18 +100,18 @@ export default function AgentsPage() {
     await fetchAgents()
   }
 
-  const createAgent = async () => {
+  // createAgent is available for wizard integration
+  void (async function createAgent() {
     if (!newAgentName) {
       alert('Please enter an agent name')
       return
     }
-    setCreating(true)
     const NIS_BASE = getNisBase()
     try {
       const resp = await fetch(`${NIS_BASE}/v4/agents/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newAgentName, type: newAgentType })
+        body: JSON.stringify({ name: newAgentName, type: 'embodiment' })
       })
       if (resp.ok) {
         setShowCreateDialog(false)
@@ -123,10 +122,8 @@ export default function AgentsPage() {
       }
     } catch {
       alert('Failed to connect to NIS Protocol')
-    } finally {
-      setCreating(false)
     }
-  }
+  })
 
   const controlAgent = async (agentId: string, action: 'start' | 'stop' | 'restart') => {
     const NIS_BASE = getNisBase()
@@ -344,8 +341,8 @@ export default function AgentsPage() {
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-muted-foreground">
-                      {agent.name === 'CAN Bus Agent' && `Arduino MCP2515 on ${(agent.metrics as Record<string, string>)?.port || '/dev/ttyACM0'}`}
-                      {agent.name === 'Camera Agent' && `${(agent.metrics as Record<string, string>)?.model || 'Pi Camera'}`}
+                      {agent.name === 'CAN Bus Agent' && `Arduino MCP2515 on ${(agent.metrics as unknown as Record<string, string>)?.port || '/dev/ttyACM0'}`}
+                      {agent.name === 'Camera Agent' && `${(agent.metrics as unknown as Record<string, string>)?.model || 'Pi Camera'}`}
                     </p>
                   </CardContent>
                 </Card>

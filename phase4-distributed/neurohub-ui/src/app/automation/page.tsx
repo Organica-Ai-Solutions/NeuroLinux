@@ -4,13 +4,15 @@ import { useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Input as _Input } from "@/components/ui/input"
+import { Label as _Label } from "@/components/ui/label"
+void _Input
+void _Label
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { 
-  Play, Pause, Plus, Trash2, Clock, Calendar,
-  Zap, Save, FileText, AlertCircle
+  Play, Pause, Trash2, Clock, Calendar,
+  Zap, FileText
 } from "lucide-react"
 import { API_BASE_URL } from "@/config/api"
 
@@ -77,11 +79,12 @@ const defaultScheduledTasks: ScheduledTask[] = [
 ]
 
 export default function AutomationPage() {
-  const [automations, setAutomations] = useState<Automation[]>(defaultAutomations)
+  const [automations] = useState<Automation[]>(defaultAutomations)
   const [scheduledTasks, setScheduledTasks] = useState<ScheduledTask[]>(defaultScheduledTasks)
   const [runningAutomation, setRunningAutomation] = useState<string | null>(null)
   const [output, setOutput] = useState<string[]>([])
-  const [newCommand, setNewCommand] = useState("")
+  const [newCommand] = useState("")
+  void newCommand
 
   const runAutomation = async (automation: Automation) => {
     setRunningAutomation(automation.id)

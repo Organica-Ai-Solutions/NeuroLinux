@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Progress } from "@/components/ui/progress"
 import { 
-  Brain, Eye, MessageSquare, 
+  Brain, Eye, MessageSquare, Cpu,
   Camera, Sparkles, Zap
 } from "lucide-react"
 import { API_BASE_URL } from "@/config/api"

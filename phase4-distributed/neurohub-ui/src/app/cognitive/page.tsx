@@ -596,7 +596,7 @@ export default function CognitivePage() {
             <Card className="border-dashed">
               <CardContent className="pt-6 text-center text-muted-foreground">
                 <Atom className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>Click "Validate" to check physics constraints</p>
+                <p>Click &quot;Validate&quot; to check physics constraints</p>
               </CardContent>
             </Card>
           )}
@@ -719,7 +719,7 @@ export default function CognitivePage() {
             <Card className="border-dashed">
               <CardContent className="pt-6 text-center text-muted-foreground">
                 <Dice5 className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>Click "Run Simulation" to perform Monte Carlo analysis</p>
+                <p>Click &quot;Run Simulation&quot; to perform Monte Carlo analysis</p>
               </CardContent>
             </Card>
           )}
@@ -809,7 +809,7 @@ export default function CognitivePage() {
             <Card className="border-dashed">
               <CardContent className="pt-6 text-center text-muted-foreground">
                 <Shield className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>Click "Assess" to evaluate safety dimensions</p>
+                <p>Click &quot;Assess&quot; to evaluate safety dimensions</p>
               </CardContent>
             </Card>
           )}

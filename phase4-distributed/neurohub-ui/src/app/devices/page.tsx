@@ -92,7 +92,7 @@ export default function DevicesPage() {
           if (fedResp.ok) {
             const fedData = await fedResp.json()
             // Transform federation format to Device format
-            data = (fedData.devices || []).map((d: any) => ({
+            data = (fedData.devices || []).map((d: { device_id?: string; id?: string; name?: string; platform?: string; status?: string; address?: string; ip?: string; last_seen?: string; metrics?: Record<string, unknown> }) => ({
               id: d.device_id || d.id,
               name: d.name || d.device_id,
               platform: d.platform || 'raspberrypi5',
