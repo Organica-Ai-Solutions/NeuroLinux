@@ -444,7 +444,7 @@ export default function CognitivePage() {
             <Card className="border-dashed">
               <CardContent className="pt-6 text-center text-muted-foreground">
                 <Brain className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>Click "Evaluate" to analyze consciousness state</p>
+                <p>Click &quot;Evaluate&quot; to analyze consciousness state</p>
               </CardContent>
             </Card>
           )}
@@ -509,7 +509,7 @@ export default function CognitivePage() {
             <Card className="border-dashed">
               <CardContent className="pt-6 text-center text-muted-foreground">
                 <Scale className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>Click "Analyze" to evaluate ethical implications</p>
+                <p>Click &quot;Analyze&quot; to evaluate ethical implications</p>
               </CardContent>
             </Card>
           )}

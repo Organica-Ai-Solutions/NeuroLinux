@@ -9,8 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Progress } from "@/components/ui/progress"
 import { 
-  Brain, Eye, MessageSquare, Cpu, 
-  Upload, Camera, Sparkles, Zap
+  Brain, Eye, MessageSquare, 
+  Camera, Sparkles, Zap
 } from "lucide-react"
 import { API_BASE_URL } from "@/config/api"
 
@@ -25,7 +25,7 @@ export default function AIPage() {
   const [chatHistory, setChatHistory] = useState<{role: string, content: string}[]>([])
   const [loading, setLoading] = useState(false)
   const [detections, setDetections] = useState<DetectedObject[]>([])
-  const [modelStatus, setModelStatus] = useState({
+  const [modelStatus] = useState({
     llm: { loaded: true, name: "BitNet 1.58b", memory: "1.2GB" },
     vision: { loaded: true, name: "YOLOv8n", memory: "45MB" },
     stt: { loaded: false, name: "Whisper Tiny", memory: "150MB" },
@@ -188,6 +188,7 @@ export default function AIPage() {
               </CardHeader>
               <CardContent>
                 <div className="aspect-video bg-muted rounded-lg flex items-center justify-center relative overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img 
                     src={`${API_BASE_URL}/v4/camera/stream`}
                     alt="Camera feed"

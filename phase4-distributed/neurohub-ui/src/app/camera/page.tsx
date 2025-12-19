@@ -182,7 +182,7 @@ export default function CameraPage() {
         const data = await resp.json()
         setSnapshotUrl(`data:image/jpeg;base64,${data.image_base64}`)
         if (data.detections) {
-          setDetections(data.detections.map((det: any) => ({
+          setDetections(data.detections.map((det: { class_name?: string; confidence?: number; bbox?: number[]; track_id?: number }) => ({
             class: det.class_name || 'unknown',
             confidence: det.confidence || 0,
             bbox: det.bbox || [0, 0, 100, 100],
@@ -227,7 +227,7 @@ export default function CameraPage() {
         if (resp.ok) {
           const data = await resp.json()
           if (data.detections && Array.isArray(data.detections)) {
-            setDetections(data.detections.map((det: any) => ({
+            setDetections(data.detections.map((det: { class_name?: string; confidence?: number; bbox?: number[]; track_id?: number }) => ({
               class: det.class_name || 'unknown',
               confidence: det.confidence || 0,
               bbox: det.bbox || [0, 0, 100, 100],
@@ -266,7 +266,7 @@ export default function CameraPage() {
       const resp = await fetch(`${VISION_BASE}/detect`, { method: 'POST' })
       if (resp.ok) {
         const data = await resp.json()
-        setDetections(data.detections?.map((det: any) => ({
+        setDetections(data.detections?.map((det: { class_name?: string; confidence?: number; bbox?: number[]; track_id?: number }) => ({
           class: det.class_name || 'unknown',
           confidence: det.confidence || 0,
           bbox: det.bbox || [0, 0, 100, 100],

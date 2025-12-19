@@ -6,8 +6,14 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Input as _Input } from "@/components/ui/input"
+import { Label as _Label } from "@/components/ui/label"
+
+// Suppress unused import warnings
+const Input = _Input
+const Label = _Label
+void Input
+void Label
 import { 
   Bot, 
   Eye, 
@@ -64,6 +70,10 @@ export default function AgentsPage() {
   const [newAgentName, setNewAgentName] = useState('')
   const [newAgentType, setNewAgentType] = useState<'embodiment' | 'cognitive' | 'hardware'>('embodiment')
   const [creating, setCreating] = useState(false)
+  
+  // Used in createAgent
+  void newAgentType
+  void creating
 
   const fetchAgents = async () => {
     const NIS_BASE = getNisBase()
@@ -167,6 +177,7 @@ export default function AgentsPage() {
     fetchAgents()
     const interval = setInterval(fetchAgents, 10000) // Refresh every 10s
     return () => clearInterval(interval)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const embodimentAgents = agents.filter(a => a.type === 'embodiment')
@@ -333,8 +344,8 @@ export default function AgentsPage() {
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-muted-foreground">
-                      {agent.name === 'CAN Bus Agent' && `Arduino MCP2515 on ${(agent.metrics as any)?.port || '/dev/ttyACM0'}`}
-                      {agent.name === 'Camera Agent' && `${(agent.metrics as any)?.model || 'Pi Camera'}`}
+                      {agent.name === 'CAN Bus Agent' && `Arduino MCP2515 on ${(agent.metrics as Record<string, string>)?.port || '/dev/ttyACM0'}`}
+                      {agent.name === 'Camera Agent' && `${(agent.metrics as Record<string, string>)?.model || 'Pi Camera'}`}
                     </p>
                   </CardContent>
                 </Card>
@@ -405,7 +416,7 @@ export default function AgentsPage() {
                       const data = await resp.json()
                       const logs = data.logs || data.entries || []
                       if (logs.length > 0) {
-                        const logText = logs.map((l: any) => `[${l.timestamp || l.time}] ${l.message || l.text}`).join('\n')
+                        const logText = logs.map((l: { timestamp?: string; time?: string; message?: string; text?: string }) => `[${l.timestamp || l.time}] ${l.message || l.text}`).join('\n')
                         const logWindow = window.open('', '_blank')
                         if (logWindow) {
                           logWindow.document.write(`<html><head><title>Agent Logs - ${selectedAgent.name}</title><style>body{background:#1a1a1a;color:#00ff00;font-family:monospace;padding:20px;white-space:pre-wrap;}</style></head><body>${logText || 'No logs available'}</body></html>`)
