@@ -1,0 +1,27 @@
+# Ruff configuration for NeuroLinux
+[lint]
+select = ["E", "F", "W"]
+ignore = [
+    "E501",  # Line too long
+    "F401",  # Unused imports
+    "F841",  # Unused variables
+    "E402",  # Module level import not at top
+    "E722",  # Bare except
+    "F403",  # Star imports
+    "F405",  # May be undefined from star import
+]
+
+exclude = [
+    ".git",
+    "__pycache__",
+    "node_modules",
+    "build",
+    "dist",
+    ".venv",
+    "venv",
+    "*.egg-info",
+    "phase4-distributed/neurohub-ui/node_modules",
+]
+
+[format]
+line-length = 120

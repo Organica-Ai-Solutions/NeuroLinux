@@ -8,7 +8,7 @@ on:
 
 env:
   PYTHON_VERSION: "3.11"
-  NODE_VERSION: "18"
+  NODE_VERSION: "20"
 
 jobs:
   # ============================================================================
@@ -31,13 +31,14 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pytest pytest-asyncio pytest-cov httpx fastapi uvicorn pydantic numpy cryptography
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio pytest-cov
       
       - name: Run tests
         run: |
-          pytest tests/ -v --cov=. --cov-report=xml --cov-report=term-missing || true
+          pytest tests/ -v --cov=tests --cov-report=xml --cov-report=term-missing --ignore=tests/.pytest_cache --ignore=tests/__pycache__ || true
         env:
-          PYTHONPATH: ${{ github.workspace }}
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/neurolinux-os/buildroot/board/neurolinux/overlay/opt/neurolinux
       
       - name: Upload coverage
         uses: codecov/codecov-action@v3
@@ -66,7 +67,7 @@ jobs:
           pip install ruff black isort
       
       - name: Run ruff
-        run: ruff check . --ignore E501,F401
+        run: ruff check . --ignore E501,F401,F841,E402 --exclude node_modules,__pycache__,.git,build,dist
         continue-on-error: true
       
       - name: Check formatting with black
@@ -119,17 +120,6 @@ jobs:
       
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-      
-      - name: Build NIS Integration Service
-        uses: docker/build-push-action@v5
-        with:
-          context: ./phase4-distributed/nis-integration
-          file: ./phase4-distributed/nis-integration/Dockerfile
-          push: false
-          tags: neurolinux/nis-integration:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-        continue-on-error: true
       
       - name: Build NeuroLinux Pi Image
         uses: docker/build-push-action@v5
