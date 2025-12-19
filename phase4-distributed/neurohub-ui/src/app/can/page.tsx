@@ -99,7 +99,7 @@ export default function CANBusPage() {
   const handleDisconnect = async () => {
     try {
       const resp = await fetch(`${API_BASE}/v4/can/disconnect`, { method: 'POST' })
-      const data = await resp.json()
+      await resp.json()
       setStatus(prev => prev ? { ...prev, connected: false } : null)
     } catch (error) {
       console.error("Failed to disconnect:", error)

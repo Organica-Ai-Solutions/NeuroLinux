@@ -441,7 +441,7 @@ export default function KeysSettingsPage() {
                 <div className="text-center py-8 text-muted-foreground">
                   <Cloud className="h-12 w-12 mx-auto mb-3 opacity-50" />
                   <p>No hub keys synced</p>
-                  <p className="text-sm">Click "Sync with Hub" to fetch available keys</p>
+                  <p className="text-sm">Click &quot;Sync with Hub&quot; to fetch available keys</p>
                 </div>
               ) : (
                 <div className="space-y-3">

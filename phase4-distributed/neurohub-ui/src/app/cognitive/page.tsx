@@ -9,13 +9,9 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { 
   Brain, 
-  Sparkles, 
   Atom, 
-  Bot, 
   Dice5, 
-  Rocket, 
   Shield, 
-  Users, 
   Zap,
   Activity,
   AlertTriangle,

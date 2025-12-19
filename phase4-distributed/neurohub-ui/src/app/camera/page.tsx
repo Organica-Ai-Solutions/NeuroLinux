@@ -492,6 +492,7 @@ export default function CameraPage() {
                       )}
                     </>
                   ) : snapshotUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
                     <img ref={imgRef} src={snapshotUrl} alt="Snapshot" className="w-full h-full object-contain" onError={() => setSnapshotUrl(null)} />
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
@@ -547,6 +548,7 @@ export default function CameraPage() {
               <div className="relative aspect-video bg-black rounded-lg overflow-hidden">
                 {settings.yoloEnabled ? (
                   <>
+                    /* eslint-disable-next-line @next/next/no-img-element */
                     <img 
                       src={`${getVisionBase()}/stream`}
                       alt="YOLO Detection Feed"

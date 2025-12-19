@@ -29,23 +29,23 @@ export default function VoicePage() {
               <div className="space-y-2 text-sm">
                 <div className="flex items-center gap-2">
                   <Badge variant="outline">Movement</Badge>
-                  <span className="text-muted-foreground">"move forward", "turn left", "stop"</span>
+                  <span className="text-muted-foreground">&quot;move forward&quot;, &quot;turn left&quot;, &quot;stop&quot;</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline">Status</Badge>
-                  <span className="text-muted-foreground">"status", "temperature", "can status"</span>
+                  <span className="text-muted-foreground">&quot;status&quot;, &quot;temperature&quot;, &quot;can status&quot;</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline">Camera</Badge>
-                  <span className="text-muted-foreground">"take snapshot", "camera status"</span>
+                  <span className="text-muted-foreground">&quot;take snapshot&quot;, &quot;camera status&quot;</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline">Safety</Badge>
-                  <span className="text-muted-foreground">"emergency stop", "motor stop"</span>
+                  <span className="text-muted-foreground">&quot;emergency stop&quot;, &quot;motor stop&quot;</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline">AI</Badge>
-                  <span className="text-muted-foreground">"ask AI [question]", "help"</span>
+                  <span className="text-muted-foreground">&quot;ask AI [question]&quot;, &quot;help&quot;</span>
                 </div>
               </div>
             </CardContent>

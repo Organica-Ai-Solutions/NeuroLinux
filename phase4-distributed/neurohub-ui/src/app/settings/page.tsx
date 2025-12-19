@@ -81,6 +81,7 @@ const defaultSettings: SettingsState = {
 export default function SettingsPage() {
   const [settings, setSettings] = useState<SettingsState>(defaultSettings)
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle')
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [systemInfo, setSystemInfo] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   const [otaHealth, setOtaHealth] = useState<OTAHealth | null>(null)

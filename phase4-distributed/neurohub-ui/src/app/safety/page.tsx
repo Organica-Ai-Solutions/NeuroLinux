@@ -99,6 +99,7 @@ export default function SafetyPage() {
     }
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const updateSetting = (key: keyof SafetyStatus, value: any) => {
     setSafety(prev => ({ ...prev, [key]: value }))
   }

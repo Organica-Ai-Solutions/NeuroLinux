@@ -27,6 +27,7 @@ interface SecurityStatus {
 export default function SecurityPage() {
   const [scanning, setScanning] = useState(false)
   const [scanResult, setScanResult] = useState<string | null>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [systemStatus, setSystemStatus] = useState<any>(null)
   const [securityStatus, setSecurityStatus] = useState<SecurityStatus | null>(null)
   const [securityEvents, setSecurityEvents] = useState<{ id: number; type: string; message: string; time: string }[]>([])
@@ -75,6 +76,7 @@ export default function SecurityPage() {
       
       // Format scan results
       const checks = data.checks || []
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const summary = checks.map((c: any) => `${c.name}: ${c.status}`).join('\n')
       setScanResult(`Security Scan Results:\n${summary}\n\nOverall: ${data.overall || 'completed'}`)
       
