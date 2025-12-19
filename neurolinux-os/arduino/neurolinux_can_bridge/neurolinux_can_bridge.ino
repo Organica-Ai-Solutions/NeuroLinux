@@ -248,9 +248,10 @@ void transmitStandardRTR(char* cmd) {
   unsigned long id = hexToLong(cmd + 1, 3);
   uint8_t len = hexToByte(cmd[4]);
   
-  // RTR frame (no data)
+  // RTR frame - use sendMsgBuf with 3 args (id, len, data)
+  // Note: MCP_CAN 1.5.x doesn't support RTR directly, send empty frame
   uint8_t data[8] = {0};
-  if (CAN.sendMsgBuf(id, 0, 0, len, data) == CAN_OK) {
+  if (CAN.sendMsgBuf(id, len, data) == CAN_OK) {
     Serial.print("z\r");
   } else {
     Serial.print('\a');
@@ -267,8 +268,9 @@ void transmitExtendedRTR(char* cmd) {
   unsigned long id = hexToLong(cmd + 1, 8);
   uint8_t len = hexToByte(cmd[9]);
   
+  // Extended RTR - use sendMsgBuf with extended ID flag
   uint8_t data[8] = {0};
-  if (CAN.sendMsgBuf(id, 1, 0, len, data) == CAN_OK) {
+  if (CAN.sendMsgBuf(id, 1, len, data) == CAN_OK) {
     Serial.print("Z\r");
   } else {
     Serial.print('\a');

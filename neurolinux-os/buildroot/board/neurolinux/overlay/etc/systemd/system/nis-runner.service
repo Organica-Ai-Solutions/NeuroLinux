@@ -1,0 +1,15 @@
+[Unit]
+Description=NIS Protocol Secure Code Runner
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/neurolinux/runner
+ExecStart=/usr/bin/python3 /opt/neurolinux/runner/runner_app.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

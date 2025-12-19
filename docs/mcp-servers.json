@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "neurolinux": {
+      "url": "http://neurolinux.local:8090",
+      "description": "NeuroLinux Robot Control via MCP",
+      "capabilities": {
+        "tools": true,
+        "resources": true
+      }
+    }
+  }
+}

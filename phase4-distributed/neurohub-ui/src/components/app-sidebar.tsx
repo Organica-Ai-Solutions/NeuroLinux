@@ -30,7 +30,14 @@ import {
   Sparkles,
   Atom,
   Key,
-  MessageSquare
+  MessageSquare,
+  Mic,
+  Gamepad2,
+  Zap,
+  Radio,
+  Gauge,
+  AlertTriangle,
+  Book
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -38,23 +45,31 @@ import { Badge } from "@/components/ui/badge"
 
 const mainNavItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "Chat", url: "/chat", icon: MessageSquare, badge: "NEW" },
+  { title: "Chat", url: "/chat", icon: MessageSquare },
+  { title: "Voice Control", url: "/voice", icon: Mic, badge: "NEW" },
+  { title: "Robotics", url: "/robotics", icon: Gamepad2, badge: "NEW" },
   { title: "Agents", url: "/agents", icon: Bot },
   { title: "Devices", url: "/devices", icon: Server },
   { title: "CAN Bus", url: "/can", icon: Cable },
   { title: "Camera", url: "/camera", icon: Camera },
+  { title: "Sensors", url: "/sensors", icon: Gauge, badge: "NEW" },
   { title: "Telemetry", url: "/telemetry", icon: Activity },
 ]
 
 const systemNavItems = [
+  { title: "AI Integration", url: "/ai", icon: Brain, badge: "NEW" },
   { title: "NeuroKernel", url: "/neurokernel", icon: Cpu },
   { title: "NeuroGrid", url: "/neurogrid", icon: Network },
   { title: "NeuroStore", url: "/neurostore", icon: Package },
   { title: "BitNet Models", url: "/models", icon: Sparkles },
-  { title: "Cognitive AI", url: "/cognitive", icon: Atom, badge: "NEW" },
+  { title: "Cognitive AI", url: "/cognitive", icon: Atom },
 ]
 
 const toolsNavItems = [
+  { title: "Automation", url: "/automation", icon: Zap, badge: "NEW" },
+  { title: "Safety", url: "/safety", icon: AlertTriangle, badge: "NEW" },
+  { title: "Fleet", url: "/fleet", icon: Radio, badge: "NEW" },
+  { title: "Docs", url: "/docs", icon: Book, badge: "NEW" },
   { title: "Terminal", url: "/terminal", icon: Terminal },
   { title: "MCP Tools", url: "/tools", icon: Wrench },
   { title: "API Keys", url: "/settings/keys", icon: Key },

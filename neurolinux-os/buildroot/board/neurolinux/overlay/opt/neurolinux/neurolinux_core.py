@@ -237,10 +237,15 @@ permission_manager = PermissionManager()
 # Add CAN module path
 sys.path.insert(0, '/opt/neurolinux')
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Depends, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, APIKeyHeader
 import uvicorn
+import hashlib
+import hmac
+import time
+from functools import wraps
 
 # Try to import optional modules
 try:
@@ -288,19 +293,188 @@ except ImportError:
     HAS_REQUESTS = False
 
 
+# ============================================
+# AUTHENTICATION & SECURITY
+# ============================================
+
+class AuthConfig:
+    """Authentication configuration"""
+    # Default API key (should be changed in production)
+    API_KEYS = {
+        "neurolinux-default": {"name": "Default Key", "role": "admin", "enabled": True},
+    }
+    # JWT secret (generate with: openssl rand -hex 32)
+    JWT_SECRET = os.environ.get("NEUROLINUX_JWT_SECRET", "neurolinux-dev-secret-change-in-production")
+    # Auth enabled flag
+    AUTH_ENABLED = os.environ.get("NEUROLINUX_AUTH_ENABLED", "false").lower() == "true"
+    # Rate limiting
+    RATE_LIMIT_REQUESTS = int(os.environ.get("NEUROLINUX_RATE_LIMIT", "100"))
+    RATE_LIMIT_WINDOW = 60  # seconds
+    # Allowed origins for CORS (comma-separated)
+    ALLOWED_ORIGINS = os.environ.get("NEUROLINUX_ALLOWED_ORIGINS", "*").split(",")
+
+# API Key storage file
+API_KEYS_FILE = "/var/lib/neurolinux/api_keys.json"
+
+def load_api_keys():
+    """Load API keys from file"""
+    try:
+        if os.path.exists(API_KEYS_FILE):
+            with open(API_KEYS_FILE, 'r') as f:
+                AuthConfig.API_KEYS = json.load(f)
+    except:
+        pass
+
+def save_api_keys():
+    """Save API keys to file"""
+    try:
+        os.makedirs(os.path.dirname(API_KEYS_FILE), exist_ok=True)
+        with open(API_KEYS_FILE, 'w') as f:
+            json.dump(AuthConfig.API_KEYS, f, indent=2)
+    except:
+        pass
+
+load_api_keys()
+
+# Rate limiting storage
+rate_limit_store: Dict[str, List[float]] = {}
+
+def check_rate_limit(client_id: str) -> bool:
+    """Check if client has exceeded rate limit"""
+    now = time.time()
+    window_start = now - AuthConfig.RATE_LIMIT_WINDOW
+    
+    if client_id not in rate_limit_store:
+        rate_limit_store[client_id] = []
+    
+    # Clean old entries
+    rate_limit_store[client_id] = [t for t in rate_limit_store[client_id] if t > window_start]
+    
+    # Check limit
+    if len(rate_limit_store[client_id]) >= AuthConfig.RATE_LIMIT_REQUESTS:
+        return False
+    
+    rate_limit_store[client_id].append(now)
+    return True
+
+# Security headers
+security_bearer = HTTPBearer(auto_error=False)
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+async def verify_api_key(api_key: str = Depends(api_key_header)) -> Optional[dict]:
+    """Verify API key and return key info"""
+    if not AuthConfig.AUTH_ENABLED:
+        return {"name": "Anonymous", "role": "admin"}
+    
+    if api_key and api_key in AuthConfig.API_KEYS:
+        key_info = AuthConfig.API_KEYS[api_key]
+        if key_info.get("enabled", True):
+            return key_info
+    return None
+
+async def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security_bearer)) -> Optional[dict]:
+    """Verify JWT token"""
+    if not AuthConfig.AUTH_ENABLED:
+        return {"sub": "anonymous", "role": "admin"}
+    
+    if not credentials:
+        return None
+    
+    try:
+        import jwt
+        payload = jwt.decode(credentials.credentials, AuthConfig.JWT_SECRET, algorithms=["HS256"])
+        return payload
+    except:
+        return None
+
+async def get_current_user(
+    request: Request,
+    api_key: str = Depends(api_key_header),
+    token: HTTPAuthorizationCredentials = Depends(security_bearer)
+) -> dict:
+    """Get current authenticated user from API key or JWT"""
+    # Check rate limit first
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_rate_limit(client_ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded. Try again later."
+        )
+    
+    # If auth disabled, allow all
+    if not AuthConfig.AUTH_ENABLED:
+        return {"name": "Anonymous", "role": "admin", "authenticated": False}
+    
+    # Try API key first
+    if api_key and api_key in AuthConfig.API_KEYS:
+        key_info = AuthConfig.API_KEYS[api_key]
+        if key_info.get("enabled", True):
+            return {**key_info, "authenticated": True, "auth_method": "api_key"}
+    
+    # Try JWT token
+    if token:
+        try:
+            import jwt
+            payload = jwt.decode(token.credentials, AuthConfig.JWT_SECRET, algorithms=["HS256"])
+            return {**payload, "authenticated": True, "auth_method": "jwt"}
+        except:
+            pass
+    
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or missing authentication",
+        headers={"WWW-Authenticate": "Bearer"}
+    )
+
+def require_role(required_role: str):
+    """Decorator to require specific role"""
+    def decorator(func):
+        @wraps(func)
+        async def wrapper(*args, user: dict = Depends(get_current_user), **kwargs):
+            if not AuthConfig.AUTH_ENABLED:
+                return await func(*args, **kwargs)
+            
+            user_role = user.get("role", "viewer")
+            role_hierarchy = {"viewer": 0, "operator": 1, "admin": 2}
+            
+            if role_hierarchy.get(user_role, 0) < role_hierarchy.get(required_role, 0):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Role '{required_role}' required"
+                )
+            return await func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+
 app = FastAPI(
     title="NeuroLinux Core",
     description="Central integration service for NeuroLinux",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url="/docs" if not AuthConfig.AUTH_ENABLED else None,
+    redoc_url="/redoc" if not AuthConfig.AUTH_ENABLED else None
 )
 
+# CORS middleware with configurable origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=AuthConfig.ALLOWED_ORIGINS if AuthConfig.ALLOWED_ORIGINS != ["*"] else ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Security headers middleware
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    if AuthConfig.AUTH_ENABLED:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
 class NeuroLinuxCore:
@@ -388,7 +562,9 @@ class NeuroLinuxCore:
             return False
         
         try:
-            success = await self.can_manager.send(msg_id, data)
+            from neurolinux.can.arduino_can_bridge import CANMessage
+            msg = CANMessage(arbitration_id=msg_id, data=list(data))
+            success = await self.can_manager.send(msg)
             if success:
                 await self.log_event("can", f"Sent CAN message {hex(msg_id)}")
             return success
@@ -865,28 +1041,62 @@ async def websocket_endpoint(websocket: WebSocket):
 import re
 
 class AgenticOS:
-    """Agentic AI that can control the NeuroLinux system"""
+    """Agentic AI that can control the NeuroLinux system via natural language"""
     
     COMMANDS = {
+        # CAN Bus / Robotics (check first - more specific)
+        "can_connect": r"connect\s+(to\s+)?can|can\s+connect",
+        "can_disconnect": r"disconnect\s+(from\s+)?can|can\s+disconnect",
+        "can_send": r"send\s+can\s+(message\s+)?(\d+)\s+([0-9a-fA-F]+)|can\s+send\s+(\d+)\s+([0-9a-fA-F]+)",
+        "can_status": r"can\s+status|can\s+bus\s+status|can\s+bus$",
+        
+        # Docker (check before generic status)
+        "docker_status": r"docker\s+status|docker\s+ps|list\s+containers|show\s+containers",
+        "docker_restart": r"restart\s+docker\s+(\w+)|docker\s+restart\s+(\w+)",
+        
+        # System Control
         "restart_service": r"restart\s+(service\s+)?(\w+)",
         "stop_service": r"stop\s+(service\s+)?(\w+)",
         "start_service": r"start\s+(service\s+)?(\w+)",
-        "system_status": r"(system\s+)?status|how.*(system|pi)|health",
+        "system_status": r"^status$|system\s+status|how.*(system|pi)|^health$",
         "list_services": r"list\s+services|show\s+services|what.*running",
-        "can_connect": r"connect\s+(to\s+)?can|can\s+connect",
-        "can_disconnect": r"disconnect\s+(from\s+)?can|can\s+disconnect",
-        "can_send": r"send\s+can\s+message|can\s+send\s+(\w+)",
-        "camera_snapshot": r"take\s+(a\s+)?snapshot|capture\s+image|camera\s+capture",
-        "camera_status": r"camera\s+status|is\s+camera",
         "reboot": r"reboot|restart\s+system|restart\s+pi",
         "shutdown": r"shutdown|power\s+off|turn\s+off",
+        "motor_forward": r"motor\s+forward|move\s+forward|go\s+forward|drive\s+forward",
+        "motor_backward": r"motor\s+backward|move\s+backward|go\s+backward|reverse",
+        "motor_stop": r"motor\s+stop|stop\s+motor|stop\s+moving|halt",
+        "motor_left": r"motor\s+left|turn\s+left|go\s+left",
+        "motor_right": r"motor\s+right|turn\s+right|go\s+right",
+        "motor_speed": r"(set\s+)?speed\s+(\d+)|motor\s+speed\s+(\d+)",
+        "emergency_stop": r"emergency\s+stop|e-?stop|panic|stop\s+all|kill\s+motors",
+        "arm_position": r"(move\s+)?arm\s+(to\s+)?position\s+(\d+)\s+(\d+)\s+(\d+)|set\s+position\s+(\d+)\s+(\d+)\s+(\d+)",
+        "gripper_open": r"(open|release)\s+(gripper|claw|hand)",
+        "gripper_close": r"(close|grab|grip)\s+(gripper|claw|hand)",
+        
+        # Camera
+        "camera_snapshot": r"take\s+(a\s+)?snapshot|capture\s+image|camera\s+capture|take\s+photo",
+        "camera_status": r"camera\s+status|is\s+camera",
+        "camera_stream": r"(start|begin)\s+stream|stream\s+camera|video\s+feed",
+        "camera_stop_stream": r"stop\s+stream|end\s+stream",
+        
+        # Monitoring
         "cpu_usage": r"cpu\s+usage|cpu\s+load|how.*cpu",
         "memory_usage": r"memory\s+usage|ram\s+usage|how.*memory",
         "disk_usage": r"disk\s+usage|storage|how.*disk",
         "temperature": r"temperature|temp|how\s+hot",
         "agents_list": r"list\s+agents|show\s+agents|what\s+agents",
-        "run_command": r"run\s+command\s+(.+)|execute\s+(.+)",
-        "help": r"help|what\s+can\s+you\s+do|commands",
+        
+        # AI/Automation
+        "ai_chat": r"ask\s+ai\s+(.+)|ai\s+(.+)|think\s+about\s+(.+)",
+        "create_task": r"create\s+task\s+(.+)|new\s+task\s+(.+)|schedule\s+(.+)",
+        "list_tasks": r"list\s+tasks|show\s+tasks|pending\s+tasks",
+        "run_automation": r"run\s+automation\s+(\w+)|automate\s+(\w+)",
+        
+        # Advanced
+        "run_command": r"run\s+command\s+(.+)|execute\s+(.+)|shell\s+(.+)",
+        "logs": r"(show\s+)?logs\s+(\w+)|view\s+logs\s+(\w+)",
+        
+        "help": r"help|what\s+can\s+you\s+do|commands|\?",
     }
     
     def __init__(self, core_instance):
@@ -984,13 +1194,84 @@ class AgenticOS:
             }
         
         elif cmd == "can_send":
-            # Send a test message
+            # Parse message ID and data from match groups
+            msg_id = match.group(2) or match.group(4)
+            data_hex = match.group(3) or match.group(5)
+            if msg_id and data_hex:
+                try:
+                    msg_id_int = int(msg_id)
+                    data_bytes = bytes.fromhex(data_hex)
+                    success = await self.core.send_can_message(msg_id_int, data_bytes)
+                    return {
+                        "action": "can_send",
+                        "success": success,
+                        "response": f"✓ Sent CAN message 0x{msg_id_int:X}: {data_hex.upper()}" if success else "✗ Failed to send - CAN not connected"
+                    }
+                except ValueError as e:
+                    return {"action": "can_send", "success": False, "response": f"✗ Invalid format: {e}"}
+            # Default test message
             success = await self.core.send_can_message(0x100, b'\x01\x02\x03\x04')
             return {
                 "action": "can_send",
                 "success": success,
                 "response": "✓ Sent CAN message 0x100: 01020304" if success else "✗ Failed to send - CAN not connected"
             }
+        
+        elif cmd == "can_status":
+            interface = getattr(self.core, 'can_interface', 'arduino')
+            port = getattr(self.core, 'can_port', '/dev/ttyACM0')
+            return {
+                "action": "can_status",
+                "success": True,
+                "response": f"CAN Bus: {'✓ Connected' if self.core.can_connected else '✗ Disconnected'}\nInterface: {interface}\nPort: {port}",
+                "connected": self.core.can_connected
+            }
+        
+        elif cmd == "motor_forward":
+            success = await self.core.send_can_message(0x200, bytes([0x01, 0xFF, 0x00, 0x64]))
+            return {"action": "motor_forward", "success": success, "response": "✓ Moving forward" if success else "✗ Motor command failed"}
+        
+        elif cmd == "motor_backward":
+            success = await self.core.send_can_message(0x200, bytes([0x02, 0xFF, 0x00, 0x64]))
+            return {"action": "motor_backward", "success": success, "response": "✓ Moving backward" if success else "✗ Motor command failed"}
+        
+        elif cmd == "motor_stop":
+            success = await self.core.send_can_message(0x200, bytes([0x00, 0x00, 0x00, 0x00]))
+            return {"action": "motor_stop", "success": success, "response": "✓ Motors stopped" if success else "✗ Motor command failed"}
+        
+        elif cmd == "motor_left":
+            success = await self.core.send_can_message(0x200, bytes([0x03, 0x80, 0x00, 0x50]))
+            return {"action": "motor_left", "success": success, "response": "✓ Turning left" if success else "✗ Motor command failed"}
+        
+        elif cmd == "motor_right":
+            success = await self.core.send_can_message(0x200, bytes([0x04, 0x80, 0x00, 0x50]))
+            return {"action": "motor_right", "success": success, "response": "✓ Turning right" if success else "✗ Motor command failed"}
+        
+        elif cmd == "motor_speed":
+            speed = int(match.group(2) or match.group(3) or 50)
+            speed = max(0, min(255, speed))
+            success = await self.core.send_can_message(0x230, bytes([speed & 0xFF, 0x00, speed & 0xFF, 0x00]))
+            return {"action": "motor_speed", "success": success, "response": f"✓ Speed set to {speed}" if success else "✗ Speed command failed"}
+        
+        elif cmd == "emergency_stop":
+            success = await self.core.send_can_message(0x000, bytes([0xFF, 0x00, 0x00, 0x00]))
+            return {"action": "emergency_stop", "success": success, "response": "🛑 EMERGENCY STOP ACTIVATED" if success else "✗ E-STOP FAILED - Check hardware!"}
+        
+        elif cmd == "arm_position":
+            x = int(match.group(3) or match.group(6) or 0)
+            y = int(match.group(4) or match.group(7) or 0)
+            z = int(match.group(5) or match.group(8) or 0)
+            data = bytes([(x >> 8) & 0xFF, x & 0xFF, (y >> 8) & 0xFF, y & 0xFF, (z >> 8) & 0xFF, z & 0xFF])
+            success = await self.core.send_can_message(0x220, data)
+            return {"action": "arm_position", "success": success, "response": f"✓ Arm moving to ({x}, {y}, {z})" if success else "✗ Position command failed"}
+        
+        elif cmd == "gripper_open":
+            success = await self.core.send_can_message(0x240, bytes([0x01, 0x00, 0x00, 0x00]))
+            return {"action": "gripper_open", "success": success, "response": "✓ Gripper opened" if success else "✗ Gripper command failed"}
+        
+        elif cmd == "gripper_close":
+            success = await self.core.send_can_message(0x240, bytes([0x02, 0xFF, 0x00, 0x00]))
+            return {"action": "gripper_close", "success": success, "response": "✓ Gripper closed" if success else "✗ Gripper command failed"}
         
         elif cmd == "camera_snapshot":
             if os.path.exists("/dev/video0"):
@@ -1086,6 +1367,82 @@ class AgenticOS:
                     return {"action": "run_command", "success": False, "response": "✗ Command timed out"}
             return {"action": "run_command", "success": False, "response": "✗ No command specified"}
         
+        elif cmd == "camera_stream":
+            return {
+                "action": "camera_stream",
+                "success": True,
+                "response": "📹 Camera stream available at: http://localhost:8080/v4/camera/stream",
+                "url": "http://localhost:8080/v4/camera/stream"
+            }
+        
+        elif cmd == "camera_stop_stream":
+            return {"action": "camera_stop_stream", "success": True, "response": "✓ Stream stopped (close browser tab)"}
+        
+        elif cmd == "docker_status":
+            result = subprocess.run(["docker", "ps", "--format", "{{.Names}}: {{.Status}}"], capture_output=True, text=True)
+            return {
+                "action": "docker_status",
+                "success": True,
+                "response": f"Docker Containers:\n{result.stdout or 'No containers running'}"
+            }
+        
+        elif cmd == "docker_restart":
+            container = match.group(1) or match.group(2)
+            if container:
+                result = subprocess.run(["docker", "restart", container], capture_output=True, text=True)
+                success = result.returncode == 0
+                return {"action": "docker_restart", "success": success, "response": f"✓ Restarted {container}" if success else f"✗ Failed: {result.stderr}"}
+            return {"action": "docker_restart", "success": False, "response": "✗ Specify container name"}
+        
+        elif cmd == "logs":
+            service = match.group(2) or match.group(3)
+            if service:
+                if service in ["neurolinux", "neurolinux-redis", "neurolinux-kafka"]:
+                    result = subprocess.run(["docker", "logs", "--tail", "20", service], capture_output=True, text=True)
+                else:
+                    result = subprocess.run(["journalctl", "-u", service, "-n", "20", "--no-pager"], capture_output=True, text=True)
+                return {"action": "logs", "success": True, "response": f"Logs for {service}:\n{(result.stdout or result.stderr)[:1000]}"}
+            return {"action": "logs", "success": False, "response": "✗ Specify service name"}
+        
+        elif cmd == "ai_chat":
+            query = match.group(1) or match.group(2) or match.group(3)
+            if query:
+                return await self.ask_nis_ai(query)
+            return {"action": "ai_chat", "success": False, "response": "✗ What would you like to ask?"}
+        
+        elif cmd == "create_task":
+            task_desc = match.group(1) or match.group(2) or match.group(3)
+            if task_desc:
+                try:
+                    resp = requests.post(f"{NIS_API}/autonomous/run", json={"goal": task_desc, "max_steps": 5}, timeout=10)
+                    return {"action": "create_task", "success": True, "response": f"✓ Task created: {task_desc}", "data": resp.json()}
+                except:
+                    return {"action": "create_task", "success": False, "response": "✗ Task creation failed - NIS unavailable"}
+            return {"action": "create_task", "success": False, "response": "✗ Describe the task"}
+        
+        elif cmd == "list_tasks":
+            try:
+                resp = requests.get(f"{NIS_API}/autonomous/tasks", timeout=5)
+                tasks = resp.json().get("tasks", [])
+                if tasks:
+                    task_list = "\n".join([f"• {t.get('goal', t)}" for t in tasks[:10]])
+                    return {"action": "list_tasks", "success": True, "response": f"Active Tasks:\n{task_list}"}
+                return {"action": "list_tasks", "success": True, "response": "No active tasks"}
+            except:
+                return {"action": "list_tasks", "success": False, "response": "✗ Could not fetch tasks"}
+        
+        elif cmd == "run_automation":
+            automation = match.group(1) or match.group(2)
+            automations = {
+                "patrol": "Move in a square pattern",
+                "scan": "Rotate and scan environment",
+                "home": "Return to home position",
+                "calibrate": "Run calibration sequence"
+            }
+            if automation and automation.lower() in automations:
+                return {"action": "run_automation", "success": True, "response": f"✓ Running automation: {automations[automation.lower()]}", "automation": automation}
+            return {"action": "run_automation", "success": False, "response": f"✗ Available automations: {', '.join(automations.keys())}"}
+        
         elif cmd == "reboot":
             return {
                 "action": "reboot",
@@ -1106,28 +1463,46 @@ class AgenticOS:
             return {
                 "action": "help",
                 "success": True,
-                "response": """🤖 NeuroLinux Agentic AI Commands:
+                "response": """🤖 NeuroLinux Chat Commands:
 
-**System Control:**
-• "system status" - Show CPU, memory, disk, temperature
-• "list services" - Show running services
-• "restart/stop/start [service]" - Control services
+**🔧 System Control:**
+• "status" - System health (CPU, memory, temp)
+• "list services" / "docker status"
+• "restart/stop/start [service]"
+• "logs [service]" - View service logs
 
-**Hardware:**
-• "connect to CAN" / "disconnect CAN" - CAN bus control
-• "send CAN message" - Send test CAN frame
-• "camera status" / "take snapshot" - Camera control
+**🤖 Robotics & Motors:**
+• "move forward/backward/left/right"
+• "motor stop" / "emergency stop"
+• "set speed [0-255]"
+• "arm position [x] [y] [z]"
+• "open/close gripper"
 
-**Monitoring:**
-• "cpu usage" / "memory usage" / "disk usage"
-• "temperature" - CPU temperature
-• "list agents" - Show AI agents
+**🔌 CAN Bus:**
+• "can status" / "connect can"
+• "send can [id] [hex_data]"
 
-**Advanced:**
-• "run command [cmd]" - Execute shell command
-• "reboot" / "shutdown" - System power control
+**📷 Camera:**
+• "camera status" / "take snapshot"
+• "start stream" / "stop stream"
 
-Or just ask me anything and I'll try to help!"""
+**🧠 AI & Automation:**
+• "ask ai [question]"
+• "create task [description]"
+• "list tasks"
+• "run automation [patrol/scan/home]"
+
+**📊 Monitoring:**
+• "cpu/memory/disk usage"
+• "temperature"
+• "list agents"
+
+**⚙️ Advanced:**
+• "run command [shell cmd]"
+• "docker restart [container]"
+• "reboot" / "shutdown"
+
+Just type naturally - I understand conversational commands!"""
             }
         
         return {"action": "unknown", "success": False, "response": "Command not recognized"}
@@ -2315,7 +2690,604 @@ async def bitnet_list_models():
         return {"error": str(e), "models": []}
 
 
+# ============================================
+# SENSOR ENDPOINTS
+# ============================================
+
+@app.get("/v4/sensors/imu")
+async def get_imu_data():
+    """Get IMU/accelerometer data"""
+    # Try to read from I2C IMU (MPU6050/ICM20948)
+    try:
+        import smbus2
+        bus = smbus2.SMBus(1)
+        # MPU6050 address
+        MPU_ADDR = 0x68
+        bus.write_byte_data(MPU_ADDR, 0x6B, 0)  # Wake up
+        
+        def read_word(addr):
+            high = bus.read_byte_data(MPU_ADDR, addr)
+            low = bus.read_byte_data(MPU_ADDR, addr + 1)
+            val = (high << 8) + low
+            return val - 65536 if val >= 0x8000 else val
+        
+        accel_x = read_word(0x3B) / 16384.0 * 9.81
+        accel_y = read_word(0x3D) / 16384.0 * 9.81
+        accel_z = read_word(0x3F) / 16384.0 * 9.81
+        gyro_x = read_word(0x43) / 131.0
+        gyro_y = read_word(0x45) / 131.0
+        gyro_z = read_word(0x47) / 131.0
+        temp = read_word(0x41) / 340.0 + 36.53
+        
+        return {
+            "accel": {"x": round(accel_x, 3), "y": round(accel_y, 3), "z": round(accel_z, 3)},
+            "gyro": {"x": round(gyro_x, 2), "y": round(gyro_y, 2), "z": round(gyro_z, 2)},
+            "temperature": round(temp, 1),
+            "source": "hardware"
+        }
+    except:
+        # Return simulated data if no hardware
+        import random
+        return {
+            "accel": {"x": round(random.uniform(-0.1, 0.1), 3), "y": round(random.uniform(-0.1, 0.1), 3), "z": round(9.81 + random.uniform(-0.05, 0.05), 3)},
+            "gyro": {"x": round(random.uniform(-0.5, 0.5), 2), "y": round(random.uniform(-0.5, 0.5), 2), "z": round(random.uniform(-0.5, 0.5), 2)},
+            "temperature": round(32 + random.uniform(-1, 1), 1),
+            "source": "simulated"
+        }
+
+@app.get("/v4/sensors/gps")
+async def get_gps_data():
+    """Get GPS position data"""
+    # Try to read from serial GPS
+    try:
+        import serial
+        import pynmea2
+        ser = serial.Serial('/dev/ttyAMA0', 9600, timeout=1)
+        for _ in range(10):
+            line = ser.readline().decode('ascii', errors='ignore')
+            if line.startswith('$GPGGA') or line.startswith('$GNGGA'):
+                msg = pynmea2.parse(line)
+                return {
+                    "latitude": msg.latitude,
+                    "longitude": msg.longitude,
+                    "altitude": msg.altitude,
+                    "satellites": msg.num_sats,
+                    "fix": msg.gps_qual > 0,
+                    "source": "hardware"
+                }
+        ser.close()
+    except:
+        pass
+    
+    # Return simulated data
+    return {
+        "latitude": 37.7749,
+        "longitude": -122.4194,
+        "altitude": 15.2,
+        "speed": 0,
+        "satellites": 8,
+        "fix": True,
+        "source": "simulated"
+    }
+
+@app.get("/v4/sensors/distance")
+async def get_distance_data():
+    """Get distance sensor data (ultrasonic/lidar)"""
+    distances = {"front": 150, "left": 85, "right": 120, "rear": 200}
+    
+    # Try to read from CAN bus distance sensors
+    if core and core.can_connected:
+        # Request distance data via CAN
+        pass
+    
+    # Try GPIO ultrasonic (HC-SR04)
+    try:
+        import RPi.GPIO as GPIO
+        import time
+        
+        TRIG = 23
+        ECHO = 24
+        GPIO.setmode(GPIO.BCM)
+        GPIO.setup(TRIG, GPIO.OUT)
+        GPIO.setup(ECHO, GPIO.IN)
+        
+        GPIO.output(TRIG, True)
+        time.sleep(0.00001)
+        GPIO.output(TRIG, False)
+        
+        start = time.time()
+        while GPIO.input(ECHO) == 0:
+            start = time.time()
+            if time.time() - start > 0.1:
+                break
+        
+        while GPIO.input(ECHO) == 1:
+            stop = time.time()
+            if time.time() - start > 0.1:
+                break
+        
+        distance = (stop - start) * 34300 / 2
+        distances["front"] = round(distance, 1)
+        GPIO.cleanup()
+    except:
+        pass
+    
+    return {"distances": distances, "unit": "cm", "source": "simulated"}
+
+@app.get("/v4/sensors/battery")
+async def get_battery_data():
+    """Get battery status"""
+    # Try to read from I2C battery monitor (INA219)
+    try:
+        from ina219 import INA219
+        ina = INA219(shunt_ohms=0.1)
+        ina.configure()
+        return {
+            "voltage": round(ina.voltage(), 2),
+            "current": round(ina.current() / 1000, 3),
+            "power": round(ina.power() / 1000, 2),
+            "percentage": min(100, max(0, int((ina.voltage() - 10.5) / (12.6 - 10.5) * 100))),
+            "charging": False,
+            "source": "hardware"
+        }
+    except:
+        return {
+            "voltage": 11.8,
+            "current": 1.2,
+            "power": 14.16,
+            "percentage": 78,
+            "charging": False,
+            "source": "simulated"
+        }
+
+@app.get("/v4/sensors/all")
+async def get_all_sensors():
+    """Get all sensor data in one call"""
+    imu = await get_imu_data()
+    gps = await get_gps_data()
+    distance = await get_distance_data()
+    battery = await get_battery_data()
+    
+    return {
+        "imu": imu,
+        "gps": gps,
+        "distance": distance,
+        "battery": battery,
+        "timestamp": datetime.now().isoformat()
+    }
+
+
+# ============================================
+# SAFETY SYSTEM - WATCHDOG & AUTO E-STOP
+# ============================================
+
+class SafetyWatchdog:
+    """Watchdog timer for motor safety"""
+    
+    def __init__(self):
+        self.enabled = True
+        self.timeout_ms = 5000
+        self.last_heartbeat = datetime.now()
+        self.emergency_stop_active = False
+        self.collision_avoidance = True
+        self.max_speed = 150
+        self._watchdog_task = None
+    
+    def heartbeat(self):
+        """Reset watchdog timer"""
+        self.last_heartbeat = datetime.now()
+    
+    def get_age_ms(self) -> int:
+        """Get time since last heartbeat in ms"""
+        return int((datetime.now() - self.last_heartbeat).total_seconds() * 1000)
+    
+    async def check_watchdog(self):
+        """Check if watchdog has timed out"""
+        if not self.enabled:
+            return
+        
+        age = self.get_age_ms()
+        if age > self.timeout_ms and not self.emergency_stop_active:
+            await self.trigger_emergency_stop("Watchdog timeout")
+    
+    async def trigger_emergency_stop(self, reason: str = "Manual"):
+        """Trigger emergency stop"""
+        self.emergency_stop_active = True
+        print(f"🛑 EMERGENCY STOP: {reason}")
+        
+        # Send stop command via CAN
+        if core and core.can_connected:
+            await core.send_can_message(0x000, bytes([0xFF, 0x00, 0x00, 0x00]))
+            await core.send_can_message(0x200, bytes([0x00, 0x00, 0x00, 0x00]))
+        
+        # Log to audit
+        audit_logger.log(
+            command="emergency_stop",
+            action="emergency_stop",
+            safety_level=SafetyLevel.CRITICAL,
+            success=True,
+            duration_ms=0,
+            result_summary=f"Emergency stop triggered: {reason}",
+            rationale=reason
+        )
+    
+    def reset(self):
+        """Reset emergency stop"""
+        self.emergency_stop_active = False
+        self.heartbeat()
+    
+    async def start_watchdog_loop(self):
+        """Start background watchdog checking"""
+        while True:
+            await self.check_watchdog()
+            await asyncio.sleep(0.5)
+
+# Global safety watchdog
+safety_watchdog = SafetyWatchdog()
+
+@app.post("/v4/safety/heartbeat")
+async def safety_heartbeat():
+    """Send heartbeat to reset watchdog timer"""
+    safety_watchdog.heartbeat()
+    return {
+        "success": True,
+        "age_ms": 0,
+        "timeout_ms": safety_watchdog.timeout_ms,
+        "emergency_stop_active": safety_watchdog.emergency_stop_active
+    }
+
+@app.get("/v4/safety/status")
+async def safety_status():
+    """Get safety system status"""
+    return {
+        "watchdog_enabled": safety_watchdog.enabled,
+        "watchdog_timeout_ms": safety_watchdog.timeout_ms,
+        "heartbeat_age_ms": safety_watchdog.get_age_ms(),
+        "emergency_stop_active": safety_watchdog.emergency_stop_active,
+        "collision_avoidance": safety_watchdog.collision_avoidance,
+        "max_speed": safety_watchdog.max_speed
+    }
+
+@app.post("/v4/safety/config")
+async def safety_config(
+    watchdog_enabled: bool = None,
+    timeout_ms: int = None,
+    collision_avoidance: bool = None,
+    max_speed: int = None
+):
+    """Configure safety settings"""
+    if watchdog_enabled is not None:
+        safety_watchdog.enabled = watchdog_enabled
+    if timeout_ms is not None:
+        safety_watchdog.timeout_ms = max(1000, min(30000, timeout_ms))
+    if collision_avoidance is not None:
+        safety_watchdog.collision_avoidance = collision_avoidance
+    if max_speed is not None:
+        safety_watchdog.max_speed = max(0, min(255, max_speed))
+    
+    return await safety_status()
+
+@app.post("/v4/safety/emergency_stop")
+async def trigger_emergency_stop(reason: str = "API request"):
+    """Trigger emergency stop"""
+    await safety_watchdog.trigger_emergency_stop(reason)
+    return {"success": True, "message": "Emergency stop activated"}
+
+@app.post("/v4/safety/reset")
+async def reset_emergency_stop():
+    """Reset emergency stop"""
+    safety_watchdog.reset()
+    return {"success": True, "message": "Emergency stop reset"}
+
+
+# ============================================
+# AUTOMATION SCHEDULER
+# ============================================
+
+class AutomationScheduler:
+    """Cron-like task scheduler"""
+    
+    def __init__(self):
+        self.tasks: Dict[str, dict] = {}
+        self.automations: Dict[str, dict] = {
+            "patrol": {
+                "name": "Patrol Mode",
+                "commands": ["connect can", "move forward", "turn left", "move forward", "turn left", "move forward", "turn left", "move forward", "motor stop"]
+            },
+            "scan": {
+                "name": "360° Scan",
+                "commands": ["take snapshot", "turn right", "take snapshot", "turn right", "take snapshot", "turn right", "take snapshot"]
+            },
+            "home": {
+                "name": "Return Home",
+                "commands": ["motor stop", "arm position 0 0 0", "close gripper"]
+            },
+            "calibrate": {
+                "name": "Calibration",
+                "commands": ["connect can", "set speed 50", "move forward", "motor stop", "move backward", "motor stop"]
+            }
+        }
+        self._running = False
+    
+    def add_task(self, task_id: str, name: str, cron: str, command: str, enabled: bool = True):
+        """Add a scheduled task"""
+        self.tasks[task_id] = {
+            "id": task_id,
+            "name": name,
+            "cron": cron,
+            "command": command,
+            "enabled": enabled,
+            "last_run": None,
+            "next_run": None
+        }
+    
+    def remove_task(self, task_id: str):
+        """Remove a scheduled task"""
+        if task_id in self.tasks:
+            del self.tasks[task_id]
+    
+    async def run_automation(self, automation_id: str) -> dict:
+        """Run a predefined automation"""
+        if automation_id not in self.automations:
+            return {"success": False, "error": f"Unknown automation: {automation_id}"}
+        
+        automation = self.automations[automation_id]
+        results = []
+        
+        for cmd in automation["commands"]:
+            if agentic_os:
+                result = await agentic_os.process(cmd)
+                results.append({"command": cmd, "result": result})
+                await asyncio.sleep(1)  # Delay between commands
+        
+        return {
+            "success": True,
+            "automation": automation["name"],
+            "steps": len(automation["commands"]),
+            "results": results
+        }
+
+# Global scheduler
+automation_scheduler = AutomationScheduler()
+
+@app.get("/v4/automation/tasks")
+async def get_scheduled_tasks():
+    """Get all scheduled tasks"""
+    return {"tasks": list(automation_scheduler.tasks.values())}
+
+@app.post("/v4/automation/tasks")
+async def create_scheduled_task(name: str, cron: str, command: str, enabled: bool = True):
+    """Create a new scheduled task"""
+    task_id = str(uuid.uuid4())[:8]
+    automation_scheduler.add_task(task_id, name, cron, command, enabled)
+    return {"success": True, "task_id": task_id}
+
+@app.delete("/v4/automation/tasks/{task_id}")
+async def delete_scheduled_task(task_id: str):
+    """Delete a scheduled task"""
+    automation_scheduler.remove_task(task_id)
+    return {"success": True}
+
+@app.get("/v4/automation/scripts")
+async def get_automation_scripts():
+    """Get predefined automation scripts"""
+    return {"automations": automation_scheduler.automations}
+
+@app.post("/v4/automation/run/{automation_id}")
+async def run_automation(automation_id: str):
+    """Run a predefined automation"""
+    return await automation_scheduler.run_automation(automation_id)
+
+
+# ============================================
+# FLEET / MDNS DISCOVERY
+# ============================================
+
+@app.get("/v4/fleet/devices")
+async def get_fleet_devices():
+    """Discover NeuroLinux devices on the network via mDNS"""
+    devices = []
+    
+    try:
+        from zeroconf import ServiceBrowser, Zeroconf, ServiceStateChange
+        import socket
+        
+        discovered = []
+        
+        def on_service_state_change(zeroconf, service_type, name, state_change):
+            if state_change == ServiceStateChange.Added:
+                info = zeroconf.get_service_info(service_type, name)
+                if info:
+                    discovered.append({
+                        "name": name.replace("._neurolinux._tcp.local.", ""),
+                        "ip": socket.inet_ntoa(info.addresses[0]) if info.addresses else None,
+                        "port": info.port,
+                        "properties": {k.decode(): v.decode() if isinstance(v, bytes) else v for k, v in info.properties.items()}
+                    })
+        
+        zeroconf = Zeroconf()
+        browser = ServiceBrowser(zeroconf, "_neurolinux._tcp.local.", handlers=[on_service_state_change])
+        
+        await asyncio.sleep(3)  # Wait for discovery
+        zeroconf.close()
+        
+        devices = discovered
+    except Exception as e:
+        # Return mock data if mDNS not available
+        devices = [
+            {"id": "neuro-001", "name": "NeuroLinux Primary", "ip": "192.168.1.100", "port": 8080, "status": "online", "type": "robot"},
+        ]
+    
+    return {"devices": devices, "count": len(devices)}
+
+@app.post("/v4/fleet/broadcast")
+async def broadcast_to_fleet(command: str):
+    """Broadcast a command to all fleet devices"""
+    fleet = await get_fleet_devices()
+    results = []
+    
+    for device in fleet.get("devices", []):
+        try:
+            resp = requests.post(
+                f"http://{device['ip']}:{device['port']}/v4/agentic/command?message={command}",
+                timeout=5
+            )
+            results.append({"device": device["name"], "success": True, "response": resp.json()})
+        except Exception as e:
+            results.append({"device": device["name"], "success": False, "error": str(e)})
+    
+    return {"command": command, "results": results}
+
+
+# Start watchdog on app startup
+@app.on_event("startup")
+async def start_safety_watchdog():
+    """Start safety watchdog on app startup"""
+    asyncio.create_task(safety_watchdog.start_watchdog_loop())
+    print("✅ Safety watchdog started")
+
+
+# ============================================
+# AUTH MANAGEMENT ENDPOINTS
+# ============================================
+
+@app.get("/v4/auth/status")
+async def auth_status():
+    """Get authentication system status"""
+    return {
+        "auth_enabled": AuthConfig.AUTH_ENABLED,
+        "rate_limit": AuthConfig.RATE_LIMIT_REQUESTS,
+        "rate_limit_window": AuthConfig.RATE_LIMIT_WINDOW,
+        "api_keys_count": len(AuthConfig.API_KEYS),
+        "allowed_origins": AuthConfig.ALLOWED_ORIGINS
+    }
+
+@app.post("/v4/auth/login")
+async def auth_login(username: str, password: str):
+    """Login and get JWT token"""
+    # Simple username/password check (in production, use proper user database)
+    valid_users = {
+        "admin": {"password": os.environ.get("NEUROLINUX_ADMIN_PASSWORD", "neurolinux"), "role": "admin"},
+        "operator": {"password": os.environ.get("NEUROLINUX_OPERATOR_PASSWORD", "operator"), "role": "operator"},
+    }
+    
+    if username in valid_users and valid_users[username]["password"] == password:
+        try:
+            import jwt
+            token = jwt.encode(
+                {
+                    "sub": username,
+                    "role": valid_users[username]["role"],
+                    "iat": int(time.time()),
+                    "exp": int(time.time()) + 86400  # 24 hours
+                },
+                AuthConfig.JWT_SECRET,
+                algorithm="HS256"
+            )
+            return {"access_token": token, "token_type": "bearer", "expires_in": 86400}
+        except ImportError:
+            return {"error": "JWT library not installed", "success": False}
+    
+    raise HTTPException(status_code=401, detail="Invalid credentials")
+
+@app.get("/v4/auth/keys")
+async def list_api_keys(user: dict = Depends(get_current_user)):
+    """List all API keys (admin only)"""
+    if AuthConfig.AUTH_ENABLED and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin role required")
+    
+    # Return keys without exposing the actual key values
+    keys = []
+    for key, info in AuthConfig.API_KEYS.items():
+        keys.append({
+            "key_prefix": key[:8] + "..." if len(key) > 8 else key,
+            "name": info.get("name", "Unknown"),
+            "role": info.get("role", "viewer"),
+            "enabled": info.get("enabled", True)
+        })
+    return {"keys": keys}
+
+@app.post("/v4/auth/keys")
+async def create_api_key(name: str, role: str = "operator", user: dict = Depends(get_current_user)):
+    """Create a new API key (admin only)"""
+    if AuthConfig.AUTH_ENABLED and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin role required")
+    
+    if role not in ["viewer", "operator", "admin"]:
+        raise HTTPException(status_code=400, detail="Invalid role")
+    
+    # Generate new API key
+    new_key = f"nlx-{uuid.uuid4().hex}"
+    AuthConfig.API_KEYS[new_key] = {
+        "name": name,
+        "role": role,
+        "enabled": True,
+        "created": datetime.now().isoformat()
+    }
+    save_api_keys()
+    
+    return {"api_key": new_key, "name": name, "role": role}
+
+@app.delete("/v4/auth/keys/{key_prefix}")
+async def delete_api_key(key_prefix: str, user: dict = Depends(get_current_user)):
+    """Delete an API key (admin only)"""
+    if AuthConfig.AUTH_ENABLED and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin role required")
+    
+    # Find key by prefix
+    key_to_delete = None
+    for key in AuthConfig.API_KEYS:
+        if key.startswith(key_prefix):
+            key_to_delete = key
+            break
+    
+    if key_to_delete:
+        del AuthConfig.API_KEYS[key_to_delete]
+        save_api_keys()
+        return {"success": True, "message": f"Key deleted"}
+    
+    raise HTTPException(status_code=404, detail="Key not found")
+
+@app.post("/v4/auth/enable")
+async def enable_auth(enable: bool = True, user: dict = Depends(get_current_user)):
+    """Enable or disable authentication"""
+    AuthConfig.AUTH_ENABLED = enable
+    return {"auth_enabled": AuthConfig.AUTH_ENABLED}
+
+@app.get("/v4/auth/me")
+async def get_current_user_info(user: dict = Depends(get_current_user)):
+    """Get current user info"""
+    return user
+
+
+# ============================================
+# HTTPS/TLS SUPPORT
+# ============================================
+
+def get_ssl_context():
+    """Get SSL context for HTTPS"""
+    import ssl
+    
+    cert_file = os.environ.get("NEUROLINUX_SSL_CERT", "/etc/neurolinux/ssl/cert.pem")
+    key_file = os.environ.get("NEUROLINUX_SSL_KEY", "/etc/neurolinux/ssl/key.pem")
+    
+    if os.path.exists(cert_file) and os.path.exists(key_file):
+        ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ssl_context.load_cert_chain(cert_file, key_file)
+        return ssl_context
+    return None
+
+
 if __name__ == "__main__":
     import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=8080)
+    
+    # Check for HTTPS
+    ssl_context = get_ssl_context()
+    port = int(os.environ.get("NEUROLINUX_PORT", "8080"))
+    
+    if ssl_context:
+        print("🔒 Starting with HTTPS enabled")
+        uvicorn.run(app, host="0.0.0.0", port=port, ssl_keyfile=os.environ.get("NEUROLINUX_SSL_KEY"), ssl_certfile=os.environ.get("NEUROLINUX_SSL_CERT"))
+    else:
+        print("⚠️ Starting without HTTPS (set NEUROLINUX_SSL_CERT and NEUROLINUX_SSL_KEY for HTTPS)")
+        uvicorn.run(app, host="0.0.0.0", port=port)

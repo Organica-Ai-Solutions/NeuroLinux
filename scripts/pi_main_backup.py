@@ -1,0 +1,606 @@
+#!/usr/bin/env python3
+"""
+NIS Protocol v4.0.1
+Enterprise AI Operating System with Modular Route Architecture
+
+Copyright 2025 Organica AI Solutions
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+Architecture:
+    - 24 modular route modules in routes/
+    - 222 API endpoints
+    - Dependency injection pattern
+    - See docs/organized/architecture/ROUTE_MIGRATION.md
+"""
+
+import asyncio
+import logging
+import os
+import time
+import uuid
+from typing import Dict, Any, List, Optional
+from datetime import datetime
+
+# ====== LOGGING SETUP ======
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("nis_protocol")
+
+# ====== FASTAPI SETUP ======
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+import uvicorn
+
+# ====== NIS PROTOCOL IMPORTS ======
+from src.core.state_manager import nis_state_manager, StateEventType
+from src.meta.unified_coordinator import create_scientific_coordinator, BehaviorMode
+from src.services.consciousness_service import create_consciousness_service
+from src.services.protocol_bridge_service import create_protocol_bridge_service
+from src.agents.research.web_search_agent import WebSearchAgent
+from src.llm.llm_manager import GeneralLLMProvider
+from src.agents.learning.learning_agent import LearningAgent
+from src.agents.planning.autonomous_planning_system import AutonomousPlanningSystem
+from src.agents.goals.curiosity_engine import CuriosityEngine
+from src.agents.goals.adaptive_goal_system import AdaptiveGoalSystem
+from src.agents.alignment.ethical_reasoner import EthicalReasoner
+from src.agents.simulation.enhanced_scenario_simulator import EnhancedScenarioSimulator
+from src.llm.reflective_generator import ReflectiveGenerator
+from src.memory.persistent_memory import get_memory_system
+from src.core.self_modifier import get_self_modifier
+from src.agents.multimodal.vision_agent import MultimodalVisionAgent
+from src.agents.research.deep_research_agent import DeepResearchAgent
+from src.agents.reasoning.enhanced_reasoning_chain import EnhancedReasoningChain
+from src.agents.document.document_analysis_agent import DocumentAnalysisAgent
+from src.agents.autonomous_execution.executor import create_anthropic_style_executor
+from src.agents.visualization.diagram_agent import DiagramAgent
+from src.agents.data_pipeline.real_time_pipeline_agent import create_real_time_pipeline_agent
+from src.core.agent_orchestrator import NISAgentOrchestrator
+
+# VibeVoice communication
+try:
+    from src.agents.communication.vibevoice_engine import VibeVoiceEngine
+except ImportError:
+    VibeVoiceEngine = None
+
+# NVIDIA NeMo Integration (optional)
+try:
+    from src.agents.nvidia_nemo.nemo_integration_manager import NeMoIntegrationManager, NeMoIntegrationConfig
+    NEMO_AVAILABLE = True
+except ImportError:
+    NEMO_AVAILABLE = False
+    NeMoIntegrationManager = None
+    logger.info("NVIDIA NeMo integration not available")
+
+# Protocol adapters
+from src.adapters.mcp_adapter import MCPAdapter
+from src.adapters.a2a_adapter import A2AAdapter
+from src.adapters.acp_adapter import ACPAdapter
+
+# Security
+try:
+    from src.security.auth import verify_api_key, check_rate_limit
+    from src.security.user_management import user_manager
+    SECURITY_AVAILABLE = True
+except ImportError:
+    SECURITY_AVAILABLE = False
+    user_manager = None
+    logger.warning("Security module not available")
+
+# ====== PYDANTIC MODELS ======
+class ChatRequest(BaseModel):
+    message: str = Field(..., description="User message")
+    user_id: Optional[str] = "anonymous"
+    conversation_id: Optional[str] = None
+    context: Optional[Dict[str, Any]] = None
+    provider: Optional[str] = None
+    model: Optional[str] = None
+
+class ChatResponse(BaseModel):
+    response: str
+    user_id: str
+    conversation_id: str
+    timestamp: float
+    confidence: Optional[float] = None
+    provider: str
+    real_ai: bool
+    model: str
+    tokens_used: int
+
+# ====== GLOBAL STATE ======
+llm_provider: Optional[GeneralLLMProvider] = None
+web_search_agent: Optional[WebSearchAgent] = None
+simulation_coordinator = None
+learning_agent: Optional[LearningAgent] = None
+planning_system: Optional[AutonomousPlanningSystem] = None
+curiosity_engine: Optional[CuriosityEngine] = None
+consciousness_service = None
+protocol_bridge = None
+bitnet_trainer = None
+vibevoice_engine = None
+nemo_manager = None
+persistent_memory = None
+reflective_generator = None
+self_modifier = None
+adaptive_goal_system = None
+vision_agent = None
+research_agent = None
+reasoning_chain = None
+document_agent = None
+pipeline_agent = None
+nis_agent_orchestrator = None
+
+# Registries
+conversation_memory: Dict[str, List[Dict[str, Any]]] = {}
+agent_registry: Dict[str, Dict[str, Any]] = {}
+tool_registry: Dict[str, Dict[str, Any]] = {}
+
+# Protocol adapters
+protocol_adapters = {
+    "mcp": None,
+    "a2a": None,
+    "acp": None
+}
+
+# ====== HELPER FUNCTIONS ======
+def get_or_create_conversation(conversation_id: Optional[str], user_id: Optional[str] = None) -> str:
+    """Get existing conversation or create a new one"""
+    if conversation_id:
+        return conversation_id
+    new_id = f"conv_{uuid.uuid4().hex[:12]}"
+    conversation_memory[new_id] = []
+    return new_id
+
+async def add_message_to_conversation(
+    conversation_id: str,
+    role: str,
+    content: str,
+    metadata: Optional[Dict[str, Any]] = None,
+    user_id: Optional[str] = None
+):
+    """Add a message to conversation memory"""
+    if conversation_id not in conversation_memory:
+        conversation_memory[conversation_id] = []
+    
+    message = {
+        "role": role,
+        "content": content,
+        "timestamp": time.time(),
+        "metadata": metadata or {},
+        "user_id": user_id
+    }
+    conversation_memory[conversation_id].append(message)
+
+# ====== FASTAPI APP ======
+app = FastAPI(
+    title="NIS Protocol v4.0.1",
+    description="Enterprise AI Operating System with Modular Route Architecture",
+    version="4.0.1",
+    docs_url="/docs",
+    redoc_url="/redoc"
+)
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ====== MODULAR ROUTE INTEGRATION ======
+from routes import (
+    # Routers
+    robotics_router, physics_router, bitnet_router, webhooks_router,
+    monitoring_router, memory_router, chat_router, agents_router,
+    research_router, voice_router, protocols_router, vision_router,
+    reasoning_router, consciousness_router, system_router, nvidia_router,
+    auth_router, utilities_router, v4_features_router, llm_router, 
+    unified_router, core_router, isaac_router,
+    # Dependency setters
+    set_bitnet_trainer, set_monitoring_dependencies, set_memory_dependencies,
+    set_chat_dependencies, set_agents_dependencies, set_research_dependencies,
+    set_voice_dependencies, set_protocols_dependencies, set_vision_dependencies,
+    set_reasoning_dependencies, set_consciousness_dependencies, set_system_dependencies,
+    set_nvidia_dependencies, set_auth_dependencies, set_utilities_dependencies,
+    set_v4_features_dependencies, set_llm_dependencies, set_unified_dependencies,
+    set_core_dependencies
+)
+
+# Include all routers
+app.include_router(core_router)
+app.include_router(chat_router)
+app.include_router(memory_router)
+app.include_router(agents_router)
+app.include_router(monitoring_router)
+app.include_router(research_router)
+app.include_router(voice_router)
+app.include_router(vision_router)
+app.include_router(reasoning_router)
+app.include_router(protocols_router)
+app.include_router(consciousness_router)
+app.include_router(system_router)
+app.include_router(nvidia_router)
+app.include_router(auth_router)
+app.include_router(utilities_router)
+app.include_router(v4_features_router)
+app.include_router(llm_router)
+app.include_router(unified_router)
+app.include_router(robotics_router)
+app.include_router(physics_router)
+app.include_router(bitnet_router)
+app.include_router(webhooks_router)
+app.include_router(isaac_router)
+
+logger.info("✅ 25 modular route modules loaded (240+ endpoints)")
+
+# ====== SECURITY MIDDLEWARE ======
+if SECURITY_AVAILABLE:
+    @app.middleware("http")
+    async def security_middleware(request: Request, call_next):
+        # Skip security for docs and health endpoints
+        if request.url.path in ["/health", "/", "/docs", "/openapi.json", "/redoc"]:
+            return await call_next(request)
+        
+        client_ip = request.client.host if request.client else "unknown"
+        api_key = request.headers.get("X-API-Key")
+        
+        allowed, remaining, reset = check_rate_limit(client_ip, api_key)
+        if not allowed:
+            return JSONResponse(
+                {"error": "Rate limit exceeded", "retry_after": reset},
+                status_code=429
+            )
+        
+        response = await call_next(request)
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
+        return response
+
+# Mount static files
+if os.path.exists("static"):
+    app.mount("/static", StaticFiles(directory="static"), name="static")
+
+# ====== INITIALIZATION ======
+def initialize_agent_orchestrator():
+    """Initialize the agent orchestrator"""
+    global nis_agent_orchestrator
+    if nis_agent_orchestrator is None:
+        try:
+            nis_agent_orchestrator = NISAgentOrchestrator()
+            logger.info("✅ Agent Orchestrator initialized")
+        except Exception as e:
+            logger.error(f"❌ Agent Orchestrator failed: {e}")
+
+async def initialize_system():
+    """Initialize all NIS Protocol components"""
+    global llm_provider, web_search_agent, simulation_coordinator
+    global learning_agent, planning_system, curiosity_engine
+    global consciousness_service, protocol_bridge, bitnet_trainer
+    global persistent_memory, reflective_generator, self_modifier, adaptive_goal_system
+    global vision_agent, research_agent, reasoning_chain, document_agent, pipeline_agent
+    
+    logger.info("🚀 Initializing NIS Protocol v4.0.1...")
+    
+    # Initialize Infrastructure (Kafka, Redis, Zookeeper)
+    try:
+        from src.infrastructure.nis_infrastructure import initialize_infrastructure, get_nis_infrastructure
+        infra_status = await initialize_infrastructure()
+        logger.info(f"✅ Infrastructure connected: Kafka={infra_status.get('kafka')}, Redis={infra_status.get('redis')}")
+    except Exception as e:
+        logger.warning(f"⚠️ Infrastructure initialization: {e}")
+    
+    # LLM Provider
+    try:
+        llm_provider = GeneralLLMProvider()
+        logger.info("✅ LLM Provider initialized")
+    except Exception as e:
+        logger.error(f"❌ LLM Provider failed: {e}")
+    
+    # Agent Orchestrator
+    if nis_agent_orchestrator:
+        try:
+            await nis_agent_orchestrator.start_orchestrator()
+            logger.info("✅ Agent Orchestrator started")
+        except Exception as e:
+            logger.error(f"❌ Agent Orchestrator start failed: {e}")
+    
+    # Core agents
+    web_search_agent = WebSearchAgent()
+    coordinator = create_scientific_coordinator()
+    simulation_coordinator = coordinator
+    
+    try:
+        learning_agent = LearningAgent(agent_id="core_learning_agent")
+        logger.info("✅ Learning Agent initialized")
+    except Exception as e:
+        logger.error(f"❌ Learning Agent failed: {e}")
+    
+    planning_system = AutonomousPlanningSystem()
+    curiosity_engine = CuriosityEngine()
+    
+    # Consciousness Service (10-phase pipeline)
+    consciousness_service = create_consciousness_service()
+    try:
+        consciousness_service.__init_evolution__()
+        consciousness_service.__init_genesis__()
+        consciousness_service.__init_distributed__()
+        consciousness_service.__init_planning__()
+        consciousness_service.__init_marketplace__()
+        consciousness_service.__init_multipath__()
+        consciousness_service.__init_embodiment__()
+        consciousness_service.__init_debugger__()
+        consciousness_service.__init_meta_evolution__()
+        logger.info("✅ 10-phase Consciousness Pipeline initialized")
+    except Exception as e:
+        logger.warning(f"⚠️ Some consciousness phases skipped: {e}")
+    
+    # V4.0 Self-improving components
+    try:
+        persistent_memory = get_memory_system()
+        self_modifier = get_self_modifier()
+        reflective_generator = ReflectiveGenerator(
+            llm_provider=llm_provider,
+            consciousness_service=consciousness_service,
+            quality_threshold=0.75
+        )
+        adaptive_goal_system = AdaptiveGoalSystem(
+            agent_id="core_goal_system",
+            persistent_memory=persistent_memory,
+            reflective_generator=reflective_generator
+        )
+        logger.info("✅ V4.0 Self-improving components initialized")
+    except Exception as e:
+        logger.error(f"❌ V4.0 components failed: {e}")
+    
+    # Protocol bridge
+    protocol_bridge = create_protocol_bridge_service(
+        consciousness_service=consciousness_service,
+        unified_coordinator=coordinator
+    )
+    
+    # Multimodal agents
+    vision_agent = MultimodalVisionAgent(agent_id="vision_agent")
+    research_agent = DeepResearchAgent(agent_id="research_agent")
+    reasoning_chain = EnhancedReasoningChain(agent_id="reasoning_chain")
+    document_agent = DocumentAnalysisAgent(agent_id="document_agent")
+    
+    # Pipeline agent
+    try:
+        pipeline_agent = await create_real_time_pipeline_agent()
+        logger.info("✅ Pipeline Agent initialized")
+    except Exception as e:
+        logger.warning(f"⚠️ Pipeline Agent skipped: {e}")
+    
+    # BitNet trainer (optional)
+    bitnet_dir = os.getenv("BITNET_MODEL_PATH", "models/bitnet/models/bitnet")
+    if os.path.exists(os.path.join(bitnet_dir, "config.json")):
+        try:
+            from src.agents.training.bitnet_online_trainer import create_bitnet_online_trainer, OnlineTrainingConfig
+            config = OnlineTrainingConfig(model_path=bitnet_dir)
+            bitnet_trainer = create_bitnet_online_trainer(
+                agent_id="bitnet_trainer",
+                config=config,
+                consciousness_service=consciousness_service
+            )
+            logger.info("✅ BitNet Trainer initialized")
+        except Exception as e:
+            logger.warning(f"⚠️ BitNet Trainer skipped: {e}")
+    
+    # Inject dependencies into route modules
+    inject_route_dependencies()
+    
+    logger.info("✅ NIS Protocol v4.0.1 ready!")
+
+def inject_route_dependencies():
+    """Inject dependencies into all route modules"""
+    logger.info("🔗 Injecting route dependencies...")
+    
+    try:
+        # BitNet
+        set_bitnet_trainer(bitnet_trainer)
+        
+        # Monitoring
+        set_monitoring_dependencies(
+            llm_provider=llm_provider,
+            conversation_memory=conversation_memory,
+            agent_registry=agent_registry,
+            tool_registry=tool_registry
+        )
+        
+        # Memory
+        set_memory_dependencies(
+            persistent_memory=persistent_memory,
+            conversation_memory=conversation_memory
+        )
+        
+        # Chat
+        set_chat_dependencies(
+            llm_provider=llm_provider,
+            reflective_generator=reflective_generator
+        )
+        
+        # Agents
+        set_agents_dependencies(
+            learning_agent=learning_agent,
+            planning_system=planning_system,
+            curiosity_engine=curiosity_engine,
+            agent_registry=agent_registry
+        )
+        
+        # Research
+        set_research_dependencies(
+            web_search_agent=web_search_agent,
+            llm_provider=llm_provider
+        )
+        
+        # Voice
+        set_voice_dependencies(
+            llm_provider=llm_provider,
+            conversation_memory=conversation_memory,
+            vibevoice_engine=vibevoice_engine,
+            consciousness_service=consciousness_service,
+            get_or_create_conversation=get_or_create_conversation,
+            add_message_to_conversation=add_message_to_conversation
+        )
+        
+        # Protocols
+        set_protocols_dependencies(
+            protocol_adapters=protocol_adapters,
+            llm_provider=llm_provider
+        )
+        
+        # Vision
+        set_vision_dependencies(
+            vision_agent=vision_agent,
+            document_agent=document_agent
+        )
+        
+        # Reasoning
+        set_reasoning_dependencies(
+            reasoning_chain=reasoning_chain,
+            vision_agent=vision_agent,
+            research_agent=research_agent,
+            document_agent=document_agent
+        )
+        
+        # Consciousness
+        set_consciousness_dependencies(
+            consciousness_service=consciousness_service,
+            conversation_memory=conversation_memory
+        )
+        
+        # System
+        set_system_dependencies(llm_provider=llm_provider)
+        
+        # NVIDIA
+        set_nvidia_dependencies(nemo_manager=nemo_manager)
+        
+        # Auth
+        if user_manager:
+            set_auth_dependencies(user_manager=user_manager)
+        
+        # Utilities
+        set_utilities_dependencies()
+        
+        # V4 Features
+        set_v4_features_dependencies(
+            persistent_memory=persistent_memory,
+            self_modifier=self_modifier,
+            adaptive_goal_system=adaptive_goal_system
+        )
+        
+        # LLM
+        set_llm_dependencies(llm_provider=llm_provider)
+        
+        # Unified
+        set_unified_dependencies(llm_provider=llm_provider)
+        
+        # Core
+        set_core_dependencies(
+            llm_provider=llm_provider,
+            conversation_memory=conversation_memory,
+            agent_registry=agent_registry,
+            tool_registry=tool_registry
+        )
+        
+        logger.info("✅ All route dependencies injected")
+    except Exception as e:
+        logger.error(f"❌ Dependency injection failed: {e}")
+        import traceback
+        traceback.print_exc()
+
+def initialize_vibevoice():
+    """Initialize VibeVoice engine"""
+    global vibevoice_engine
+    try:
+        vibevoice_engine = VibeVoiceEngine()
+        vibevoice_engine.initialize()
+        logger.info("✅ VibeVoice engine initialized")
+    except Exception as e:
+        logger.warning(f"⚠️ VibeVoice skipped: {e}")
+
+def initialize_nemo():
+    """Initialize NVIDIA NeMo manager"""
+    global nemo_manager
+    if not NEMO_AVAILABLE:
+        return
+    
+    try:
+        nim_api_key = os.getenv("NVIDIA_API_KEY") or os.getenv("NVIDIA_NIM_API_KEY")
+        dgx_endpoint = os.getenv("DGX_CLOUD_ENDPOINT")
+        
+        config = NeMoIntegrationConfig(
+            nim_api_key=nim_api_key,
+            dgx_cloud_endpoint=dgx_endpoint,
+            enable_nim_inference=bool(nim_api_key),
+            enable_dgx_cloud=bool(dgx_endpoint)
+        )
+        nemo_manager = NeMoIntegrationManager(config=config)
+        logger.info("✅ NVIDIA NeMo manager initialized")
+    except Exception as e:
+        logger.warning(f"⚠️ NeMo manager skipped: {e}")
+
+def initialize_protocol_adapters():
+    """Initialize protocol adapters"""
+    global protocol_adapters
+    
+    try:
+        protocol_adapters["mcp"] = MCPAdapter({
+            "base_url": os.getenv("MCP_SERVER_URL", "http://localhost:3000"),
+            "timeout": 30
+        })
+        protocol_adapters["a2a"] = A2AAdapter({
+            "server_url": os.getenv("A2A_SERVER_URL", "http://localhost:3001"),
+            "timeout": 30
+        })
+        protocol_adapters["acp"] = ACPAdapter({
+            "agent_url": os.getenv("ACP_AGENT_URL", "http://localhost:3002"),
+            "timeout": 30
+        })
+        logger.info("✅ Protocol adapters initialized")
+    except Exception as e:
+        logger.warning(f"⚠️ Protocol adapters skipped: {e}")
+
+# ====== STARTUP EVENT ======
+@app.on_event("startup")
+async def startup_event():
+    """Application startup"""
+    logger.info("🚀 Starting NIS Protocol v4.0.1...")
+    
+    initialize_agent_orchestrator()
+    initialize_protocol_adapters()
+    initialize_vibevoice()
+    initialize_nemo()
+    
+    await initialize_system()
+    
+    logger.info("=" * 50)
+    logger.info("NIS Protocol v4.0.1 - Ready")
+    logger.info("=" * 50)
+    logger.info("📚 API Docs: http://localhost:8000/docs")
+    logger.info("🔬 ReDoc: http://localhost:8000/redoc")
+    logger.info("❤️ Health: http://localhost:8000/health")
+    logger.info("=" * 50)
+
+# ====== MAIN ======
+if __name__ == "__main__":
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        log_level="info"
+    )
