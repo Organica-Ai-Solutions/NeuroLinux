@@ -342,7 +342,7 @@ export function CameraWizard({ isOpen, onClose, onConfigured }: CameraWizardProp
                     ) : (
                       <>
                         <Camera className="h-16 w-16 opacity-30 mb-4" />
-                        <p>Click "Test Camera" to capture a preview</p>
+                        <p>Click &quot;Test Camera&quot; to capture a preview</p>
                       </>
                     )}
                   </div>

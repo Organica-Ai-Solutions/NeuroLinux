@@ -15,18 +15,14 @@ import {
   Upload,
   Cpu,
   HardDrive,
-  Wifi,
-  WifiOff,
   RefreshCw,
   Play,
-  Pause,
   Trash2,
   CheckCircle,
   AlertCircle,
   Loader2,
   Zap,
   Database,
-  Settings,
   CloudOff,
   Cloud,
   Send,
@@ -87,6 +83,7 @@ export default function ModelsPage() {
   const [models, setModels] = useState<ModelInfo[]>([])
   const [offlineMode, setOfflineMode] = useState(false)
   const [trainingStatus, setTrainingStatus] = useState<TrainingStatus | null>(null)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [loading, setLoading] = useState(true)
   const [downloading, setDownloading] = useState<string | null>(null)
   const [training, setTraining] = useState(false)
@@ -282,7 +279,7 @@ export default function ModelsPage() {
           })
         })
       }
-    } catch (e) {
+    } catch {
       setChatMessages(prev => [...prev, {
         role: 'assistant',
         content: 'Error connecting to BitNet service',

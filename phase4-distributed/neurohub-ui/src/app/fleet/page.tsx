@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { 
   Radio, Wifi, WifiOff, Plus, RefreshCw,
-  Monitor, Cpu, Battery, MapPin, Send
+  Monitor, Battery, Send
 } from "lucide-react"
 
 interface Device {
@@ -63,6 +63,7 @@ const mockDevices: Device[] = [
 ]
 
 export default function FleetPage() {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [devices, setDevices] = useState<Device[]>(mockDevices)
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null)
   const [scanning, setScanning] = useState(false)
