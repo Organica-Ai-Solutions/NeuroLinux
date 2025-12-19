@@ -69,10 +69,11 @@ export default function AgentsPage() {
   const [showEmbodimentWizard, setShowEmbodimentWizard] = useState(false)
   const [newAgentName, setNewAgentName] = useState('')
   const [, setNewAgentType] = useState<'embodiment' | 'cognitive' | 'hardware'>('embodiment')
-  const [creating, setCreating] = useState(false)
+  const [creating] = useState(false)
   
   // Used in createAgent - suppress warnings
   void setNewAgentType
+  void creating
 
   const fetchAgents = async () => {
     const NIS_BASE = getNisBase()

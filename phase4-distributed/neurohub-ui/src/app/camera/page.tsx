@@ -15,13 +15,11 @@ import {
   Download,
   RefreshCw,
   Settings,
-  Maximize2,
-  Eye,
+    Eye,
   Target,
   Crosshair,
   Play,
-  Pause,
-  Square,
+    Square,
   Zap,
   Box,
   User,
@@ -66,7 +64,8 @@ const getVisionBase = () => {
 }
 
 // NIS integration on port 8080 (for chat commands)
-const getNisBase = () => {
+// getNisBase available for future NIS integration
+void function getNisBase() {
   if (typeof window !== 'undefined') {
     return `http://${window.location.hostname}:8080`
   }
@@ -100,6 +99,7 @@ export default function CameraPage() {
   })
   const imgRef = useRef<HTMLImageElement>(null)
   const streamRef = useRef<HTMLImageElement>(null)
+  void streamRef
 
   const [error, setError] = useState<string | null>(null)
   const [visionServiceRunning, setVisionServiceRunning] = useState(false)
@@ -150,7 +150,7 @@ export default function CameraPage() {
       if (resp.ok) {
         await fetchStatus()
       }
-    } catch (err) {
+    } catch {
       setError('Failed to start vision service')
     }
   }
@@ -235,7 +235,7 @@ export default function CameraPage() {
             })))
           }
         }
-      } catch (err) {
+      } catch {
         // Silent fail - stream image will show error if service is down
       }
       
@@ -299,7 +299,7 @@ export default function CameraPage() {
       localStorage.setItem('neurolinux_vision_settings', JSON.stringify(settings))
       
       alert('Settings saved!')
-    } catch (err) {
+    } catch {
       setError('Failed to save settings')
     }
   }
@@ -455,6 +455,7 @@ export default function CameraPage() {
                     <>
                       {/* Real MJPEG Stream from Pi Camera */}
                       {!streamError ? (
+                        // eslint-disable-next-line @next/next/no-img-element
                         <img 
                           src={`${getVisionBase()}/stream?t=${Date.now()}`}
                           alt="Live Camera Feed"

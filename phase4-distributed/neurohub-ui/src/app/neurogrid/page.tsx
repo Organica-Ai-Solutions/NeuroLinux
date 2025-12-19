@@ -47,7 +47,7 @@ export default function NeuroGridPage() {
       const devices = await resp.json()
       
       // Convert devices to grid nodes
-      const gridNodes: GridNode[] = devices.map((d: any, i: number) => ({
+      const gridNodes: GridNode[] = devices.map((d: { id?: string; name?: string; status?: string; latency?: number; ip?: string; platform?: string }, i: number) => ({
         id: d.id || `node-${i}`,
         name: d.name || 'Unknown Device',
         role: i === 0 ? 'leader' : 'worker',

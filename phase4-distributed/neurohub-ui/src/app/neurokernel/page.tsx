@@ -43,7 +43,7 @@ interface Consciousness {
 export default function NeuroKernelPage() {
   const [nisStatus, setNisStatus] = useState<NISStatus | null>(null)
   const [consciousness, setConsciousness] = useState<Consciousness | null>(null)
-  const [agents, setAgents] = useState<any[]>([])
+  const [agents, setAgents] = useState<Array<{ id: string; name: string; status: string; type?: string; lastActive?: string }>>([])
   const [chatMessage, setChatMessage] = useState("")
   const [chatResponse, setChatResponse] = useState("")
   const [loading, setLoading] = useState(false)
@@ -229,7 +229,7 @@ export default function NeuroKernelPage() {
             Agentic AI Control
           </CardTitle>
           <CardDescription>
-            Control your system with natural language. Try: "system status", "list services", "temperature", "take snapshot", "run command uptime"
+            Control your system with natural language. Try: &quot;system status&quot;, &quot;list services&quot;, &quot;temperature&quot;, &quot;take snapshot&quot;, &quot;run command uptime&quot;
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -314,7 +314,7 @@ export default function NeuroKernelPage() {
                   {agent.status}
                 </Badge>
                 <span className="text-muted-foreground text-xs">
-                  {new Date(agent.lastActive).toLocaleTimeString()}
+                  {agent.lastActive ? new Date(agent.lastActive).toLocaleTimeString() : 'N/A'}
                 </span>
               </div>
             ))}

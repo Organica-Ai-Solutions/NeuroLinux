@@ -93,7 +93,7 @@ export default function ModelsPage() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatInput, setChatInput] = useState('')
   const [generating, setGenerating] = useState(false)
-  const [bitnetStatus, setBitnetStatus] = useState<any>(null)
+  const [bitnetStatus, setBitnetStatus] = useState<{ loaded?: boolean; model?: string; memory?: string; model_loaded?: boolean; model_name?: string; inference_count?: number } | null>(null)
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {

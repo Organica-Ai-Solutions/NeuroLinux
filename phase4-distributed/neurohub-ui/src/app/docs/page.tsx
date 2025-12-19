@@ -363,7 +363,7 @@ export default function DocsPage() {
               <p>Enable the watchdog timer to automatically stop motors if connection is lost:</p>
               <ul>
                 <li>Go to Safety page</li>
-                <li>Enable "Watchdog Timer"</li>
+                <li>Enable &quot;Watchdog Timer&quot;</li>
                 <li>Set timeout (default: 5 seconds)</li>
               </ul>
 
