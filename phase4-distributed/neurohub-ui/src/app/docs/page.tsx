@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { 
   Book, Terminal, Cpu, MessageSquare, 
-  Gamepad2, Mic, Zap, Shield, Radio
+  Gamepad2, Shield
 } from "lucide-react"
 
 export default function DocsPage() {

@@ -77,6 +77,7 @@ export function AddDeviceWizard({ isOpen, onClose, onAdded }: AddDeviceWizardPro
       if (resp.ok) {
         const data = await resp.json()
         if (Array.isArray(data) && data.length > 0) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           setDiscoveredDevices(data.map((d: any) => ({
             id: d.id || d.device_id,
             name: d.name || d.device_name || 'Unknown Device',

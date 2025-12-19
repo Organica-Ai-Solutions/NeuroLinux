@@ -59,7 +59,7 @@ export default function VoicePage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-sm text-muted-foreground space-y-2">
-              <p>• <strong>Wake Word Mode:</strong> Say "Hey Neuro" followed by your command</p>
+              <p>• <strong>Wake Word Mode:</strong> Say &quot;Hey Neuro&quot; followed by your command</p>
               <p>• <strong>Direct Mode:</strong> Disable wake word to speak commands directly</p>
               <p>• <strong>TTS:</strong> Enable text-to-speech for audio responses</p>
               <p>• <strong>Browser:</strong> Works best in Chrome/Edge with microphone permission</p>

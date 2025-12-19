@@ -287,7 +287,7 @@ export function CANBusWizard({ isOpen, onClose, onConfigured }: CANBusWizardProp
                 {testMessages.length === 0 ? (
                   <div className="flex items-center justify-center h-full text-muted-foreground">
                     <Terminal className="h-8 w-8 mr-2" />
-                    Click "Test Connection" to begin
+                    Click &quot;Test Connection&quot; to begin
                   </div>
                 ) : (
                   testMessages.map((msg, i) => (

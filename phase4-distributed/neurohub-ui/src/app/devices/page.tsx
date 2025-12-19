@@ -67,6 +67,7 @@ export default function DevicesPage() {
   // Add device form state
   const [newDeviceName, setNewDeviceName] = useState('')
   const [newDeviceIp, setNewDeviceIp] = useState('')
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [addingDevice, setAddingDevice] = useState(false)
 
   const fetchDevices = async () => {
@@ -140,7 +141,7 @@ export default function DevicesPage() {
       // Poll for new devices
       setTimeout(fetchDevices, 3000)
       setTimeout(() => setDiscoveryRunning(false), 10000)
-    } catch (err) {
+    } catch {
       setError('Failed to start discovery')
       setDiscoveryRunning(false)
     }
@@ -169,7 +170,8 @@ export default function DevicesPage() {
     }
   }
 
-  // Send command to device
+  // Send command to device - available for device control
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const sendDeviceCommand = async (device: Device, command: string) => {
     try {
       const resp = await fetch(`http://${device.ip}:8080/v4/nis/chat`, {
@@ -188,6 +190,8 @@ export default function DevicesPage() {
     }
   }
 
+  // handleAddDevice - available for add device dialog
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleAddDevice = async () => {
     if (!newDeviceName || !newDeviceIp) {
       alert('Please enter device name and IP address')
@@ -217,7 +221,7 @@ export default function DevicesPage() {
         const errData = await resp.json().catch(() => ({}))
         alert(`Failed to add device: ${errData.detail || resp.statusText}`)
       }
-    } catch (err) {
+    } catch {
       alert('Failed to connect to federation service')
     } finally {
       setAddingDevice(false)
@@ -229,6 +233,7 @@ export default function DevicesPage() {
     // Auto-refresh every 30 seconds
     const interval = setInterval(fetchDevices, 30000)
     return () => clearInterval(interval)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   
   // Filter devices based on search and tab

@@ -548,7 +548,7 @@ export default function CameraPage() {
               <div className="relative aspect-video bg-black rounded-lg overflow-hidden">
                 {settings.yoloEnabled ? (
                   <>
-                    /* eslint-disable-next-line @next/next/no-img-element */
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img 
                       src={`${getVisionBase()}/stream`}
                       alt="YOLO Detection Feed"
