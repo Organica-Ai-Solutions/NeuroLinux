@@ -1,8 +1,24 @@
-# NeuroLinux Pi Dockerfile - Optimized for Raspberry Pi 5 (2GB RAM)
+# NeuroLinux Pi Dockerfile — Cosmos Embodiment Edition
+# Optimized for Raspberry Pi 5 (4GB/8GB) with xArm 1S
+#
+# Includes:
+#   - NeuroLinux Core API (port 8080)
+#   - Cosmos Embodiment Engine (perception, sim-before-act, execution)
+#   - xArm 1S driver (USB serial)
+#   - NIS Protocol client + H100 inference client
+#   - Edge deployment agent
+#
+# Build:
+#   docker build -f Dockerfile.pi -t neurolinux/embodiment:pi .
+#
+# Run:
+#   docker run --privileged --network host -v /dev:/dev neurolinux/embodiment:pi
+
 FROM python:3.11-slim-bookworm
 
 LABEL maintainer="Organica AI Solutions"
-LABEL description="NeuroLinux Edge Runtime for Raspberry Pi"
+LABEL description="NeuroLinux Cosmos Embodiment — Raspberry Pi 5"
+LABEL version="0.6.0"
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -18,48 +34,45 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     portaudio19-dev \
     ffmpeg \
     can-utils \
+    v4l-utils \
+    usbutils \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# Copy requirements first for caching
+# Copy requirements first for Docker layer caching
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install additional Pi-specific packages
+# Install Pi-specific + embodiment packages
 RUN pip install --no-cache-dir \
-    fastapi \
-    uvicorn \
-    httpx \
-    zeroconf \
-    python-can \
-    pyserial \
-    pydantic
+    pillow \
+    opencv-python-headless
 
-# Copy application code
-COPY neurolinux-os/buildroot/board/neurolinux/overlay/opt/neurolinux/ /app/neurolinux/
-COPY neurolinux-os/buildroot/package/neurolinux-can/src/ /app/can/
+# Copy the new src/ codebase (core API + agents + clients + hardware)
+COPY src/ /app/src/
 
-# Create directories
-RUN mkdir -p /app/models/bitnet /app/data /app/llama.cpp
+# Copy demos (Cosmos xArm pipeline + recording-day script)
+COPY demos/ /app/demos/
+
+# Create runtime directories
+RUN mkdir -p /app/models /app/data /app/logs
 
 # Set environment
-ENV PYTHONPATH=/app:/app/neurolinux:/app/can
+ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
-ENV NEUROLINUX_LOW_MEMORY=1
+ENV NEUROLINUX_PORT=8080
+ENV NIS_PROTOCOL_URL=http://host.docker.internal:8000
+ENV COSMOS_REASON_URL=http://host.docker.internal:8100
+ENV COSMOS_PREDICT_URL=http://host.docker.internal:8200
 
 # Expose ports
-# 8001 - BitNet Service
-# 8002 - Federation Service
-# 3000 - NeuroHub UI (if included)
-EXPOSE 8001 8002 3000
+# 8080 - NeuroLinux Core API (embodiment, xArm, pipeline, agents)
+EXPOSE 8080
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8001/health || exit 1
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
 
-# Start services
-COPY scripts/start-services.sh /app/start-services.sh
-RUN chmod +x /app/start-services.sh
-
-CMD ["/app/start-services.sh"]
+# Start NeuroLinux Core with embodiment engine
+CMD ["python", "-m", "src.main"]

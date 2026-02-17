@@ -1,36 +1,49 @@
-# NeuroLinux Pi Deployment - Lightweight stack for Raspberry Pi 5
-# Usage: docker-compose -f docker-compose.pi.yml up -d
+# NeuroLinux Pi — Cosmos Embodiment Stack
+# Raspberry Pi 5 (4GB/8GB) + xArm 1S + USB Camera
+#
+# Usage:
+#   docker compose -f docker-compose.pi.yml up -d
+#   docker compose -f docker-compose.pi.yml logs -f neurolinux
+#
+# Pre-requisites:
+#   - SSH tunnel to H100: ssh -L 8100:localhost:8100 -L 8200:localhost:8200 awesome-gpu-name
+#   - NIS Protocol running on Mac: python main.py (port 8000)
+#   - xArm 1S connected via USB serial
 
 version: '3.8'
 
 services:
-  # Core NeuroLinux Services
-  neurolinux-core:
+  # NeuroLinux Core — Embodiment Engine + xArm + Cosmos Pipeline
+  neurolinux:
     build:
       context: .
       dockerfile: Dockerfile.pi
-    image: neurolinux/core:pi
-    container_name: neurolinux-core
+    image: neurolinux/embodiment:pi
+    container_name: neurolinux
     restart: unless-stopped
     network_mode: host
-    privileged: true  # For CAN bus and GPIO access
+    privileged: true  # Required for /dev/ttyUSB* (xArm), /dev/video* (camera), GPIO
     volumes:
       - ./models:/app/models
       - ./data:/app/data
+      - ./logs:/app/logs
       - /dev:/dev
     environment:
-      - NEUROLINUX_NODE_NAME=${NODE_NAME:-neurolinux}
-      - NEUROLINUX_FEDERATION_PORT=8002
-      - BITNET_MODEL_PATH=/app/models/bitnet
-      - LLAMA_CPP_DIR=/app/llama.cpp
+      - NEUROLINUX_PORT=8080
+      - NIS_PROTOCOL_URL=${NIS_PROTOCOL_URL:-http://192.168.1.50:8000}
+      - COSMOS_REASON_URL=${COSMOS_REASON_URL:-http://192.168.1.50:8100}
+      - COSMOS_PREDICT_URL=${COSMOS_PREDICT_URL:-http://192.168.1.50:8200}
+      - NIS_HUB_URL=${NIS_HUB_URL:-http://192.168.1.50:8002}
+      - EDGE_PROFILE=${EDGE_PROFILE:-DROID}
       - PYTHONUNBUFFERED=1
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 30s
       timeout: 10s
+      start_period: 15s
       retries: 3
 
-  # Redis for caching (lightweight)
+  # Redis for caching (lightweight, optional)
   redis:
     image: redis:7-alpine
     container_name: neurolinux-redis

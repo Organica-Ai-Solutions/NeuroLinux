@@ -1,0 +1,73 @@
+name: neurolinux_dashboard
+description: "NeuroLinux GenUI Dashboard - AI-powered robot control interface"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # UI & Design
+  cupertino_icons: ^1.0.8
+  google_fonts: ^6.1.0
+  flutter_animate: ^4.5.2
+  
+  # GenUI SDK - AI-powered UI generation
+  genui: ^0.6.0
+  
+  # State Management
+  flutter_riverpod: ^2.4.9
+  riverpod_annotation: ^2.3.3
+  
+  # Networking & WebSocket
+  web_socket_channel: ^3.0.1
+  http: ^1.2.0
+  dio: ^5.4.3+1
+  
+  # Robot Control Widgets
+  flutter_joystick: ^0.2.0
+  syncfusion_flutter_gauges: ^32.1.25
+  fl_chart: ^0.69.0
+  
+  # Video/Camera Streaming
+  flutter_vlc_player: ^7.4.2
+  video_player: ^2.9.2
+  
+  # Maps & Navigation
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  
+  # 3D Visualization
+  vector_math: ^2.1.4
+  
+  # Audio (Voice Commands)
+  record: ^5.1.2
+  just_audio: ^0.9.40
+  speech_to_text: ^7.0.0
+  
+  # Utils
+  uuid: ^4.5.1
+  intl: ^0.20.2
+  shared_preferences: ^2.2.3
+  path_provider: ^2.1.4
+  
+  # Markdown for chat
+  flutter_markdown: ^0.7.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  build_runner: ^2.4.6
+  riverpod_generator: ^2.3.9
+
+flutter:
+  uses-material-design: true
+  
+  assets:
+    - assets/images/
+    - assets/icons/
+    - assets/robots/

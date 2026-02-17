@@ -1,0 +1,83 @@
+# Cosmos Cookoff Deployment - Docker Compose
+# NeuroLinux + Cosmos Reason 2 for edge AI
+#
+# Usage:
+#   docker-compose up -d
+#   curl http://localhost:8009/health
+
+version: '3.8'
+
+services:
+  # Cosmos Reason 2 Agent for edge deployment
+  cosmos-agent:
+    build:
+      context: ../../
+      dockerfile: deployments/cosmos-cookoff/Dockerfile.cosmos
+    container_name: neurolinux-cosmos
+    ports:
+      - "8009:8009"
+    environment:
+      - COSMOS_AGENT_PORT=8009
+      - PRELOAD_COSMOS=${PRELOAD_COSMOS:-false}
+      - NIS_PROTOCOL_URL=http://nis-protocol:8000
+      - COSMOS_QUANTIZATION=${COSMOS_QUANTIZATION:-4bit}
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - cosmos-cache:/root/.cache/huggingface
+      - ./config:/app/config
+    networks:
+      - neurolinux-net
+    restart: unless-stopped
+    # GPU support for Jetson/NVIDIA
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # NeuroLinux Core (optional - for full stack)
+  neurolinux-core:
+    build:
+      context: ../../neurolinux-os
+      dockerfile: Dockerfile
+    container_name: neurolinux-core
+    ports:
+      - "8080:8080"
+    environment:
+      - NEUROLINUX_PORT=8080
+      - COSMOS_AGENT_URL=http://cosmos-agent:8009
+      - NIS_PROTOCOL_URL=http://nis-protocol:8000
+    volumes:
+      - neurolinux-data:/opt/neurolinux/data
+    networks:
+      - neurolinux-net
+    depends_on:
+      - cosmos-agent
+    restart: unless-stopped
+
+  # NIS Protocol (optional - for physics validation)
+  nis-protocol:
+    image: organicaai/nis-protocol:latest
+    container_name: nis-protocol
+    ports:
+      - "8000:8000"
+    environment:
+      - SAFE_MODE=true
+    volumes:
+      - nis-data:/app/data
+    networks:
+      - neurolinux-net
+    restart: unless-stopped
+    profiles:
+      - full
+
+networks:
+  neurolinux-net:
+    driver: bridge
+
+volumes:
+  cosmos-cache:
+  neurolinux-data:
+  nis-data:

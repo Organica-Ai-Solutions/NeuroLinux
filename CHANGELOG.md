@@ -2,6 +2,39 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] - 2026-02-07
+
+### 🤖 Cosmos Cookoff Pipeline & Edge Hardware Control
+
+> **What this enables:** NeuroLinux now serves as a complete edge AI runtime with real hardware control, system monitoring, and the NVIDIA Cosmos Cookoff pipeline (NL → Cosmos Reason 2 → NIS PINN → xArm execution) all accessible via REST API on port 8080.
+
+#### Added
+
+- **Core API rewrite** (`src/main.py`) — from bare proxy to full edge runtime
+  - System metrics: CPU, memory, disk, temperature (Pi5 thermal sensor)
+  - Hardware detection: xArm USB, camera, CAN bus, GPIO auto-discovery
+  - xArm REST API: `/v4/xarm/status`, `/v4/xarm/move`, `/v4/xarm/home`, `/v4/xarm/gripper`
+  - Cosmos pipeline: `/v4/cosmos/run` (full pipeline), `/v4/cosmos/reason` (reasoning only)
+  - NIS Protocol bridge: `/v4/nis/status`, `/v4/nis/chat`
+  - Agent gateway: vision, voice, reasoning, cosmos (4 agents)
+
+- **Cosmos Cookoff demo** (`demos/cosmos_xarm_demo.py`) — definitive 3-stage pipeline
+  - Stage 1: `CosmosReason2` — scene understanding with chain-of-thought (API/local/simulation)
+  - Stage 2: `NISPhysicsValidator` — 5 PINN checks (energy, momentum, joints, gravity, collisions)
+  - Stage 3: `NeuroLinuxExecutor` — real servo execution with 5-DOF and 6-DOF presets
+  - CLI: `--dof`, `--api`, `--command`, `--interactive` modes
+
+- **Hiwonder xArm 1S support** (`src/hardware/lewansoul_xarm.py`)
+  - 5-DOF servo IDs and joint limits for the $80 Hiwonder arm
+  - Constructor accepts `dof=5` or `dof=6`
+  - DOF-aware home, gripper, pick, place commands
+
+#### Changed
+
+- Version bump: 0.5.3 → 0.6.0
+- Default port: 8000 → 8080 (avoids conflict with NIS Protocol)
+- Agent list: added `cosmos` agent (port 8009)
+
 ## [0.5.3] - 2025-12-14
 
 ### 🔐 Hybrid LLM Key Management & NIS Protocol Port
