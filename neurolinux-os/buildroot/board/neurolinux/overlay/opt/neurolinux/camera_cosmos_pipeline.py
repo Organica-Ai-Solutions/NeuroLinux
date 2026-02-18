@@ -39,7 +39,8 @@ CAMERA_DEVICE   = os.environ.get("CAMERA_DEVICE", "libcamera")  # or "/dev/video
 PORT            = int(os.environ.get("CAMERA_PIPELINE_PORT", "8009"))
 
 # Vision reasoning: how often to send frame to Cosmos (seconds)
-COSMOS_INTERVAL = float(os.environ.get("COSMOS_FRAME_INTERVAL", "2.0"))
+# Default 30s to avoid NIS free-tier rate limits (429)
+COSMOS_INTERVAL = float(os.environ.get("COSMOS_FRAME_INTERVAL", "30.0"))
 
 app = FastAPI(title="NeuroLinux Camera Pipeline", version="0.6.0")
 logger.info("Camera pipeline starting...")
