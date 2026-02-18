@@ -1261,6 +1261,7 @@ function updateDashServices(sys){
 
   // Docker row
   const dockerSvc = sys.services?.docker||'';
+  const dockerVer = sys.docker_version||'';
   _lastDockerSvc = dockerSvc;
   const dockerOk = dockerSvc==='active';
   const dockerEl = document.getElementById('hwDockerSvc');
@@ -1268,7 +1269,7 @@ function updateDashServices(sys){
   const dockerBtn = document.getElementById('hwDockerActionBtn');
   const dockerInstallBtn = document.getElementById('dockerInstallBtn');
   const dockerStartBtn = document.getElementById('dockerStartBtn');
-  if(dockerEl) dockerEl.textContent = dockerSvc==='not-installed'?'not installed':dockerSvc||'—';
+  if(dockerEl) dockerEl.textContent = dockerSvc==='not-installed'?'not installed':dockerOk&&dockerVer?`active v${dockerVer}`:dockerSvc||'—';
   if(dockerDot) dockerDot.style.background = dockerOk?'var(--green)':dockerSvc==='not-installed'?'var(--muted2)':'var(--muted)';
   if(dockerBtn){
     if(dockerSvc==='not-installed'){

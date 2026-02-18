@@ -310,10 +310,17 @@ def sysinfo() -> dict:
         nis_reachable = True
     except Exception:
         pass
-    # Docker: distinguish not-installed vs inactive
+    # Docker: distinguish not-installed vs inactive, get version if installed
     docker_installed = bool(sh("which docker 2>/dev/null").strip())
+    docker_version = ""
     if not docker_installed:
         svcs["docker"] = "not-installed"
+    else:
+        raw_ver = sh("docker --version 2>/dev/null")
+        # "Docker version 24.0.5, build ..." → "24.0.5"
+        import re as _re
+        m = _re.search(r'(\d+\.\d+[\.\d]*)', raw_ver)
+        docker_version = m.group(1) if m else raw_ver.split(",")[0].replace("Docker version","").strip()
     return {
         "hostname": sh("hostname").strip(),
         "version": "0.7.0",
@@ -332,6 +339,7 @@ def sysinfo() -> dict:
         "nis_url": NIS_URL,
         "nis_reachable": nis_reachable,
         "docker_installed": docker_installed,
+        "docker_version": docker_version,
         "offline_llm": offline,
     }
 
