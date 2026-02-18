@@ -120,6 +120,10 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,
   <div class="logo">🧠</div>
   <div class="hdr-info"><h1>NeuroLinux Agent</h1><p>OpenClaw Gateway · xArm · Cosmos · NIS Protocol</p></div>
   <div class="hdr-right">
+    <button id="voiceBtn" onclick="toggleVoice()" title="Voice Control"
+      style="background:none;border:1px solid var(--border);border-radius:20px;padding:4px 10px;cursor:pointer;font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:4px">
+      🎤 <span id="voiceLbl">Voice</span>
+    </button>
     <div class="hdr-stat">CPU <span id="hCpu">—</span></div>
     <div class="hdr-stat">Temp <span id="hTemp">—</span></div>
     <div class="hdr-stat">WS <div class="ws-dot" id="wsDot"></div></div>
@@ -236,6 +240,26 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,
           <button class="btn" id="cosmosArmBtn" onclick="cosmosArmControl()" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none">🧠 Cosmos Auto</button>
         </div>
         <!-- Speed + Servo sliders -->
+        <!-- Preset buttons -->
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
+          <span style="font-size:.68rem;color:var(--muted);align-self:center;white-space:nowrap">Presets:</span>
+          <button onclick="armPreset('ready')" class="btn" style="font-size:.65rem;padding:3px 7px">👆 Ready</button>
+          <button onclick="armPreset('reach')" class="btn" style="font-size:.65rem;padding:3px 7px">↗ Reach</button>
+          <button onclick="armPreset('reach_left')" class="btn" style="font-size:.65rem;padding:3px 7px">← Left</button>
+          <button onclick="armPreset('reach_right')" class="btn" style="font-size:.65rem;padding:3px 7px">→ Right</button>
+          <button onclick="armPreset('inspect')" class="btn" style="font-size:.65rem;padding:3px 7px">🔍 Inspect</button>
+          <button onclick="armPreset('pick_zone')" class="btn" style="font-size:.65rem;padding:3px 7px">📦 Pick Zone</button>
+          <button onclick="armPreset('high')" class="btn" style="font-size:.65rem;padding:3px 7px">⬆ High</button>
+        </div>
+        <!-- Sequence recorder -->
+        <div style="display:flex;gap:5px;align-items:center;margin-bottom:8px;padding:6px 8px;background:var(--surface2);border-radius:5px">
+          <span style="font-size:.68rem;color:var(--muted)">🎬 Seq:</span>
+          <button onclick="recStart()" id="recBtn" class="btn" style="font-size:.65rem;padding:3px 7px">● Record</button>
+          <button onclick="recKeyframe()" class="btn" style="font-size:.65rem;padding:3px 7px">📌 Keyframe</button>
+          <input id="seqName" placeholder="sequence name" style="font-size:.65rem;flex:1;padding:3px 6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text)">
+          <button onclick="recStop()" class="btn" style="font-size:.65rem;padding:3px 7px">■ Save</button>
+          <button onclick="seqPlay()" class="btn primary" style="font-size:.65rem;padding:3px 7px">▶ Play</button>
+        </div>
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
           <span style="font-size:.72rem;color:var(--muted);white-space:nowrap">⚡ Speed</span>
           <input type="range" min="100" max="2000" step="50" value="800" id="armSpeed"
@@ -865,8 +889,149 @@ function handleCameraFrame(b64){
   }
 }
 
+// ── Voice Control (Web Speech API) ──────────────────────────────────────────
+let _voiceActive = false, _recognition = null;
+
+function toggleVoice(){
+  if(_voiceActive){ stopVoice(); return; }
+  startVoice();
+}
+
+function startVoice(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ armLog('Voice not supported in this browser (use Chrome/Edge)'); return; }
+  _recognition = new SR();
+  _recognition.continuous = true;
+  _recognition.interimResults = false;
+  _recognition.lang = 'en-US';
+  _recognition.onstart = () => {
+    _voiceActive = true;
+    const btn = document.getElementById('voiceBtn');
+    const lbl = document.getElementById('voiceLbl');
+    if(btn) btn.style.background = '#ef444440';
+    if(btn) btn.style.color = '#ef4444';
+    if(lbl) lbl.textContent = 'Listening...';
+    addEvent('system','🎤','Voice control active', null);
+  };
+  _recognition.onresult = e => {
+    const t = e.results[e.results.length-1][0].transcript.trim();
+    addEvent('system','🎤', `Heard: "${t}"`, null);
+    // Send to agent chat
+    fetch(BASE+'/agent/chat',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message: t}), signal: AbortSignal.timeout(25000),
+    }).then(r=>r.json()).then(d=>{
+      addEvent('system','🤖', `Voice → ${d.action||'?'}: ${d.response?.slice(0,80)||''}`, null);
+      if(d.action?.startsWith('xarm') || d.action?.startsWith('preset') ||
+         d.action?.startsWith('grip') || d.action?.startsWith('arm')){
+        armLog(`Voice: ${t} → ${d.response?.slice(0,60)||d.action}`);
+        // Update sliders if positions changed
+        if(d.angles) updateSlidersFromAngles(d.angles);
+      }
+    }).catch(e => addEvent('system','⚠️','Voice error: '+e.message));
+  };
+  _recognition.onerror = e => {
+    addEvent('system','⚠️','Voice error: '+e.error);
+    stopVoice();
+  };
+  _recognition.onend = () => { if(_voiceActive) _recognition.start(); };
+  _recognition.start();
+}
+
+function stopVoice(){
+  _voiceActive = false;
+  if(_recognition){ _recognition.stop(); _recognition = null; }
+  const btn = document.getElementById('voiceBtn');
+  const lbl = document.getElementById('voiceLbl');
+  if(btn){ btn.style.background = ''; btn.style.color = ''; }
+  if(lbl) lbl.textContent = 'Voice';
+  addEvent('system','🎤','Voice control stopped');
+}
+
+// ── Kinematic Presets ─────────────────────────────────────────────────────────
+async function armPreset(name){
+  const spd = +document.getElementById('armSpeed').value;
+  armLog(`Preset → ${name}...`);
+  try{
+    const r = await fetch(BASE+'/xarm/preset/'+name, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({speed: spd}), signal: AbortSignal.timeout(10000),
+    });
+    const d = await r.json();
+    if(d.ok && d.angles) updateSlidersFromAngles(d.angles);
+    armLog(`Preset ${name} ✓  angles=${JSON.stringify(d.angles||{})}`);
+  } catch(e){ armLog('Preset error: '+e.message); }
+}
+
+function updateSlidersFromAngles(angles){
+  Object.entries(angles).forEach(([sid, ang]) => {
+    const sl = document.getElementById('s'+sid);
+    const lb = document.getElementById('slbl'+sid);
+    if(sl){ sl.value = Math.round(ang); servoAngles[+sid-1]=+ang; }
+    if(lb) lb.textContent = Math.round(ang)+'°';
+  });
+}
+
+// ── Sequence Recorder ─────────────────────────────────────────────────────────
+let _recActive = false, _recFrames = 0;
+
+async function recStart(){
+  const r = await fetch(BASE+'/xarm/record/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const d = await r.json();
+  _recActive = true; _recFrames = 0;
+  const btn = document.getElementById('recBtn');
+  if(btn){ btn.textContent = '⏺ REC'; btn.style.color='#ef4444'; }
+  armLog('Recording started — move arm then click Keyframe');
+}
+
+async function recKeyframe(){
+  if(!_recActive){ armLog('Start recording first'); return; }
+  const spd = +document.getElementById('armSpeed').value;
+  const r = await fetch(BASE+'/xarm/record/keyframe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({speed:spd,delay:0.8})});
+  const d = await r.json();
+  _recFrames = d.keyframes;
+  armLog(`Keyframe ${_recFrames} captured: ${JSON.stringify(d.state||{})}`);
+}
+
+async function recStop(){
+  const name = document.getElementById('seqName').value.trim() || 'seq_'+Date.now();
+  const r = await fetch(BASE+'/xarm/record/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+  const d = await r.json();
+  _recActive = false;
+  const btn = document.getElementById('recBtn');
+  if(btn){ btn.textContent = '● Record'; btn.style.color = ''; }
+  armLog(`Sequence '${name}' saved with ${d.keyframes} keyframes`);
+}
+
+async function seqPlay(){
+  const name = document.getElementById('seqName').value.trim();
+  if(!name){ armLog('Enter sequence name to play'); return; }
+  const spd = +document.getElementById('armSpeed').value;
+  armLog(`Playing sequence '${name}'...`);
+  try{
+    const r = await fetch(BASE+'/xarm/sequence/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,speed:spd})});
+    const d = await r.json();
+    armLog(`Sequence '${name}' ${d.ok?'done ✓':'error: '+d.error} (${d.steps_played||0} steps)`);
+  } catch(e){ armLog('Play error: '+e.message); }
+}
+
+// ── Poll servo positions ───────────────────────────────────────────────────────
+let _posPollTimer = null;
+function startPositionPoll(){
+  if(_posPollTimer) return;
+  _posPollTimer = setInterval(async ()=>{
+    if(document.getElementById('panelArm')?.style.display === 'none') return;
+    try{
+      const r = await fetch(BASE+'/xarm/positions',{signal:AbortSignal.timeout(3000)});
+      const d = await r.json();
+      if(d.positions) updateSlidersFromAngles(d.positions);
+    } catch(e){}
+  }, 3000);
+}
+
 // Start with a system message
 addSysMsg('NeuroLinux Agent Gateway · Connecting...');
+startPositionPoll();
 </script>
 </body>
 </html>

@@ -264,6 +264,7 @@ def xarm_do(servo_id, angle: float, speed: int = 500):
             else:
                 arm.move_servo(int(servo_id), float(angle), speed)
             arm.disconnect()
+        _update_servo_state(servo_id, float(angle))
         return True, port
     except Exception as e:
         log.warning("xarm_do error: %s", e)
@@ -809,6 +810,190 @@ def _normalize_action(action: str) -> str:
     return None
 
 
+
+
+# ── Software servo state (position tracking since HID is write-only) ──────────
+_servo_state = {i: 0.0 for i in range(1, 7)}   # servo_id -> current angle degrees
+_servo_target = {i: 0.0 for i in range(1, 7)}   # servo_id -> target angle
+_SERVO_LABELS = {1:"Base", 2:"Shoulder", 3:"Elbow", 4:"Wrist Pitch", 5:"Wrist Roll", 6:"Gripper"}
+_arm_lock = asyncio.Lock()   # Serialize all HID access to prevent EBUSY
+
+
+async def arm_move_safe(servo_id, angle: float, speed: int = 800) -> bool:
+    """Thread-safe single servo move. Opens, moves, closes HID device under lock."""
+    async with _arm_lock:
+        port = get_xarm_port()
+        if not port:
+            return False
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                if not arm.connect():
+                    log.error("arm_move_safe: connect failed on %s", port)
+                    return False
+                try:
+                    if str(servo_id).lower() == "all":
+                        arm.move_all({i+1: angle for i in range(6)}, speed)
+                    else:
+                        arm.move(int(servo_id), float(angle), speed)
+                    _update_servo_state(servo_id, angle)
+                    return True
+                finally:
+                    arm.disconnect()
+            else:
+                ok, _ = xarm_do(servo_id, angle, speed)
+                if ok:
+                    _update_servo_state(servo_id, angle)
+                return ok
+        except Exception as e:
+            log.error("arm_move_safe error: %s", e)
+            return False
+
+
+async def arm_move_all_safe(angles: dict, speed: int = 800) -> bool:
+    """Thread-safe multi-servo move. Opens, moves, closes HID device under lock."""
+    async with _arm_lock:
+        port = get_xarm_port()
+        if not port:
+            return False
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                if not arm.connect():
+                    log.error("arm_move_all_safe: connect failed on %s", port)
+                    return False
+                try:
+                    arm.move_all({int(k): float(v) for k, v in angles.items()}, speed)
+                    for k, v in angles.items():
+                        _update_servo_state(k, v)
+                    return True
+                finally:
+                    arm.disconnect()
+            else:
+                for sid, ang in angles.items():
+                    xarm_do(int(sid), ang, speed)
+                    _update_servo_state(sid, ang)
+                return True
+        except Exception as e:
+            log.error("arm_move_all_safe error: %s", e)
+            return False
+
+def _update_servo_state(servo_id, angle):
+    """Update software position tracker."""
+    global _servo_state, _servo_target
+    if str(servo_id).lower() == "all":
+        for i in range(1, 7):
+            _servo_state[i] = float(angle)
+            _servo_target[i] = float(angle)
+    else:
+        sid = int(servo_id)
+        _servo_state[sid] = float(angle)
+        _servo_target[sid] = float(angle)
+
+def get_servo_state() -> dict:
+    return {
+        "positions": dict(_servo_state),
+        "targets": dict(_servo_target),
+        "labels": _SERVO_LABELS,
+    }
+
+
+# ── Named presets ─────────────────────────────────────────────────────────────
+PRESETS = {
+    "home":       {1:0,   2:0,   3:0,   4:0,   5:0,   6:0},
+    "ready":      {1:120, 2:60,  3:90,  4:90,  5:120, 6:120},  # upright, ready
+    "reach":      {1:120, 2:90,  3:90,  4:90,  5:120, 6:120},  # reach straight forward
+    "reach_left": {1:60,  2:90,  3:90,  4:90,  5:120, 6:120},
+    "reach_right":{1:180, 2:90,  3:90,  4:90,  5:120, 6:120},
+    "inspect":    {1:120, 2:45,  3:60,  4:120, 5:120, 6:120},  # look at table
+    "pick_zone":  {1:120, 2:60,  3:45,  4:90,  5:120, 6:120},  # hover over pick area
+    "drop_zone":  {1:60,  2:60,  3:45,  4:90,  5:120, 6:0},    # drop on left side
+    "wave_start": {1:120, 2:120, 3:90,  4:0,   5:120, 6:60},
+    "high":       {1:120, 2:120, 3:120, 4:120, 5:120, 6:120},  # max height
+    "rest":       {1:0,   2:0,   3:0,   4:0,   5:0,   6:0},
+}
+
+
+# ── Sequence recorder ─────────────────────────────────────────────────────────
+_recording: Optional[list] = None   # None = not recording; list = recording keyframes
+_saved_seqs: dict = {}              # name -> list of {angles, speed, delay}
+
+
+def seq_record_start():
+    global _recording
+    _recording = []
+    log.info("Sequence recording started")
+
+
+def seq_record_keyframe(speed: int = 800, delay: float = 0.5):
+    """Save current servo state as a keyframe."""
+    global _recording
+    if _recording is None:
+        return False
+    _recording.append({
+        "angles": dict(_servo_state),
+        "speed": speed,
+        "delay": delay,
+    })
+    log.info("Keyframe %d recorded: %s", len(_recording), _servo_state)
+    return True
+
+
+def seq_record_stop(name: str = None) -> list:
+    global _recording, _saved_seqs
+    seq = _recording or []
+    _recording = None
+    if name and seq:
+        _saved_seqs[name] = seq
+        log.info("Sequence '%s' saved: %d keyframes", name, len(seq))
+    return seq
+
+
+async def seq_play(name_or_steps, speed_override: int = None) -> dict:
+    """Play a named sequence or a list of keyframes."""
+    if isinstance(name_or_steps, str):
+        steps = _saved_seqs.get(name_or_steps)
+        if not steps:
+            return {"ok": False, "error": f"Sequence '{name_or_steps}' not found"}
+    else:
+        steps = name_or_steps
+    
+    port = get_xarm_port()
+    if not port:
+        return {"ok": False, "error": "xArm not connected"}
+    
+    executed = []
+    for step in steps:
+        angles = step.get("angles", {})
+        spd = speed_override or step.get("speed", 800)
+        delay = step.get("delay", spd / 1000 + 0.15)
+        ok = await arm_move_all_safe(angles, spd)
+        if ok:
+            executed.append(angles)
+        await asyncio.sleep(delay)
+    
+    await bus.broadcast("hardware", {"type": "xarm", "action": "sequence_play",
+                                      "steps": len(steps), "executed": len(executed)})
+    return {"ok": True, "steps_played": len(executed), "total_steps": len(steps)}
+
+
+async def preset_move(name: str, speed: int = 900) -> dict:
+    """Move to a named kinematic preset."""
+    angles = PRESETS.get(name)
+    if not angles:
+        return {"ok": False, "error": f"Unknown preset '{name}'. Available: {list(PRESETS.keys())}"}
+    port = get_xarm_port()
+    if not port:
+        return {"ok": False, "error": "xArm not connected"}
+    ok = await arm_move_all_safe(angles, speed)
+    if not ok:
+        return {"ok": False, "error": "Move failed - check arm connection"}
+    await bus.broadcast("hardware", {"type": "xarm", "action": f"preset:{name}",
+                                      "angles": angles})
+    return {"ok": True, "preset": name, "angles": angles}
+
 async def arm_execute_action(action: str, speed: int = 800) -> dict:
     """Execute a single Cosmos action on the xArm. Returns result dict."""
     key = _normalize_action(action)
@@ -899,6 +1084,79 @@ Do not explain. Return only the JSON array."""
     except Exception as e:
         log.debug("Ollama arm planner: %s", e)
     return []
+
+
+
+@app.get("/xarm/positions")
+async def ep_xarm_positions():
+    """Return current (software-tracked) servo positions."""
+    state = get_servo_state()
+    port = get_xarm_port()
+    return JSONResponse({**state, "connected": bool(port), "device": port})
+
+
+@app.post("/xarm/preset/{name}")
+async def ep_xarm_preset(name: str, request: Request):
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    result = await preset_move(name, speed=int(body.get("speed", 900)))
+    if not result["ok"]:
+        raise HTTPException(status_code=404 if "Unknown" in result.get("error","") else 500,
+                            detail=result["error"])
+    return JSONResponse(result)
+
+
+@app.get("/xarm/presets")
+async def ep_xarm_presets():
+    return JSONResponse({"presets": list(PRESETS.keys())})
+
+
+@app.post("/xarm/record/start")
+async def ep_record_start():
+    seq_record_start()
+    return JSONResponse({"status": "recording", "message": "Move arm then POST /xarm/record/keyframe"})
+
+
+@app.post("/xarm/record/keyframe")
+async def ep_record_keyframe(request: Request):
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    ok = seq_record_keyframe(speed=int(body.get("speed", 800)),
+                              delay=float(body.get("delay", 0.5)))
+    n = len(_recording) if _recording else 0
+    return JSONResponse({"ok": ok, "keyframes": n,
+                          "state": dict(_servo_state) if ok else {}})
+
+
+@app.post("/xarm/record/stop")
+async def ep_record_stop(request: Request):
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    name = body.get("name")
+    seq = seq_record_stop(name)
+    return JSONResponse({"ok": True, "name": name, "keyframes": len(seq),
+                          "sequence": seq})
+
+
+@app.post("/xarm/sequence/play")
+async def ep_seq_play(request: Request):
+    body = await request.json()
+    name = body.get("name")
+    steps = body.get("steps")
+    speed = body.get("speed")
+    result = await seq_play(name or steps or [], speed)
+    return JSONResponse(result)
+
+
+@app.get("/xarm/sequences")
+async def ep_sequences():
+    return JSONResponse({
+        "sequences": {n: len(s) for n, s in _saved_seqs.items()},
+        "presets": list(PRESETS.keys()),
+    })
 
 
 @app.post("/camera/cosmos-arm")
@@ -1036,21 +1294,30 @@ async def camera_cosmos_endpoint(request: Request):
 @app.post("/xarm/move")
 async def xarm_move(request: Request):
     body = await request.json()
-    ok, res = xarm_do(body.get("servo_id", "all"),
-                      float(body.get("angle", 0)), int(body.get("speed", 500)))
+    servo_id = body.get("servo_id", "all")
+    angle = float(body.get("angle", 0))
+    speed = int(body.get("speed", 800))
+    port = get_xarm_port()
+    if not port:
+        raise HTTPException(status_code=503, detail="xArm not connected")
+    if str(servo_id).lower() == "all":
+        ok = await arm_move_all_safe({i+1: angle for i in range(6)}, speed)
+    else:
+        ok = await arm_move_safe(servo_id, angle, speed)
     if not ok:
-        raise HTTPException(status_code=500, detail=res)
+        raise HTTPException(status_code=500, detail="Move failed")
     await bus.broadcast("hardware", {"type": "xarm", "action": "move",
-                                      "servo": body.get("servo_id"), "angle": body.get("angle")})
-    return {"status": "ok", "servo_id": body.get("servo_id"), "angle": body.get("angle"), "port": res}
+                                      "servo": servo_id, "angle": angle})
+    return {"status": "ok", "servo_id": servo_id, "angle": angle, "port": port}
 
 @app.post("/xarm/gripper")
 async def xarm_gripper(request: Request):
     body = await request.json()
     action = body.get("action", "open")
-    ok, res = xarm_do(6, 90 if action == "open" else 0, 500)
+    angle = 120 if action == "open" else 0
+    ok = await arm_move_safe(6, angle, 600)
     if not ok:
-        raise HTTPException(status_code=500, detail=res)
+        raise HTTPException(status_code=500, detail="Gripper failed")
     await bus.broadcast("hardware", {"type": "xarm", "action": f"gripper_{action}"})
     return {"status": "ok", "action": action}
 
@@ -1069,22 +1336,11 @@ async def ep_xarm_status():
 @app.post("/xarm/home")
 async def ep_xarm_home(req: Request):
     """Move arm to home position."""
-    port = get_xarm_port()
-    if not port:
-        return JSONResponse({"status": "error", "message": "xArm not found"})
-    try:
-        if "hidraw" in port:
-            from xarm_hid import XArmHID
-            arm = XArmHID(dev=port)
-            arm.connect(); arm.home(1200); arm.disconnect()
-        else:
-            ok, msg = xarm_do("all", 0, 800)
-            if not ok:
-                return JSONResponse({"status": "error", "message": msg})
-        await bus.broadcast("hardware", {"type": "xarm", "action": "home", "device": port})
-        return JSONResponse({"status": "ok", "device": port})
-    except Exception as e:
-        return JSONResponse({"status": "error", "message": str(e)})
+    result = await preset_move("home", 1000)
+    if result["ok"]:
+        await bus.broadcast("hardware", {"type": "xarm", "action": "home"})
+        return JSONResponse({"status": "ok", "device": get_xarm_port()})
+    return JSONResponse({"status": "error", "message": result.get("error", "Move failed")})
 
 
 @app.post("/xarm/stop")
