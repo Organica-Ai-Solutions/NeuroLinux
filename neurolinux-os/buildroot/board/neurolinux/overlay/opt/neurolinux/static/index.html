@@ -208,6 +208,23 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .ws-dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 
+/* ── ── ── COOKOFF TAB ── ── ── */
+.cookoff-layout{display:flex;gap:10px;padding:10px;height:100%;overflow:hidden}
+.cookoff-main{flex:2;display:flex;flex-direction:column;gap:8px;min-width:0;overflow-y:auto}
+.cookoff-side{flex:1;display:flex;flex-direction:column;gap:8px;max-width:300px;overflow-y:auto}
+.phase-indicator{display:flex;gap:3px;align-items:center}
+.phase-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;border:2px solid var(--border);background:var(--surface2);color:var(--muted);transition:.3s}
+.phase-dot.active{border-color:var(--accent);background:var(--accent);color:#fff;box-shadow:0 0 8px #6366f155}
+.phase-dot.done{border-color:var(--green);background:#22c55e22;color:var(--green)}
+.phase-arrow{color:var(--muted2);font-size:10px}
+.live-feed{font-family:monospace;font-size:.68rem;color:var(--muted);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;max-height:200px;overflow-y:auto;line-height:1.7}
+.live-entry{padding:2px 0;border-bottom:1px solid var(--border)}
+.live-entry:last-child{border:none}
+.agent-goal{background:linear-gradient(135deg,#6366f122,#22d3ee11);border:1px solid #6366f144;border-radius:var(--radius);padding:8px 12px;font-size:.75rem}
+.video-timeline{display:flex;gap:3px;overflow-x:auto;padding:4px 0}
+.video-timeline img{width:48px;height:36px;object-fit:cover;border-radius:3px;border:1px solid var(--border);flex-shrink:0;cursor:pointer}
+.video-timeline img:hover{border-color:var(--accent)}
+
 /* ── Badge ── */
 .badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:9px;font-size:.58rem;font-weight:700;padding:0 5px;background:var(--accent);color:#fff}
 .badge-sm{min-width:14px;height:14px;border-radius:7px;font-size:.5rem;padding:0 4px}
@@ -237,6 +254,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
   <div class="nav-item"        id="nav-camera" onclick="showPanel('camera')" title="Camera">📷</div>
   <div class="nav-item"        id="nav-arm"    onclick="showPanel('arm')"    title="Robot Arm">🦾</div>
   <div class="nav-item"        id="nav-chat"   onclick="showPanel('chat')"   title="AI Chat">💬</div>
+  <div class="nav-item"        id="nav-cookoff"onclick="showPanel('cookoff')"title="Cosmos Cookoff">🌌</div>
   <div class="nav-sep"></div>
   <div class="nav-item"        id="nav-skills" onclick="showPanel('skills')" title="Skills">🧩</div>
   <div class="nav-item"        id="nav-offline"onclick="showPanel('offline')"title="Offline AI">🤖</div>
@@ -257,6 +275,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
     <div class="pill" id="hPillXarm"><div class="dot"></div><span>xArm</span></div>
     <div class="pill" id="hPillCam"><div class="dot"></div><span>Camera</span></div>
     <div class="pill" id="hPillOllama"><div class="dot"></div><span>Ollama</span></div>
+    <div class="pill" id="hPillNis"><div class="dot"></div><span>NIS</span></div>
   </div>
   <div class="header-right">
     <div class="hdr-stat">CPU <span id="hCpu">—</span></div>
@@ -353,9 +372,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
           <span class="svc-status" id="hwOllamaSvc">—</span>
         </div>
         <div class="svc-row">
-          <div class="svc-dot" style="background:var(--accent)"></div>
+          <div class="svc-dot" id="hwNisDot" style="background:var(--muted)"></div>
           <span class="svc-name">NIS Protocol</span>
           <span class="svc-status" id="hwNisSvc">—</span>
+        </div>
+        <div class="svc-row">
+          <div class="svc-dot" id="hwDockerDot" style="background:var(--muted)"></div>
+          <span class="svc-name">Docker</span>
+          <span class="svc-status" id="hwDockerSvc">—</span>
         </div>
       </div>
     </div>
@@ -600,6 +624,173 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
   </div>
 </div>
 
+<!-- ══ COSMOS COOKOFF ══ -->
+<div class="panel" id="panel-cookoff">
+  <div class="cookoff-layout">
+    <div class="cookoff-main">
+      <!-- Status bar -->
+      <div class="card" style="padding:8px 12px;flex-shrink:0">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="svc-dot" id="cookoffDot" style="background:var(--muted);width:10px;height:10px"></div>
+          <span style="font-size:.75rem;font-weight:600">Cosmos Cookoff</span>
+          <span class="badge badge-sm" id="cookoffModeBadge" style="background:var(--surface3);color:var(--muted)">idle</span>
+          <div class="phase-indicator" id="phaseIndicator" style="margin-left:8px">
+            <div class="phase-dot" id="ph-observe" title="Observe">👁</div><span class="phase-arrow">→</span>
+            <div class="phase-dot" id="ph-reason" title="Reason">🧠</div><span class="phase-arrow">→</span>
+            <div class="phase-dot" id="ph-plan" title="Plan">📋</div><span class="phase-arrow">→</span>
+            <div class="phase-dot" id="ph-act" title="Act">🦾</div><span class="phase-arrow">→</span>
+            <div class="phase-dot" id="ph-verify" title="Verify">✓</div>
+          </div>
+          <button class="btn btn-sm" onclick="cookoffRefresh()" style="margin-left:auto">↺ Status</button>
+        </div>
+      </div>
+
+      <!-- Live Camera + Reasoning -->
+      <div class="card" style="flex-shrink:0">
+        <div class="card-title">Live Cosmos Reasoning</div>
+        <div style="display:flex;gap:8px">
+          <div style="flex:1">
+            <div class="cam-view" style="aspect-ratio:16/9;max-height:220px">
+              <img id="cookoffImg" alt="Cosmos frame" style="width:100%;height:100%;object-fit:contain;display:none">
+              <div class="cam-placeholder" id="cookoffPlaceholder" style="font-size:.75rem">🌌 Start live reasoning or capture video</div>
+            </div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:4px">
+            <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Scene Analysis</div>
+            <div id="cookoffScene" style="font-size:.72rem;line-height:1.5;color:var(--text);flex:1;overflow-y:auto;max-height:180px">Waiting for Cosmos analysis…</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap" id="cookoffActions"></div>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn btn-primary" onclick="cookoffLiveStart()" id="liveStartBtn">▶ Live Reason</button>
+          <button class="btn btn-red" onclick="cookoffLiveStop()" id="liveStopBtn" style="display:none">⏹ Stop</button>
+          <button class="btn" onclick="cookoffSingleReason()">🧠 Single Frame</button>
+          <div style="display:flex;align-items:center;gap:4px;margin-left:auto;font-size:.6rem;color:var(--muted)">
+            Interval: <input type="range" min="1" max="10" step="0.5" value="2" id="liveInterval" style="width:60px"
+              oninput="document.getElementById('liveIntervalLbl').textContent=this.value+'s'">
+            <span id="liveIntervalLbl">2s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Video Capture & Generation -->
+      <div class="card" style="flex-shrink:0">
+        <div class="card-title">Video Pipeline</div>
+        <div style="display:flex;gap:8px;align-items:start">
+          <div style="flex:1">
+            <div style="font-size:.65rem;color:var(--muted);margin-bottom:4px">CAPTURE <span id="captureCount" class="badge badge-sm" style="background:var(--surface3);color:var(--muted)">0</span></div>
+            <div class="btn-row">
+              <button class="btn btn-green btn-sm" onclick="cookoffCaptureStart()">● Capture</button>
+              <button class="btn btn-red btn-sm" onclick="cookoffCaptureStop()">⏹ Stop</button>
+              <button class="btn btn-sm" onclick="cookoffVideoAnalyze()">🔬 Analyze</button>
+            </div>
+            <div class="video-timeline" id="videoTimeline" style="margin-top:6px"></div>
+          </div>
+          <div style="width:1px;background:var(--border);align-self:stretch"></div>
+          <div style="flex:1">
+            <div style="font-size:.65rem;color:var(--muted);margin-bottom:4px">GENERATE</div>
+            <div class="input-row" style="margin-bottom:4px">
+              <input id="genPrompt" placeholder="Describe video to generate…" style="height:28px;font-size:.7rem">
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-sm" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none" onclick="cookoffGenerate()">✨ Generate</button>
+              <select id="genStyle" style="width:80px;height:26px;font-size:.65rem">
+                <option value="realistic">Realistic</option>
+                <option value="artistic">Artistic</option>
+                <option value="technical">Technical</option>
+              </select>
+            </div>
+            <div id="genStatus" style="font-size:.65rem;color:var(--muted);margin-top:4px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transfer -->
+      <div class="card" style="flex-shrink:0">
+        <div class="card-title">Cosmos Transfer</div>
+        <div class="btn-row">
+          <select id="transferType" style="width:90px;height:28px;font-size:.7rem">
+            <option value="scene">Scene</option>
+            <option value="style">Style</option>
+            <option value="object">Object</option>
+            <option value="lighting">Lighting</option>
+          </select>
+          <div style="display:flex;align-items:center;gap:4px;font-size:.6rem;color:var(--muted)">
+            Strength: <input type="range" min="0.1" max="1.0" step="0.1" value="0.7" id="transferStrength" style="width:60px"
+              oninput="document.getElementById('transferLbl').textContent=this.value">
+            <span id="transferLbl">0.7</span>
+          </div>
+          <button class="btn btn-sm" onclick="cookoffTransfer()">🔄 Transfer</button>
+        </div>
+        <div id="transferResult" style="font-size:.68rem;color:var(--muted);margin-top:4px"></div>
+      </div>
+
+      <!-- Live feed -->
+      <div class="card" style="flex:1;overflow:hidden;display:flex;flex-direction:column">
+        <div class="card-title">Reasoning Feed <span class="badge badge-sm" id="feedCount" style="background:var(--surface3);color:var(--muted)">0</span></div>
+        <div class="live-feed" id="cookoffFeed" style="flex:1"></div>
+      </div>
+    </div>
+
+    <!-- Right side: Agent + Stats -->
+    <div class="cookoff-side">
+      <!-- Autonomous Agent -->
+      <div class="card">
+        <div class="card-title">Autonomous Agent</div>
+        <div class="input-row" style="margin-bottom:6px">
+          <input id="agentGoal" placeholder="Goal: e.g. pick up the red ball" style="height:28px;font-size:.7rem">
+        </div>
+        <div class="btn-row" style="margin-bottom:6px">
+          <button class="btn btn-primary btn-sm" onclick="cookoffAgentStart()" id="agentStartBtn">▶ Start Agent</button>
+          <button class="btn btn-red btn-sm" onclick="cookoffAgentStop()" id="agentStopBtn" style="display:none">⏹ Stop</button>
+          <select id="agentCycles" style="width:65px;height:26px;font-size:.65rem">
+            <option value="5">5 cyc</option>
+            <option value="10">10 cyc</option>
+            <option value="20" selected>20 cyc</option>
+            <option value="50">50 cyc</option>
+          </select>
+        </div>
+        <div class="agent-goal" id="agentGoalDisplay" style="display:none">
+          <div style="font-size:.58rem;text-transform:uppercase;color:var(--accent);margin-bottom:2px">Active Goal</div>
+          <div id="agentGoalText" style="font-weight:600"></div>
+          <div style="display:flex;gap:8px;margin-top:4px;font-size:.65rem;color:var(--muted)">
+            <span>Cycle: <b id="agentCycleNum">0</b></span>
+            <span>Actions: <b id="agentActionCount">0</b></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Agent History -->
+      <div class="card" style="flex:1;overflow:hidden;display:flex;flex-direction:column">
+        <div class="card-title">Agent History</div>
+        <div id="agentHistory" style="flex:1;overflow-y:auto;font-size:.68rem;color:var(--muted);line-height:1.7"></div>
+      </div>
+
+      <!-- Stats -->
+      <div class="card">
+        <div class="card-title">Pipeline Stats</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:.68rem">
+          <div style="color:var(--muted)">Frames analyzed</div><div id="statFrames" style="text-align:right;font-family:monospace">0</div>
+          <div style="color:var(--muted)">Reasoning calls</div><div id="statReason" style="text-align:right;font-family:monospace">0</div>
+          <div style="color:var(--muted)">Actions executed</div><div id="statActions" style="text-align:right;font-family:monospace">0</div>
+          <div style="color:var(--muted)">Last confidence</div><div id="statConf" style="text-align:right;font-family:monospace">—</div>
+          <div style="color:var(--muted)">Video frames</div><div id="statVideoFrames" style="text-align:right;font-family:monospace">0</div>
+        </div>
+      </div>
+
+      <!-- NIS Protocol -->
+      <div class="card">
+        <div class="card-title">NIS Protocol</div>
+        <div class="btn-row">
+          <button class="btn btn-sm" onclick="cookoffInitialize()">🔌 Initialize</button>
+          <button class="btn btn-sm" onclick="cookoffCosmosStatus()">📡 Status</button>
+        </div>
+        <div id="nisStatus" style="font-size:.65rem;color:var(--muted);margin-top:4px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ══ EVENTS ══ -->
 <div class="panel" id="panel-events">
   <div class="events-layout">
@@ -656,6 +847,7 @@ function showPanel(name){
   if(name === 'offline') checkOffline();
   if(name === 'events') rebuildEventsFeed();
   if(name === 'chat') loadSessions();
+  if(name === 'cookoff') cookoffRefresh();
 }
 
 // ── WebSocket ────────────────────────────────────────────────────────────────
@@ -714,6 +906,18 @@ function handleEvent(event, payload, ts){
   }
   else if(event === 'system'){
     addRecentEvent('system','⚙️',`${payload.type||JSON.stringify(payload)}`, ts);
+  }
+  else if(event === 'cosmos_live'){
+    cookoffHandleLive(payload);
+    addRecentEvent('camera','🌌',`Cosmos: ${(payload.scene||'').slice(0,60)} [${(payload.actions||[]).join(',')}]`, ts);
+  }
+  else if(event === 'cookoff'){
+    cookoffHandleEvent(payload);
+    addRecentEvent('system','🌌',`Cookoff: ${payload.phase||'?'}`, ts);
+  }
+  else if(event === 'agent_phase'){
+    cookoffHandleAgentPhase(payload);
+    addRecentEvent('system','🤖',`Agent[${payload.cycle}] ${payload.phase}: ${payload.action||payload.scene?.slice(0,40)||''}`, ts);
   }
 
   if(document.getElementById('panel-events').classList.contains('visible')){
@@ -789,12 +993,15 @@ function updateDashServices(sys){
   const el = document.getElementById('dServices');
   if(!el||!sys) return;
   const services = sys.services || {};
-  el.innerHTML = Object.entries(services).map(([n,s])=>`
-    <div class="svc-row">
-      <div class="svc-dot" style="background:${s==='active'?'var(--green)':s==='inactive'?'var(--muted)':'var(--red)'}"></div>
+  el.innerHTML = Object.entries(services).map(([n,s])=>{
+    const color = s==='active'?'var(--green)':s==='not-installed'?'var(--muted2)':s==='inactive'?'var(--muted)':'var(--red)';
+    const label = s==='not-installed'?'not installed':s;
+    return `<div class="svc-row">
+      <div class="svc-dot" style="background:${color}"></div>
       <span class="svc-name">${n}</span>
-      <span class="svc-status" style="color:${s==='active'?'var(--green)':'var(--muted)'}">${s}</span>
-    </div>`).join('');
+      <span class="svc-status" style="color:${color}">${label}</span>
+    </div>`;
+  }).join('');
 
   // Hardware pills
   const xarm = sys.xarm || {};
@@ -803,11 +1010,22 @@ function updateDashServices(sys){
   setPill('hPillXarm', xarm.detected, 'xArm '+( xarm.port||''));
   setPill('hPillCam', cam.detected, 'Camera');
   setPill('hPillOllama', ollama.model_ready, 'Ollama');
+  setPill('hPillNis', sys.nis_reachable, sys.nis_reachable?'NIS ✓':'NIS ✗');
 
   setHwRow('hwXarmDot','hwXarmSvc', xarm.detected, xarm.port||'—');
   setHwRow('hwCamDot','hwCamSvc', cam.detected, cam.type||'—');
   setHwRow('hwOllamaDot','hwOllamaSvc', ollama.model_ready, ollama.model||'—');
-  document.getElementById('hwNisSvc').textContent = sys.nis_url||'—';
+  const nisReach = sys.nis_reachable;
+  const nisDot = document.getElementById('hwNisDot');
+  if(nisDot) nisDot.style.background = nisReach?'var(--green)':'var(--red)';
+  document.getElementById('hwNisSvc').textContent = nisReach ? (sys.nis_url||'—') : 'unreachable';
+  // Docker: show not-installed differently
+  const dockerSvc = sys.services?.docker||'';
+  const dockerOk = dockerSvc === 'active';
+  const dockerEl = document.getElementById('hwDockerSvc');
+  const dockerDot = document.getElementById('hwDockerDot');
+  if(dockerEl) dockerEl.textContent = dockerSvc==='not-installed'?'not installed':dockerSvc;
+  if(dockerDot) dockerDot.style.background = dockerOk?'var(--green)':dockerSvc==='not-installed'?'var(--muted2)':'var(--muted)';
 
   document.getElementById('dDisk').textContent = sys.disk?.split(' ')[2]||'—';
   document.getElementById('dDiskStr').textContent = sys.disk||'—';
@@ -873,16 +1091,34 @@ function camLoadInfo(){
   }).catch(()=>{});
 }
 
-function camStartStream(){
+async function camStartStream(){
   const img = document.getElementById('camImg');
   const badge = document.getElementById('camBadge');
   const ph = document.getElementById('camPlaceholder');
+  // Verify camera is available before setting stream src
+  try{
+    const info = await fetch(BASE+'/camera/info',{signal:AbortSignal.timeout(4000)}).then(r=>r.json());
+    if(!info.available){
+      if(ph){ ph.style.display='flex'; ph.querySelector('span:last-child').textContent='Camera unavailable'; }
+      return;
+    }
+  }catch(e){}
+  // Set MJPEG stream — do NOT attach onerror (MJPEG triggers it in some browsers)
+  img.onload = null; img.onerror = null;
   img.src = BASE+'/camera/stream?t='+Date.now();
   img.style.display = 'block';
   if(ph) ph.style.display = 'none';
   if(badge) badge.classList.add('live');
   _streamActive = true;
-  img.onerror = () => { _streamActive = false; badge.classList.remove('live'); ph.style.display='flex'; };
+  // Poll to detect if stream dies
+  if(window._streamWatchdog) clearInterval(window._streamWatchdog);
+  window._streamWatchdog = setInterval(async()=>{
+    if(!_streamActive){ clearInterval(window._streamWatchdog); return; }
+    try{
+      const r = await fetch(BASE+'/camera/info',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());
+      if(!r.available){ camStopStream(); clearInterval(window._streamWatchdog); }
+    }catch(e){}
+  }, 10000);
 }
 
 function camStopStream(){
@@ -1450,6 +1686,260 @@ function prependEvent(ev, prepend=true){
     <div class="ev-ts">${ev.ts?new Date(ev.ts).toLocaleTimeString():''}</div>`;
   if(prepend) feed.prepend(div); else feed.appendChild(div);
   while(feed.children.length > 100) feed.removeChild(prepend?feed.lastChild:feed.firstChild);
+}
+
+// ── Cosmos Cookoff ────────────────────────────────────────────────────────────
+let _cookoffFeedCount = 0;
+
+async function cookoffRefresh(){
+  try{
+    const r = await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
+    if(r.error){ document.getElementById('nisStatus').textContent='Module: '+r.error; return; }
+    const dot = document.getElementById('cookoffDot');
+    const badge = document.getElementById('cookoffModeBadge');
+    if(dot) dot.style.background = r.mode!=='idle'?'var(--green)':'var(--muted)';
+    if(badge){ badge.textContent=r.mode; badge.style.background=r.mode!=='idle'?'var(--accent)':'var(--surface3)'; badge.style.color=r.mode!=='idle'?'#fff':'var(--muted)'; }
+    document.getElementById('statFrames').textContent = r.total_frames_analyzed;
+    document.getElementById('statReason').textContent = r.total_reasoning_calls;
+    document.getElementById('statActions').textContent = r.total_actions_executed;
+    document.getElementById('statConf').textContent = r.last_confidence?(r.last_confidence*100).toFixed(0)+'%':'—';
+    document.getElementById('statVideoFrames').textContent = r.video_frames;
+    document.getElementById('captureCount').textContent = r.video_frames;
+    if(r.agent_active){
+      document.getElementById('agentGoalDisplay').style.display='block';
+      document.getElementById('agentGoalText').textContent=r.agent_goal;
+      document.getElementById('agentCycleNum').textContent=r.agent_cycles;
+      document.getElementById('agentActionCount').textContent=r.total_actions_executed;
+      document.getElementById('agentStartBtn').style.display='none';
+      document.getElementById('agentStopBtn').style.display='';
+      updatePhaseIndicator(r.agent_phase);
+    } else {
+      document.getElementById('agentStartBtn').style.display='';
+      document.getElementById('agentStopBtn').style.display='none';
+    }
+    if(r.live_active){
+      document.getElementById('liveStartBtn').style.display='none';
+      document.getElementById('liveStopBtn').style.display='';
+    } else {
+      document.getElementById('liveStartBtn').style.display='';
+      document.getElementById('liveStopBtn').style.display='none';
+    }
+    if(r.last_scene) document.getElementById('cookoffScene').textContent=r.last_scene;
+    if(r.agent_history?.length) renderAgentHistory(r.agent_history);
+  }catch(e){}
+}
+
+function updatePhaseIndicator(phase){
+  const phases = ['observe','reason','plan','act','verify'];
+  const idx = phases.indexOf(phase);
+  phases.forEach((p,i)=>{
+    const el = document.getElementById('ph-'+p);
+    if(!el) return;
+    el.className = 'phase-dot'+(i===idx?' active':i<idx?' done':'');
+  });
+}
+
+function cookoffHandleLive(p){
+  if(p.image_b64){
+    const img = document.getElementById('cookoffImg');
+    const ph = document.getElementById('cookoffPlaceholder');
+    if(img){ img.src='data:image/jpeg;base64,'+p.image_b64; img.style.display='block'; }
+    if(ph) ph.style.display='none';
+  }
+  if(p.scene) document.getElementById('cookoffScene').textContent=p.scene;
+  const actionsEl = document.getElementById('cookoffActions');
+  if(actionsEl && p.actions?.length){
+    actionsEl.innerHTML = p.actions.map(a=>`<span class="msg-tag tag-arm">${a}</span>`).join('');
+  }
+  _cookoffFeedCount++;
+  document.getElementById('feedCount').textContent=_cookoffFeedCount;
+  const feed = document.getElementById('cookoffFeed');
+  if(feed){
+    const src = p.source||'?';
+    const conf = p.confidence?(p.confidence*100).toFixed(0)+'%':'';
+    const d = document.createElement('div');
+    d.className='live-entry';
+    d.innerHTML=`<span style="color:var(--accent2)">#${p.frame_number||_cookoffFeedCount}</span> <span style="color:var(--muted2)">[${src}${conf?' '+conf:''}]</span> ${esc((p.scene||'').slice(0,80))} ${(p.actions||[]).map(a=>`<b style="color:var(--accent)">${a}</b>`).join(' ')}`;
+    feed.prepend(d);
+    while(feed.children.length>50) feed.removeChild(feed.lastChild);
+  }
+  document.getElementById('statFrames').textContent=p.frame_number||_cookoffFeedCount;
+}
+
+function cookoffHandleEvent(p){
+  const phase = p.phase||'';
+  if(phase==='video_frame'||phase==='video_capture_complete'){
+    document.getElementById('captureCount').textContent=p.frame_count||0;
+  }
+  if(phase==='video_gen_start') document.getElementById('genStatus').textContent='Generating...';
+  if(phase==='video_gen_complete') document.getElementById('genStatus').textContent=`Done (${p.source||'?'}): ${(p.description||'').slice(0,60)}`;
+  if(phase==='transfer_complete') document.getElementById('transferResult').textContent=`Transfer ${p.type} ${p.status} via ${p.source_label||'?'}`;
+  if(phase==='agent_start'){
+    document.getElementById('agentGoalDisplay').style.display='block';
+    document.getElementById('agentGoalText').textContent=p.goal;
+    document.getElementById('agentStartBtn').style.display='none';
+    document.getElementById('agentStopBtn').style.display='';
+  }
+  if(phase==='agent_done'){
+    document.getElementById('agentStartBtn').style.display='';
+    document.getElementById('agentStopBtn').style.display='none';
+    document.querySelectorAll('.phase-dot').forEach(d=>d.className='phase-dot');
+  }
+}
+
+function cookoffHandleAgentPhase(p){
+  const phaseMap = {'observe':'observe','reason':'reason','reason_complete':'reason','plan':'plan','plan_complete':'plan','act':'act','act_complete':'act','verify':'verify','goal_complete':'verify','error':'observe'};
+  updatePhaseIndicator(phaseMap[p.phase]||'observe');
+  document.getElementById('agentCycleNum').textContent=p.cycle||0;
+  if(p.image_b64){
+    const img = document.getElementById('cookoffImg');
+    const ph = document.getElementById('cookoffPlaceholder');
+    if(img){ img.src='data:image/jpeg;base64,'+p.image_b64; img.style.display='block'; }
+    if(ph) ph.style.display='none';
+  }
+  if(p.scene) document.getElementById('cookoffScene').textContent=p.scene;
+  if(p.actions?.length){
+    document.getElementById('cookoffActions').innerHTML=p.actions.map(a=>`<span class="msg-tag tag-arm">${a}</span>`).join('');
+  }
+  const hist = document.getElementById('agentHistory');
+  if(hist){
+    const color = p.phase==='goal_complete'?'var(--green)':p.phase==='error'?'var(--red)':'var(--muted)';
+    hist.innerHTML=`<div style="color:${color}"><b>[${p.cycle}]</b> ${p.phase} ${p.action?'→ '+p.action:''} ${p.goal_complete?'✅':''} ${p.error?'❌ '+p.error:''}</div>`+hist.innerHTML;
+  }
+}
+
+function renderAgentHistory(history){
+  const el = document.getElementById('agentHistory');
+  if(!el) return;
+  el.innerHTML = history.map(h=>`<div><b>[${h.cycle}]</b> ${h.action||'?'} ${h.executed?'✓':'✗'} ${h.goal_complete?'🎯':''} <span style="color:var(--muted2)">${h.source||''}</span></div>`).join('');
+}
+
+async function cookoffLiveStart(){
+  const interval = parseFloat(document.getElementById('liveInterval').value)||2;
+  await fetch(BASE+'/cookoff/live/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({interval})}).catch(()=>{});
+  document.getElementById('liveStartBtn').style.display='none';
+  document.getElementById('liveStopBtn').style.display='';
+}
+
+async function cookoffLiveStop(){
+  await fetch(BASE+'/cookoff/live/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
+  document.getElementById('liveStartBtn').style.display='';
+  document.getElementById('liveStopBtn').style.display='none';
+}
+
+async function cookoffSingleReason(){
+  document.getElementById('cookoffScene').textContent='Analyzing…';
+  try{
+    const r = await fetch(BASE+'/cookoff/cosmos/reason',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)}).then(r=>r.json());
+    if(r.image_b64){
+      const img=document.getElementById('cookoffImg'); const ph=document.getElementById('cookoffPlaceholder');
+      if(img){img.src='data:image/jpeg;base64,'+r.image_b64;img.style.display='block';} if(ph) ph.style.display='none';
+    }
+    document.getElementById('cookoffScene').textContent=r.scene_description||r.error||'No result';
+    if(r.action_recommendations?.length) document.getElementById('cookoffActions').innerHTML=r.action_recommendations.map(a=>`<span class="msg-tag tag-arm">${a}</span>`).join('');
+  }catch(e){ document.getElementById('cookoffScene').textContent='Error: '+e.message; }
+}
+
+async function cookoffCaptureStart(){
+  await fetch(BASE+'/cookoff/video/capture/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fps:5,max_frames:60})}).catch(()=>{});
+}
+
+async function cookoffCaptureStop(){
+  const r = await fetch(BASE+'/cookoff/video/capture/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>({}));
+  document.getElementById('captureCount').textContent=r.frame_count||0;
+  cookoffLoadTimeline();
+}
+
+async function cookoffLoadTimeline(){
+  try{
+    const r = await fetch(BASE+'/cookoff/video/frames?start=0&count=20',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
+    const tl = document.getElementById('videoTimeline');
+    if(tl && r.frames?.length){
+      tl.innerHTML='';
+      r.frames.forEach(b64=>{
+        const img=document.createElement('img');
+        img.src='data:image/jpeg;base64,'+b64;
+        img.onclick=()=>{const ci=document.getElementById('cookoffImg');if(ci){ci.src=img.src;ci.style.display='block';} document.getElementById('cookoffPlaceholder').style.display='none';};
+        tl.appendChild(img);
+      });
+    }
+  }catch(e){}
+}
+
+async function cookoffVideoAnalyze(){
+  document.getElementById('cookoffScene').textContent='Analyzing video sequence…';
+  try{
+    const r = await fetch(BASE+'/cookoff/video/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(30000)}).then(r=>r.json());
+    document.getElementById('cookoffScene').textContent=r.scene_description||r.error||JSON.stringify(r).slice(0,200);
+    if(r.action_recommendations?.length) document.getElementById('cookoffActions').innerHTML=r.action_recommendations.map(a=>`<span class="msg-tag tag-arm">${a}</span>`).join('');
+  }catch(e){ document.getElementById('cookoffScene').textContent='Error: '+e.message; }
+}
+
+async function cookoffGenerate(){
+  const prompt = document.getElementById('genPrompt').value.trim()||'A robot arm picking up an object from a table';
+  const style = document.getElementById('genStyle').value;
+  document.getElementById('genStatus').textContent='Generating…';
+  try{
+    const r = await fetch(BASE+'/cookoff/video/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,style,duration:3.0}),signal:AbortSignal.timeout(60000)}).then(r=>r.json());
+    document.getElementById('genStatus').innerHTML=r.ok?`✅ ${r.status} via ${r.source||'?'}. ${(r.description||'').slice(0,80)}`:`❌ ${r.error||'failed'}`;
+    if(r.video_base64){
+      const video=document.createElement('video');
+      video.src='data:video/mp4;base64,'+r.video_base64;
+      video.controls=true; video.style.cssText='width:100%;margin-top:6px;border-radius:4px';
+      document.getElementById('genStatus').appendChild(video);
+    }
+  }catch(e){ document.getElementById('genStatus').textContent='Error: '+e.message; }
+}
+
+async function cookoffTransfer(){
+  const type = document.getElementById('transferType').value;
+  const strength = parseFloat(document.getElementById('transferStrength').value);
+  document.getElementById('transferResult').textContent='Transferring…';
+  try{
+    const r = await fetch(BASE+'/cookoff/transfer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,strength}),signal:AbortSignal.timeout(30000)}).then(r=>r.json());
+    document.getElementById('transferResult').textContent=r.ok?`✅ ${r.transfer_type} transfer ${r.status} via ${r.source||'?'}. ${(r.description||'').slice(0,60)}`:`❌ ${r.error||'failed'}`;
+    if(r.result_image){
+      const img=document.getElementById('cookoffImg'); const ph=document.getElementById('cookoffPlaceholder');
+      if(img){img.src='data:image/jpeg;base64,'+r.result_image;img.style.display='block';} if(ph) ph.style.display='none';
+    }
+  }catch(e){ document.getElementById('transferResult').textContent='Error: '+e.message; }
+}
+
+async function cookoffAgentStart(){
+  const goal = document.getElementById('agentGoal').value.trim()||'Inspect the scene and interact with the nearest object';
+  const max_cycles = parseInt(document.getElementById('agentCycles').value)||20;
+  try{
+    await fetch(BASE+'/cookoff/agent/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({goal,max_cycles})}).then(r=>r.json());
+    document.getElementById('agentGoalDisplay').style.display='block';
+    document.getElementById('agentGoalText').textContent=goal;
+    document.getElementById('agentStartBtn').style.display='none';
+    document.getElementById('agentStopBtn').style.display='';
+  }catch(e){}
+}
+
+async function cookoffAgentStop(){
+  await fetch(BASE+'/cookoff/agent/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
+  document.getElementById('agentStartBtn').style.display='';
+  document.getElementById('agentStopBtn').style.display='none';
+  document.querySelectorAll('.phase-dot').forEach(d=>d.className='phase-dot');
+}
+
+async function cookoffInitialize(){
+  const el = document.getElementById('nisStatus');
+  el.textContent='Initializing Cosmos…';
+  try{
+    const r = await fetch(BASE+'/cookoff/initialize',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)}).then(r=>r.json());
+    el.textContent=r.error?`❌ ${r.error}${r.detail?' — '+r.detail:''}`:`✅ Cosmos initialized: ${r.model||'ready'}`;
+    if(!r.error) document.getElementById('cookoffDot').style.background='var(--green)';
+  }catch(e){ el.textContent='Error: '+e.message; }
+}
+
+async function cookoffCosmosStatus(){
+  const el = document.getElementById('nisStatus');
+  try{
+    const r = await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
+    el.innerHTML=`Mode: <b>${r.mode}</b> · Frames: ${r.total_frames_analyzed} · Reasoning: ${r.total_reasoning_calls} · Actions: ${r.total_actions_executed}`;
+  }catch(e){ el.textContent='Error: '+e.message; }
 }
 
 // ── Voice Control ─────────────────────────────────────────────────────────────

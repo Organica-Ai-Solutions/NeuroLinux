@@ -71,6 +71,14 @@ except Exception as e:
     async def pull_model_if_needed(): return False
     def get_offline_status(): return {"ollama_installed": False, "model_ready": False}
 
+try:
+    import cosmos_cookoff
+    COOKOFF_OK = True
+    log.info("Cosmos Cookoff module loaded")
+except Exception as e:
+    log.warning(f"Cosmos Cookoff unavailable: {e}")
+    COOKOFF_OK = False
+
 # ── FastAPI ───────────────────────────────────────────────────────────────────
 app = FastAPI(title="NeuroLinux Agent Gateway", version=VERSION)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -294,6 +302,18 @@ def sysinfo() -> dict:
             temp = "unknown"
     cam_info = get_camera_info() if CAMERA_OK else {"available": False, "type": "none"}
     offline = get_offline_status() if OFFLINE_LLM_OK else {}
+    # Probe NIS reachability (fast, non-blocking)
+    nis_reachable = False
+    try:
+        import urllib.request as _ur
+        _ur.urlopen(f"{NIS_URL}/health", timeout=2)
+        nis_reachable = True
+    except Exception:
+        pass
+    # Docker: distinguish not-installed vs inactive
+    docker_installed = bool(sh("which docker 2>/dev/null").strip())
+    if not docker_installed:
+        svcs["docker"] = "not-installed"
     return {
         "hostname": sh("hostname").strip(),
         "version": "0.7.0",
@@ -302,7 +322,7 @@ def sysinfo() -> dict:
         "cpu_pct": float(sh("top -bn1 | grep 'Cpu' | awk '{print $2}'").replace(",","").strip() or 0),
         "mem_pct": mem_pct,
         "mem_str": sh("free -h | awk '/^Mem:/{print $3\"/\"$2}'").strip(),
-        "disk": sh("df -h / | awk 'NR==2{print $3\"/\"$2\" (\"$5\")\"}' ").strip(),
+        "disk": sh("df -h / | awk 'NR==2{print $3\"/\"$2\" (\"$5\")\"}'  ").strip(),
         "temp": temp,
         "xarm": {"detected": bool(usb), "port": usb[0] if usb else None},
         "camera": {"detected": cam_info.get("available", bool(cams)),
@@ -310,6 +330,8 @@ def sysinfo() -> dict:
         "services": svcs,
         "skills_loaded": len(skills.get_all()),
         "nis_url": NIS_URL,
+        "nis_reachable": nis_reachable,
+        "docker_installed": docker_installed,
         "offline_llm": offline,
     }
 
@@ -1640,10 +1662,229 @@ async def startup():
     # Start offline model pull in background
     if OFFLINE_LLM_OK:
         asyncio.create_task(pull_model_if_needed())
+    # Initialize Cosmos Cookoff
+    if COOKOFF_OK:
+        cosmos_cookoff.init_cookoff(
+            broadcast_fn=bus.broadcast,
+            capture_fn=capture_b64,
+            arm_execute_fn=arm_execute_action,
+            arm_preset_fn=preset_move,
+            offline_chat_fn=offline_chat if OFFLINE_LLM_OK else None,
+        )
+        log.info("Cosmos Cookoff: initialized")
     log.info("NeuroLinux Agent Gateway v%s started", VERSION)
     log.info("Camera: %s", get_camera_info())
     log.info("Skills: %s", [s["name"] for s in skills.get_all()])
     log.info("NIS Protocol: %s", NIS_URL)
+
+# ── Cosmos Cookoff Endpoints ──────────────────────────────────────────────────
+@app.get("/cookoff/status")
+async def cookoff_status():
+    """Return full Cosmos Cookoff pipeline status."""
+    if not COOKOFF_OK:
+        return JSONResponse({"error": "Cosmos Cookoff module not loaded"}, status_code=503)
+    return JSONResponse(cosmos_cookoff.get_cookoff_status())
+
+
+@app.post("/cookoff/initialize")
+async def cookoff_initialize(request: Request):
+    """Initialize the Cosmos pipeline on NIS Protocol."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    result = await cosmos_cookoff.cosmos.initialize(body or None)
+    if not result.get("error"):
+        cosmos_cookoff.state.initialized = True
+        cosmos_cookoff.state.cosmos_model = result.get("model", "cosmos-1.0")
+    return JSONResponse(result)
+
+
+@app.post("/cookoff/video/capture/start")
+async def cookoff_video_start(request: Request):
+    """Start capturing video frames from Pi camera."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    fps = int(body.get("fps", 5))
+    max_frames = int(body.get("max_frames", 60))
+    result = await cosmos_cookoff.video_capture_start(fps, max_frames)
+    return JSONResponse(result)
+
+
+@app.post("/cookoff/video/capture/stop")
+async def cookoff_video_stop():
+    """Stop video capture."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    result = await cosmos_cookoff.video_capture_stop()
+    return JSONResponse(result)
+
+
+@app.get("/cookoff/video/frames")
+async def cookoff_video_frames(start: int = 0, count: int = 10):
+    """Get captured video frames (paginated)."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    return JSONResponse(cosmos_cookoff.video_get_frames(start, count))
+
+
+@app.post("/cookoff/video/generate")
+async def cookoff_video_generate(request: Request):
+    """Generate video using Cosmos world foundation model."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = await request.json()
+    prompt = body.get("prompt", "A robot arm performing a pick and place task")
+    use_captured = body.get("use_captured", True)
+    duration = float(body.get("duration", 3.0))
+    style = body.get("style", "realistic")
+    result = await cosmos_cookoff.video_generate(prompt, use_captured, duration, style)
+    return JSONResponse(result)
+
+
+@app.post("/cookoff/video/analyze")
+async def cookoff_video_analyze(request: Request):
+    """Analyze captured video frames with Cosmos temporal reasoning."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    frames = cosmos_cookoff.state.video_frames
+    if not frames:
+        return JSONResponse({"error": "No video frames captured. Start capture first."}, status_code=400)
+    query = body.get("query", "Analyze the temporal sequence. What changes? What actions should the arm take?")
+    fps = body.get("fps", cosmos_cookoff.state.video_fps)
+    # Sample frames (max 10 for API)
+    step = max(1, len(frames) // 10)
+    sampled = frames[::step][:10]
+    result = await cosmos_cookoff.cosmos.reason_video(sampled, query, fps)
+    return JSONResponse({
+        "ok": not result.get("error"),
+        "total_frames": len(frames),
+        "sampled_frames": len(sampled),
+        **result,
+    })
+
+
+@app.post("/cookoff/live/start")
+async def cookoff_live_start(request: Request):
+    """Start live-time Cosmos reasoning from camera feed."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    interval = float(body.get("interval", 2.0))
+    query = body.get("query")
+    result = await cosmos_cookoff.live_reasoning_start(interval, query)
+    return JSONResponse(result)
+
+
+@app.post("/cookoff/live/stop")
+async def cookoff_live_stop():
+    """Stop live reasoning."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    result = await cosmos_cookoff.live_reasoning_stop()
+    return JSONResponse(result)
+
+
+@app.get("/cookoff/live/history")
+async def cookoff_live_history(limit: int = 20):
+    """Get recent live reasoning history."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    return JSONResponse({"history": cosmos_cookoff.get_live_history(limit)})
+
+
+@app.post("/cookoff/transfer")
+async def cookoff_transfer(request: Request):
+    """Apply Cosmos scene/style transfer."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = await request.json()
+    transfer_type = body.get("type", "scene")
+    strength = float(body.get("strength", 0.7))
+    source = body.get("source_image")
+    target = body.get("target_image")
+    result = await cosmos_cookoff.cosmos_transfer(transfer_type, strength, source, target)
+    return JSONResponse(result)
+
+
+@app.post("/cookoff/agent/start")
+async def cookoff_agent_start(request: Request):
+    """Start the autonomous agentic loop: observe → reason → plan → act → verify."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = await request.json()
+    goal = body.get("goal", "Inspect the scene and interact with the nearest object")
+    max_cycles = int(body.get("max_cycles", 20))
+    result = await cosmos_cookoff.agent_start(goal, max_cycles)
+    return JSONResponse(result)
+
+
+@app.post("/cookoff/agent/stop")
+async def cookoff_agent_stop():
+    """Stop the autonomous agent."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    result = await cosmos_cookoff.agent_stop()
+    return JSONResponse(result)
+
+
+@app.get("/cookoff/agent/history")
+async def cookoff_agent_history(limit: int = 50):
+    """Get agent cycle history."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    return JSONResponse({"history": cosmos_cookoff.get_agent_history(limit)})
+
+
+@app.post("/cookoff/cosmos/reason")
+async def cookoff_cosmos_reason(request: Request):
+    """Single-shot Cosmos reasoning on current camera frame."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    query = body.get("query", "What do you see? What should the robot arm do?")
+    b64 = capture_b64(quality=75)
+    if not b64:
+        return JSONResponse({"error": "Camera unavailable"}, status_code=503)
+    result = await cosmos_cookoff.cosmos.reason(b64, query)
+    cosmos_cookoff.state.total_frames_analyzed += 1
+    cosmos_cookoff.state.total_reasoning_calls += 1
+    if not result.get("error"):
+        cosmos_cookoff.state.last_scene = result.get("scene_description", "")
+        cosmos_cookoff.state.last_confidence = result.get("confidence", 0)
+        await bus.broadcast("cosmos_live", {
+            "scene": result.get("scene_description", "")[:200],
+            "actions": result.get("action_recommendations", []),
+            "confidence": result.get("confidence", 0),
+            "source": "cosmos_nis",
+            "image_b64": b64,
+        })
+    return JSONResponse({"ok": not result.get("error"), "image_b64": b64, **result})
+
+
+@app.post("/cookoff/cosmos/plan")
+async def cookoff_cosmos_plan(request: Request):
+    """Create autonomous plan through NIS consciousness API."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = await request.json()
+    goal = body.get("goal", "")
+    if not goal:
+        raise HTTPException(status_code=400, detail="goal required")
+    observations = body.get("observations", [])
+    result = await cosmos_cookoff.cosmos.autonomous_plan(goal, observations)
+    return JSONResponse({"ok": not result.get("error"), **result})
 
 # ── Dashboard UI ──────────────────────────────────────────────────────────────
 @app.get("/", response_class=HTMLResponse)
