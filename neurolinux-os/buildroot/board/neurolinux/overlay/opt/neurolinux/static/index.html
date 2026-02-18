@@ -32,7 +32,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 
 /* ── Header ── */
 .header{height:48px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;flex-shrink:0}
-.logo{font-weight:700;font-size:14px;background:linear-gradient(135deg,var(--accent),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:.5px}
+.logo{font-weight:700;font-size:14px;background:linear-gradient(135deg,var(--accent),var(--cyan));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:.5px}
 .header-pills{display:flex;gap:6px;margin-left:8px}
 .pill{font-size:.65rem;padding:2px 8px;border-radius:20px;border:1px solid;display:flex;align-items:center;gap:4px;cursor:default}
 .pill-green{border-color:#22c55e44;background:#22c55e11;color:#22c55e}
@@ -129,7 +129,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent)}
 .servo-row{display:grid;grid-template-columns:70px 1fr 42px 30px;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid var(--border)}
 .servo-row:last-child{border:none}
 .servo-label{font-size:.65rem;color:var(--muted)}
-input[type=range]{-webkit-appearance:none;height:4px;border-radius:2px;outline:none;padding:0;border:none;background:var(--border);cursor:pointer}
+input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;outline:none;padding:0;border:none;background:var(--border);cursor:pointer}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid var(--bg)}
 .servo-val{font-size:.68rem;font-family:monospace;color:var(--text);text-align:right}
 .servo-go{width:26px;height:22px;font-size:10px;padding:0}
@@ -208,6 +208,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .ws-dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 
+/* ── Badge ── */
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:9px;font-size:.58rem;font-weight:700;padding:0 5px;background:var(--accent);color:#fff}
+.badge-sm{min-width:14px;height:14px;border-radius:7px;font-size:.5rem;padding:0 4px}
+.speed-btn{padding:2px 8px;border-radius:12px;font-size:.6rem;border:1px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer;transition:.12s}
+.speed-btn:hover,.speed-btn.active{border-color:var(--accent);color:var(--accent);background:var(--surface3)}
+.loading-dots::after{content:'';animation:dots 1.2s steps(3,end) infinite}@keyframes dots{0%{content:''}33%{content:'.'}66%{content:'..'}100%{content:'...'}}
+
 /* ── Scrollbar ── */
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -255,6 +262,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
     <div class="hdr-stat">CPU <span id="hCpu">—</span></div>
     <div class="hdr-stat">Mem <span id="hMem">—</span></div>
     <div class="hdr-stat">Temp <span id="hTemp">—</span></div>
+    <div class="hdr-stat">IP <span id="hIp">—</span></div>
     <div class="ws-indicator"><div class="ws-dot" id="wsDot"></div><span id="wsLabel">Connecting</span></div>
     <button class="voice-btn" id="voiceBtn" onclick="toggleVoice()">🎤 <span id="voiceLbl">Voice</span></button>
   </div>
@@ -452,10 +460,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 
       <!-- Servo sliders -->
       <div class="card" style="flex:1;overflow-y:auto">
-        <div class="card-title">Servo Control
-          <span style="float:right;font-size:.6rem;color:var(--muted)">Speed: <span id="speedDisp">800</span>ms
-          <input type="range" min="200" max="2000" step="50" value="800" id="armSpeed" style="width:80px;vertical-align:middle;accent-color:var(--accent)"
-            oninput="document.getElementById('speedDisp').textContent=this.value"></span>
+        <div class="card-title" style="display:flex;align-items:center;gap:8px">Servo Control
+          <span style="margin-left:auto;display:flex;align-items:center;gap:5px;font-size:.6rem;color:var(--muted)">
+            <span class="speed-btn" onclick="setSpeed(400)">Fast</span>
+            <span class="speed-btn active" onclick="setSpeed(800)">Med</span>
+            <span class="speed-btn" onclick="setSpeed(1500)">Slow</span>
+            <span id="speedDisp" style="font-family:monospace;min-width:32px;text-align:right">800</span>ms
+            <input type="range" min="200" max="2000" step="50" value="800" id="armSpeed" style="width:70px;vertical-align:middle;accent-color:var(--accent)"
+              oninput="document.getElementById('speedDisp').textContent=this.value;updateSpeedBtns(+this.value)">
+          </span>
         </div>
         <div id="servoCtrl"></div>
       </div>
@@ -542,8 +555,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 
 <!-- ══ SKILLS ══ -->
 <div class="panel" id="panel-skills">
-  <div class="skills-layout" id="skillsGrid">
-    <div style="grid-column:1/-1;color:var(--muted);font-size:.8rem">Loading skills…</div>
+  <div style="padding:12px;display:flex;flex-direction:column;gap:10px;height:100%;overflow:hidden">
+    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+      <span style="font-size:.75rem;font-weight:600;color:var(--text)">Skills</span>
+      <span class="badge" id="skillCountBadge">0</span>
+      <button class="btn btn-sm" onclick="reloadSkills()" style="margin-left:auto">↺ Reload</button>
+    </div>
+    <div class="skills-layout" id="skillsGrid" style="padding:0;flex:1;overflow-y:auto;align-content:start">
+      <div style="grid-column:1/-1;color:var(--muted);font-size:.8rem">Loading skills…</div>
+    </div>
   </div>
 </div>
 
@@ -590,6 +610,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
       <div class="filter-chip" data-type="heartbeat" onclick="evFilter('heartbeat')">Heartbeat</div>
       <div class="filter-chip" data-type="agent" onclick="evFilter('agent')">Agent</div>
       <div class="filter-chip" data-type="system" onclick="evFilter('system')">System</div>
+      <div class="filter-chip" data-type="cosmos_arm" onclick="evFilter('cosmos_arm')">Cosmos+Arm</div>
+      <span id="evCountBadge" class="badge badge-sm" style="background:var(--surface3);color:var(--muted)">0</span>
       <button class="btn btn-sm btn-red" style="margin-left:auto" onclick="clearEvents()">Clear</button>
     </div>
     <div class="events-feed" id="eventsFeed"></div>
@@ -659,6 +681,7 @@ function handleEvent(event, payload, ts){
   const ev = {event, payload, ts: ts || new Date().toISOString()};
   _allEvents.unshift(ev);
   if(_allEvents.length > 200) _allEvents.pop();
+  updateEvCount();
 
   // Route to panels
   if(event === 'connected'){
@@ -792,6 +815,8 @@ function updateDashServices(sys){
   document.getElementById('dUptime').textContent = sys.uptime?.replace('up ','').split(',')[0]||'—';
   document.getElementById('dHost').textContent = sys.hostname||'—';
   document.getElementById('dSkills').textContent = sys.skills_loaded||'—';
+  const ipEl = document.getElementById('hIp');
+  if(ipEl && sys.ip) ipEl.textContent = sys.ip;
 }
 
 function setPill(id, ok, label){
@@ -1049,6 +1074,18 @@ async function armStopCmd(){
   armLog('Stop sent');
 }
 
+function setSpeed(v){
+  const sl=document.getElementById('armSpeed'); if(sl) sl.value=v;
+  document.getElementById('speedDisp').textContent=v;
+  updateSpeedBtns(v);
+}
+function updateSpeedBtns(v){
+  document.querySelectorAll('.speed-btn').forEach(b=>{
+    const bv = b.textContent==='Fast'?400:b.textContent==='Med'?800:1500;
+    b.classList.toggle('active', Math.abs(v-bv)<200);
+  });
+}
+
 async function armPickSeq(){
   const spd = +(document.getElementById('armSpeed')?.value||900);
   armLog('Pick sequence…');
@@ -1272,7 +1309,7 @@ async function loadSessions(){
     const r = await fetch(BASE+'/sessions').then(r=>r.json());
     const sessions = r.sessions||[];
     el.innerHTML = sessions.length ? sessions.map(s=>`
-      <div style="padding:3px 6px;border-radius:4px;cursor:pointer;${s.id===_currentSession?'background:var(--accent22);border:1px solid var(--accent)':''}"
+      <div style="padding:3px 6px;border-radius:4px;cursor:pointer;${s.id===_currentSession?'background:#6366f122;border:1px solid var(--accent)':'border:1px solid transparent'}"
            onclick="_currentSession='${s.id}';loadSessions()">
         <div style="font-weight:600">${s.id}</div>
         <div style="color:var(--muted2)">${s.message_count||0} msgs</div>
@@ -1283,6 +1320,12 @@ async function loadSessions(){
 // ── Skills ───────────────────────────────────────────────────────────────────
 const SKILL_ICONS = {'xarm-control':'🦾','camera-cosmos':'📷','nis-protocol':'🧠','system-monitor':'📊','docker-sandbox':'🐳'};
 const SKILL_COLORS = {'xarm-control':'#f59e0b','camera-cosmos':'#22d3ee','nis-protocol':'#6366f1','system-monitor':'#22c55e','docker-sandbox':'#3b82f6'};
+
+async function reloadSkills(){
+  const r = await fetch(BASE+'/skills/reload',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>null);
+  if(r&&r.ok) addRecentEvent('system','🧩',`Skills reloaded: ${r.count}`,null);
+  await loadSkills();
+}
 
 async function loadSkills(){
   const el = document.getElementById('skillsGrid');
@@ -1307,6 +1350,8 @@ async function loadSkills(){
           ${s.enabled!==false?'':'<span style="font-size:.65rem;color:var(--red)">Disabled</span>'}
         </div>
       </div>`).join('');
+    const badge = document.getElementById('skillCountBadge');
+    if(badge) badge.textContent = skills.length;
     if(!skills.length) el.innerHTML = '<div style="grid-column:1/-1;color:var(--muted)">No skills loaded. Check /opt/neurolinux/skills/</div>';
   }catch(e){ el.innerHTML = `<div style="grid-column:1/-1;color:var(--red)">${e.message}</div>`; }
 }
@@ -1348,13 +1393,19 @@ async function sendOffline(){
   inp.value = '';
   const feed = document.getElementById('offlineMessages');
   feed.innerHTML += `<div style="text-align:right;color:var(--accent2);font-size:.78rem;margin-bottom:4px">You: ${esc(msg)}</div>`;
+  const loader = document.createElement('div');
+  loader.style.cssText = 'font-size:.72rem;color:var(--muted);padding:4px 0';
+  loader.className = 'loading-dots';
+  loader.textContent = 'Thinking';
+  feed.appendChild(loader);
   feed.scrollTop = feed.scrollHeight;
   try{
     const r = await fetch(BASE+'/offline/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg}),signal:AbortSignal.timeout(30000)}).then(r=>r.json());
+    loader.remove();
     const resp = r.response||r.answer||JSON.stringify(r);
     feed.innerHTML += `<div style="font-size:.78rem;color:var(--muted);background:var(--surface2);border-radius:6px;padding:6px 8px;margin-bottom:4px">${esc(resp)}</div>`;
     feed.scrollTop = feed.scrollHeight;
-  }catch(e){ feed.innerHTML += `<div style="color:var(--red);font-size:.68rem">Error: ${e.message}</div>`; }
+  }catch(e){ loader.remove(); feed.innerHTML += `<div style="color:var(--red);font-size:.68rem">Error: ${e.message}</div>`; }
 }
 
 // ── Events ───────────────────────────────────────────────────────────────────
@@ -1365,6 +1416,7 @@ function evFilter(type){
 }
 
 function clearEvents(){ _allEvents=[]; rebuildEventsFeed(); }
+function updateEvCount(){ const b=document.getElementById('evCountBadge'); if(b) b.textContent=_allEvents.length; }
 
 function rebuildEventsFeed(){
   const feed = document.getElementById('eventsFeed');
