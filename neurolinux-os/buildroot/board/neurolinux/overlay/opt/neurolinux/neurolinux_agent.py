@@ -1087,13 +1087,11 @@ async def session_history(session_id: str):
     except Exception as e:
         return {"session_id": session_id, "messages": [], "error": str(e)}
 
+
 @app.get("/system")
 async def system_status():
     return sysinfo()
 
-@app.get("/system/info")
-async def system_info():
-    return sysinfo()
 
 # ── Skill invoke endpoint ──────────────────────────────────────────────────────
 @app.post("/skill/invoke")

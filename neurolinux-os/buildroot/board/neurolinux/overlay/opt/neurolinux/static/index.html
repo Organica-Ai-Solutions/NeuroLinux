@@ -1072,8 +1072,15 @@ function handleEvent(event, payload, ts){
 
   // Route to panels
   if(event === 'connected'){
-    updateHeaderPills(payload.system);
-    addRecentEvent('system','⚡',`Connected — v${payload.system?.version||'?'} @ ${payload.system?.hostname||'Pi'}`, ts);
+    const sys = payload.system || {};
+    updateHeaderPills(sys);
+    updateDashServices(sys);
+    updateHeartbeat(sys);
+    // Populate NIS card from initial sysinfo
+    const nu=document.getElementById('nisUrlDash'); if(nu && sys.nis_url) nu.textContent=sys.nis_url;
+    const nd=document.getElementById('nisDotDash'); if(nd) nd.style.background=sys.nis_reachable?'var(--green)':'var(--red)';
+    const ns=document.getElementById('nisStatusDash'); if(ns) ns.textContent=sys.nis_reachable?'reachable (probe for details)':'unreachable';
+    addRecentEvent('system','⚡',`Connected — v${sys.version||'?'} @ ${sys.hostname||'Pi'} · ${sys.ip||''}`, ts);
   }
   else if(event === 'heartbeat'){
     updateHeartbeat(payload);
