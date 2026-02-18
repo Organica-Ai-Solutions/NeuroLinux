@@ -640,6 +640,9 @@ def seq_record_stop(name: str = None) -> list:
 
 
 async def seq_play(name_or_steps, speed=None) -> dict:
+    global _seq_playing
+    if _seq_playing:
+        return {"ok": False, "error": "Sequence already playing — wait for it to finish"}
     if isinstance(name_or_steps, str):
         steps = _saved_seqs.get(name_or_steps, [])
         name = name_or_steps
@@ -648,30 +651,26 @@ async def seq_play(name_or_steps, speed=None) -> dict:
         name = "custom"
     if not steps:
         return {"ok": False, "error": f"No steps for '{name}'"}
-    port = get_xarm_port()
-    if not port:
+    if not get_xarm_port():
         return {"ok": False, "error": "xArm not connected"}
+    _seq_playing = True
     played = 0
-    for frame in steps:
-        angles = frame.get("angles", {})
-        spd = int(speed or frame.get("speed", 800))
-        delay = float(frame.get("delay", 0.5))
-        try:
-            if "hidraw" in port:
-                from xarm_hid import XArmHID
-                arm = XArmHID(dev=port)
-                arm.connect()
-                arm.move_all({int(k): float(v) for k, v in angles.items()}, spd)
-                arm.disconnect()
-            else:
-                for sid, ang in angles.items():
-                    xarm_do(int(sid), float(ang), spd)
-            for k, v in angles.items():
-                _update_servo_state(k, float(v))
-            played += 1
-        except Exception as e:
-            log.warning("seq_play step error: %s", e)
-        await asyncio.sleep(delay)
+    try:
+        for frame in steps:
+            angles = {int(k): float(v) for k, v in frame.get("angles", {}).items()}
+            spd    = int(speed or frame.get("speed", 800))
+            delay  = float(frame.get("delay", 0.5))
+            try:
+                ok = await arm_move_all_safe(angles, spd)
+                if ok:
+                    played += 1
+                else:
+                    log.warning("seq_play: arm_move_all_safe failed at step %d", played + 1)
+            except Exception as e:
+                log.warning("seq_play step error: %s", e)
+            await asyncio.sleep(delay)
+    finally:
+        _seq_playing = False
     return {"ok": True, "name": name, "steps_played": played, "total_steps": len(steps)}
 
 
