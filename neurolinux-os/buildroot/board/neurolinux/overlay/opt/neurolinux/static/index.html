@@ -233,6 +233,7 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,
           <button class="btn" onclick="armGrip('close')">✊ Close</button>
           <button class="btn" onclick="armPickSeq()">📦 Pick</button>
           <button class="btn danger" onclick="armStop()">⛔ Stop</button>
+          <button class="btn" id="cosmosArmBtn" onclick="cosmosArmControl()" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none">🧠 Cosmos Auto</button>
         </div>
         <!-- Speed + Servo sliders -->
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
@@ -316,7 +317,14 @@ function handleEvent(event, payload, ts){
   } else if(event === 'cosmos'){
     const recs=(payload.recommendations||[]).join(', ');
     const conf=payload.confidence?` (${(payload.confidence*100).toFixed(0)}%)`:'';
-    addEvent('camera','🧠',`Cosmos${conf}: ${recs||'analyzed'}`, ts);
+    const armRan=payload.arm_executed?.length ? ` → Arm: [${payload.arm_executed.join(', ')}]` : '';
+    addEvent('camera','🧠',`Cosmos${conf}: ${recs||'analyzed'}${armRan}`, ts);
+  } else if(event === 'cosmos_arm'){
+    if(payload.phase === 'start'){
+      addEvent('hardware','🦾',`Cosmos Arm: executing ${payload.actions?.length||0} actions (conf ${payload.confidence?(payload.confidence*100).toFixed(0)+'%':'?'})`, ts);
+    } else if(payload.phase === 'done'){
+      addEvent('hardware','✅',`Cosmos Arm done: ${payload.executed||0} executed, ${payload.skipped||0} skipped`, ts);
+    }
   } else if(event === 'system'){
     addEvent('system','⚙️',`System: ${payload.type} ${payload.service||''}`, ts);
     if(payload.type === 'status_update') updateSystem(payload.data);
@@ -707,6 +715,47 @@ async function armChat(cmd){
     const d = await r.json();
     armLog(d.response||JSON.stringify(d));
   } catch(e){ armLog('Chat error: '+e.message); }
+}
+
+async function cosmosArmControl(){
+  const btn = document.getElementById('cosmosArmBtn');
+  if(btn){ btn.textContent = '🧠 Analyzing...'; btn.disabled = true; }
+  armLog('Cosmos Arm: capturing scene...');
+  try{
+    const r = await fetch(BASE+'/camera/cosmos-arm',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({execute: true, speed: +document.getElementById('armSpeed').value, max_actions: 3}),
+      signal: AbortSignal.timeout(45000)
+    });
+    const d = await r.json();
+    if(d.error){ armLog('Cosmos error: '+d.error); return; }
+    
+    const scene = d.scene_description || 'Scene analyzed';
+    const actions = d.arm?.actions_run || [];
+    const conf = d.confidence ? (d.confidence*100).toFixed(0)+'%' : '';
+    
+    armLog(`Cosmos (${conf}): ${scene.slice(0,80)}... → [${actions.join(', ')||'no actions'}]`);
+    
+    // Show image in camera tab if available
+    if(d.image_base64){
+      const img = document.getElementById('camLiveImg');
+      if(img){ img.src = 'data:image/jpeg;base64,'+d.image_base64; img.style.display='block'; }
+    }
+    
+    // Update cosmos overlay if visible
+    const overlay = document.getElementById('cosmosOverlay');
+    if(overlay && d.action_recommendations?.length){
+      overlay.style.display = 'block';
+      const recsEl = document.getElementById('cosmosRecs');
+      if(recsEl) recsEl.textContent = 'Actions: ' + d.action_recommendations.join(' → ');
+      const confEl = document.getElementById('cosmosConf');
+      if(confEl) confEl.textContent = conf ? 'Confidence: '+conf : '';
+    }
+  } catch(e){
+    armLog('Cosmos Arm error: '+e.message);
+  } finally {
+    if(btn){ btn.textContent = '🧠 Cosmos Auto'; btn.disabled = false; }
+  }
 }
 
 async function armPickSeq(){
