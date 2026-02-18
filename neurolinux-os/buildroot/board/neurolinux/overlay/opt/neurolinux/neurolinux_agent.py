@@ -1,4 +1,3 @@
-import urllib.request
 #!/usr/bin/env python3
 """
 NeuroLinux Agent Gateway v2.1
@@ -484,7 +483,68 @@ _ACTION_MAP: dict = {
     "verify":      ("preset", "inspect"),
 }
 
+def _normalize_action(action_str: str) -> Optional[str]:
+    """Map a free-text action recommendation to a known _ACTION_MAP key."""
+    if not action_str:
+        return None
+    al = action_str.lower().strip()
+    if al in _ACTION_MAP:
+        return al
+    for key in _ACTION_MAP:
+        if key in al or al in key:
+            return key
+    return None
 
+
+async def _ollama_plan_arm_actions(scene_desc: str, raw_recs: list) -> list:
+    """Use Ollama to convert scene description into concrete arm actions."""
+    if not OFFLINE_LLM_OK:
+        return []
+    prompt = (
+        f"Scene: {scene_desc}\n"
+        f"Raw recommendations: {', '.join(raw_recs) if raw_recs else 'none'}\n\n"
+        f"Available arm actions: {', '.join(_ACTION_MAP.keys())}\n"
+        f"Pick 2-3 specific actions from the available list. "
+        f"Reply with ONLY a comma-separated list of action names, nothing else."
+    )
+    try:
+        resp = await offline_chat(prompt, system="You are a robot arm planner. Reply with only action names.")
+        if resp:
+            actions = [a.strip().lower() for a in resp.split(",")]
+            return [a for a in actions if a in _ACTION_MAP][:3]
+    except Exception as e:
+        log.debug("ollama plan error: %s", e)
+    return []
+
+
+async def arm_execute_action(action_str: str, speed: int = 800) -> dict:
+    """Execute a single action string on the arm using _ACTION_MAP."""
+    normalized = _normalize_action(action_str)
+    if not normalized:
+        return {"action": action_str, "executed": False, "reason": "unknown action"}
+    action_type, action_val = _ACTION_MAP[normalized]
+    try:
+        if action_type == "preset":
+            result = await preset_move(action_val, speed)
+            return {"action": action_str, "executed": result.get("ok", False),
+                    "type": "preset", "preset": action_val, "angles": result.get("angles", {})}
+        elif action_type == "gripper":
+            angle = 120 if action_val == "open" else 0
+            ok = await arm_move_safe(6, angle, 600)
+            return {"action": action_str, "executed": ok, "type": "gripper",
+                    "gripper": action_val, "angle": angle}
+        elif action_type == "servo":
+            sid, ang = action_val
+            ok = await arm_move_safe(sid, ang, speed)
+            return {"action": action_str, "executed": ok, "type": "servo",
+                    "servo_id": sid, "angle": ang}
+        elif action_type == "stop":
+            return {"action": action_str, "executed": True, "type": "stop"}
+        else:
+            return {"action": action_str, "executed": False, "reason": f"unknown type {action_type}"}
+    except Exception as e:
+        log.warning("arm_execute_action error: %s", e)
+        return {"action": action_str, "executed": False, "reason": str(e)}
 
 
 async def preset_move(name: str, speed: int = 900) -> dict:
@@ -570,9 +630,9 @@ async def seq_play(name_or_steps, speed=None) -> dict:
             if "hidraw" in port:
                 from xarm_hid import XArmHID
                 arm = XArmHID(dev=port)
-                if arm.connect():
-                    arm.move_all({int(k): float(v) for k, v in angles.items()}, spd)
-                    arm.disconnect()
+                arm.connect()
+                arm.move_all({int(k): float(v) for k, v in angles.items()}, spd)
+                arm.disconnect()
             else:
                 for sid, ang in angles.items():
                     xarm_do(int(sid), float(ang), spd)
@@ -1005,6 +1065,13 @@ async def session_history(session_id: str):
     except Exception as e:
         return {"session_id": session_id, "messages": [], "error": str(e)}
 
+@app.get("/system")
+async def system_status():
+    return sysinfo()
+
+@app.get("/system/info")
+async def system_info():
+    return sysinfo()
 
 # ── Skill invoke endpoint ──────────────────────────────────────────────────────
 @app.post("/skill/invoke")
@@ -1039,8 +1106,6 @@ async def skills_reload():
         log.error("Skills reload error: %s", e)
         return {"ok": False, "skills": [], "count": 0, "error": str(e)}
 
-
-
 # ── HTTP Routes ───────────────────────────────────────────────────────────────
 @app.get("/health")
 async def health():
@@ -1049,11 +1114,17 @@ async def health():
         import glob as _g2
         for _hr in _g2.glob('/sys/class/hidraw/hidraw*'):
             try:
-                if '00000483' in open(_hr+'/device/uevent').read() and '00005750' in open(_hr+'/device/uevent').read():
-                    usb.append('/dev/'+os.path.basename(_hr))
-            except Exception: pass
+                with open(os.path.join(_hr, 'device', 'uevent')) as f:
+                    evt = f.read()
+                if '00000483' in evt and '00005750' in evt:
+                    dev = '/dev/' + os.path.basename(_hr)
+                    if os.path.exists(dev):
+                        usb.append(dev)  # Return hidraw path as "port"
+            except Exception:
+                continue
         if not usb:
-            usb = ["/dev/"+x for x in os.listdir("/dev") if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+            usb = ["/dev/" + x for x in os.listdir("/dev")
+                   if x.startswith("ttyUSB") or x.startswith("ttyACM")]
     except Exception:
         pass
     cam = get_camera_info()
@@ -1064,11 +1135,6 @@ async def health():
         "camera": cam, "skills_loaded": len(skills.get_all()),
         "ws_clients": len(bus._clients), "offline_llm": offline,
     }
-
-@app.get("/system")
-async def system_status():
-    return sysinfo()
-
 
 @app.get("/sessions")
 async def list_sessions():

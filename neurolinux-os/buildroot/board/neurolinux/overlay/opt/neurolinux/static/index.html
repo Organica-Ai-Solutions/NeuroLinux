@@ -969,7 +969,7 @@ function toggleCamAuto(){
 }
 
 // ── Robot Arm ────────────────────────────────────────────────────────────────
-const PRESETS_LIST = ['home','ready','reach','reach_left','reach_right','inspect','pick_zone','drop_zone','high','rest'];
+const PRESETS_LIST = ['home','ready','reach','reach_left','reach_right','inspect','pick_zone','drop_zone','high','rest','wave'];
 
 function buildPresetGrid(){
   const el = document.getElementById('presetGrid');
@@ -1328,7 +1328,7 @@ async function checkOffline(){
   if(title) title.textContent = r.model_ready ? 'Offline LLM Ready' : 'Offline LLM';
   if(model) model.textContent = r.model_ready ? `${r.model} · ${r.kb_entries||0} KB entries` : (r.ollama_running ? 'Model not pulled' : 'Ollama not running');
   if(btn) btn.style.display = r.model_ready ? 'none' : '';
-  const kb = Object.keys(r.kb_topics||{});
+  const kb = Array.isArray(r.kb_topics) ? r.kb_topics : Object.keys(r.kb_topics||{});
   const kbEl = document.getElementById('kbList');
   if(kbEl && kb.length) kbEl.innerHTML = kb.map(k=>`<div>• ${k}</div>`).join('');
 }
@@ -1428,7 +1428,7 @@ function setVoiceUI(on){
 // ── System ────────────────────────────────────────────────────────────────────
 async function systemRestart(){
   if(!confirm('Restart the NeuroLinux agent?')) return;
-  await fetch(BASE+'/system/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
+  await fetch(BASE+'/system/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service:'neurolinux-agent'})}).catch(()=>{});
 }
 
 // ── Utility ───────────────────────────────────────────────────────────────────
