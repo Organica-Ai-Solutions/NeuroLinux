@@ -397,6 +397,32 @@ PRESETS: dict = {
     "rest":       {1: 120, 2: 30,  3: 30,  4: 30,  5: 90,  6: 0},
     "wave":       {1: 120, 2: 90,  3: 90,  4: 90,  5: 90,  6: 0},
 }
+# ── Cosmos → arm action mapping ───────────────────────────────────────────────
+_ACTION_MAP: dict = {
+    "pick":        ("preset", "pick_zone"),
+    "grasp":       ("gripper", "close"),
+    "grab":        ("gripper", "close"),
+    "release":     ("gripper", "open"),
+    "drop":        ("gripper", "open"),
+    "open":        ("gripper", "open"),
+    "close":       ("gripper", "close"),
+    "reach":       ("preset", "reach"),
+    "extend":      ("preset", "reach"),
+    "inspect":     ("preset", "inspect"),
+    "analyze":     ("preset", "inspect"),
+    "high":        ("preset", "high"),
+    "lift":        ("servo", (3, 150)),
+    "lower":       ("servo", (3, 30)),
+    "rotate_left": ("servo", (1, 60)),
+    "rotate_right":("servo", (1, 180)),
+    "wave":        ("preset", "wave"),
+    "home":        ("preset", "home"),
+    "stop":        ("stop", None),
+    "execute":     ("preset", "ready"),
+    "verify":      ("preset", "inspect"),
+}
+
+
 
 
 async def preset_move(name: str, speed: int = 900) -> dict:
@@ -610,6 +636,65 @@ async def handle_chat(message: str, session_id: str = "main",
         except Exception as e:
             return {"response": f"Grab error: {e}", "action": "xarm_grab", "ok": False}
 
+    # ── Kinematic presets via natural language ───────────────────────────────
+    preset_map = {
+        "ready": ["ready", "ready position", "stand by"],
+        "reach": ["reach", "extend arm", "reach forward", "stretch"],
+        "reach_left": ["reach left", "left reach", "turn left and reach"],
+        "reach_right": ["reach right", "right reach", "turn right and reach"],
+        "inspect": ["inspect", "look down", "look at", "examine"],
+        "pick_zone": ["pick zone", "pick position", "go to pick", "above pick"],
+        "drop_zone": ["drop zone", "drop position", "go to drop", "release zone"],
+        "high": ["high", "raise high", "full height", "maximum height"],
+        "rest": ["rest", "rest position", "relax", "fold"],
+        "wave": ["wave", "hello arm", "say hi"],
+    }
+    for preset_name, phrases in preset_map.items():
+        if any(ph in ml for ph in phrases):
+            result = await preset_move(preset_name, speed=int(ctx.get("speed", 900)))
+            if result["ok"]:
+                await bus.broadcast("hardware", {"type": "xarm", "action": "preset",
+                                                  "preset": preset_name, "angles": result.get("angles", {})})
+                return {"response": f"xArm moved to '{preset_name}' position.",
+                        "action": f"preset_{preset_name}", "ok": True,
+                        "angles": result.get("angles", {}), "skill": "xarm-control"}
+            return {"response": f"Preset '{preset_name}' failed: {result.get('error')}",
+                    "action": "preset_error", "ok": False}
+
+    # ── Sequence recording via natural language ──────────────────────────────
+    if any(x in ml for x in ["record start", "start recording", "begin recording"]):
+        seq_record_start()
+        return {"response": "Recording started. Say 'save keyframe' to capture current position.",
+                "action": "seq_record_start", "ok": True, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["save keyframe", "keyframe", "capture position", "mark position"]):
+        ok = seq_record_keyframe(speed=int(ctx.get("speed", 800)))
+        n = len(_recording) if _recording else 0
+        return {"response": f"Keyframe {n} saved." if ok else "Not recording — say 'record start' first.",
+                "action": "seq_keyframe", "ok": ok, "keyframes": n, "skill": "xarm-control"}
+
+    for stop_phrase in ["stop recording", "save sequence", "save recording"]:
+        if stop_phrase in ml:
+            words = ml.replace(stop_phrase, "").strip().split()
+            seq_name = "_".join(words[:3]) if words else f"seq_{int(time.time())}"
+            seq = seq_record_stop(seq_name)
+            return {"response": f"Sequence '{seq_name}' saved with {len(seq)} keyframes.",
+                    "action": "seq_record_stop", "ok": True, "name": seq_name,
+                    "keyframes": len(seq), "skill": "xarm-control"}
+
+    for play_phrase in ["play sequence", "play recording", "run sequence", "execute sequence"]:
+        if play_phrase in ml:
+            words = ml.replace(play_phrase, "").strip().split()
+            seq_name = "_".join(words[:3]) if words else ""
+            if seq_name and seq_name in _saved_seqs:
+                result = await seq_play(seq_name)
+                return {"response": f"Playing '{seq_name}': {result.get('steps_played',0)} steps.",
+                        "action": "seq_play", **result, "skill": "xarm-control"}
+            available = list(_saved_seqs.keys())
+            return {"response": f"Sequence '{seq_name}' not found. Available: {available or 'none'}",
+                    "action": "seq_play", "ok": False}
+
+
     # ── Camera + Cosmos ──
     if any(x in ml for x in ["cosmos arm", "arm control", "let cosmos", "autonomous"]):
         # Full embodiment loop
@@ -762,6 +847,108 @@ async def handle_chat(message: str, session_id: str = "main",
         "action": "help",
         "skills": [s["name"] for s in skills.get_all()],
     }
+
+
+# ── Agent chat HTTP endpoint ───────────────────────────────────────────────────
+@app.post("/agent/chat")
+async def agent_chat(request: Request):
+    """Main chat endpoint — routes to NIS Protocol, xArm control, or offline LLM."""
+    body = await request.json()
+    message = body.get("message", "").strip()
+    session_id = body.get("session", "main")
+    context = body.get("context", {})
+    offline = body.get("offline", False)
+    if not message:
+        raise HTTPException(status_code=400, detail="message required")
+    session_mgr.append(session_id, "user", message, action="user_message")
+    result = await handle_chat(message, session_id, context, offline)
+    resp_text = result.get("response", "")
+    session_mgr.append(session_id, "assistant", resp_text, action=result.get("action"))
+    await bus.broadcast("agent", {"role": "assistant", "content": resp_text,
+                                   "action": result.get("action"), "session": session_id,
+                                   "source": result.get("skill", result.get("source"))})
+    if result.get("angles"):
+        await bus.broadcast("hardware", {"type": "xarm", "action": "move",
+                                          "angles": result["angles"]})
+    return JSONResponse(result)
+
+
+# ── Camera endpoints ───────────────────────────────────────────────────────────
+@app.get("/camera/info")
+async def camera_info_ep():
+    """Return camera availability and type."""
+    return get_camera_info()
+
+
+@app.get("/camera/stream")
+async def camera_stream_ep():
+    """MJPEG live stream from Pi Camera 3 via neurolinux-camera service."""
+    from fastapi.responses import StreamingResponse
+    def gen():
+        for frame in mjpeg_generator(fps=10):
+            yield frame
+    return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+@app.get("/camera/snapshot")
+async def camera_snapshot_ep():
+    """Return a JPEG snapshot from the camera."""
+    jpeg = capture_jpeg(quality=80)
+    if not jpeg:
+        raise HTTPException(status_code=503, detail="Camera unavailable")
+    from fastapi.responses import Response
+    return Response(content=jpeg, media_type="image/jpeg")
+
+
+@app.get("/camera/snapshot.json")
+async def camera_snapshot_json_ep():
+    """Return a camera snapshot as base64 JSON."""
+    b64 = capture_b64(quality=80)
+    ts = datetime.utcnow().isoformat()
+    if not b64:
+        return {"ok": False, "error": "Camera unavailable", "ts": ts}
+    await bus.broadcast("camera_frame", {"image_base64": b64, "ts": ts})
+    return {"ok": True, "image_base64": b64, "ts": ts}
+
+
+# ── Session history endpoint ───────────────────────────────────────────────────
+@app.get("/session/{session_id}/history")
+async def session_history(session_id: str):
+    """Return message history for a session."""
+    try:
+        history = session_mgr.history(session_id, limit=100)
+        return {"session_id": session_id, "messages": history, "count": len(history)}
+    except Exception as e:
+        return {"session_id": session_id, "messages": [], "error": str(e)}
+
+
+# ── Skill invoke endpoint ──────────────────────────────────────────────────────
+@app.post("/skill/invoke")
+async def skill_invoke(request: Request):
+    """Invoke a skill command directly."""
+    body = await request.json()
+    skill_name = body.get("skill", "")
+    command = body.get("command", "")
+    params = body.get("params", {})
+    if not skill_name or not command:
+        raise HTTPException(status_code=400, detail="skill and command required")
+    skill = skills.get(skill_name)
+    if not skill:
+        raise HTTPException(status_code=404, detail=f"Skill '{skill_name}' not found")
+    # Route skill command through handle_chat for unified routing
+    result = await handle_chat(command, session_id="skill_invoke", context=params)
+    await bus.broadcast("system", {"type": "skill_invoked", "skill": skill_name,
+                                    "command": command, "action": result.get("action")})
+    return {"ok": True, "skill": skill_name, "command": command, "result": result}
+
+
+@app.post("/skills/reload")
+async def skills_reload():
+    """Reload all skills from disk."""
+    skills.load()
+    return {"ok": True, "skills": [s["name"] for s in skills.get_all()]}
+
+
 
 # ── HTTP Routes ───────────────────────────────────────────────────────────────
 @app.get("/health")
