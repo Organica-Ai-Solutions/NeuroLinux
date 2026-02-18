@@ -1101,25 +1101,50 @@ function updateHeaderPills(sys){
 }
 
 function updateHeartbeat(p){
-  const cpu = Math.round(p.cpu_pct||0);
-  const mem = Math.round(p.mem_pct||0);
+  const cpu  = Math.round(p.cpu_pct||0);
+  const mem  = Math.round(p.mem_pct||0);
   const temp = parseFloat(p.temp)||0;
+  const _s   = (id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
 
-  document.getElementById('hCpu').textContent = cpu+'%';
-  document.getElementById('hMem').textContent = mem+'%';
-  document.getElementById('hTemp').textContent = temp.toFixed(1)+'°';
-  document.getElementById('dCpu').textContent = cpu+'%';
-  document.getElementById('dMem').textContent = mem+'%';
-  document.getElementById('dTemp').textContent = temp.toFixed(1);
+  // Header stats
+  _s('hCpu',  cpu+'%'); _s('hMem', mem+'%'); _s('hTemp', temp.toFixed(1)+'°');
+  // Stat cards
+  _s('dCpu',  cpu+'%'); _s('dMem', mem+'%'); _s('dTemp', temp.toFixed(1));
 
-  setBar('dCpuBar', cpu, [[70,'var(--green)'],[85,'var(--yellow)'],[100,'var(--red)']]);
-  setBar('dMemBar', mem, [[70,'var(--cyan)'],[85,'var(--yellow)'],[100,'var(--red)']]);
+  // Disk (comes from /system, not heartbeat — update if present)
+  if(p.disk){
+    const diskParts = p.disk.match(/\((\d+)%\)/);
+    const diskPct   = diskParts ? parseInt(diskParts[1]) : 0;
+    _s('dDisk',    diskParts?diskParts[0].replace('(','').replace(')',''):'—');
+    _s('dDiskStr', p.disk||'—');
+    setBar('dDiskBar', diskPct, [[70,'var(--yellow)'],[85,'var(--orange)'],[100,'var(--red)']]);
+  }
+  // IP
+  if(p.ip){ const e=document.getElementById('hIp'); if(e) e.textContent=p.ip; }
+
+  setBar('dCpuBar',  cpu,  [[70,'var(--green)'],[85,'var(--yellow)'],[100,'var(--red)']]);
+  setBar('dMemBar',  mem,  [[70,'var(--cyan)' ],[85,'var(--yellow)'],[100,'var(--red)']]);
   setBar('dTempBar', Math.min((temp/85)*100,100), [[50,'var(--green)'],[70,'var(--yellow)'],[100,'var(--red)']]);
 
   pushHist('cpu', cpu); pushHist('mem', mem); pushHist('temp', temp);
-  drawSparkline('sparkCpu', _hist.cpu, 'var(--accent)');
-  drawSparkline('sparkMem', _hist.mem, 'var(--cyan)');
+  drawSparkline('sparkCpu',  _hist.cpu,  'var(--accent)');
+  drawSparkline('sparkMem',  _hist.mem,  'var(--cyan)');
   drawSparkline('sparkTemp', _hist.temp, 'var(--orange)');
+
+  // NIS card dot — update from heartbeat if nis_reachable present
+  if(typeof p.nis_reachable !== 'undefined'){
+    const col = p.nis_reachable?'var(--green)':'var(--red)';
+    ['nisDotDash','hwNisDot'].forEach(id=>{ const d=document.getElementById(id); if(d) d.style.background=col; });
+    if(!p.nis_reachable){ _s('nisStatusDash','unreachable'); _s('hwNisSvc','unreachable'); }
+  }
+  // Docker dot from services
+  const dockerSvc = p.services?.docker||'';
+  if(dockerSvc){
+    const dockerOk = dockerSvc==='active';
+    const col = dockerOk?'var(--green)':dockerSvc==='not-installed'?'var(--muted2)':'var(--muted)';
+    const d = document.getElementById('hwDockerDot'); if(d) d.style.background=col;
+    _s('hwDockerSvc', dockerSvc==='not-installed'?'not installed':dockerSvc);
+  }
 }
 
 function setBar(id, pct, thresholds){
