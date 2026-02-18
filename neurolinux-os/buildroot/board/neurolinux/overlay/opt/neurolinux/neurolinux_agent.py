@@ -1978,6 +1978,25 @@ async def system_nis_probe():
     return JSONResponse(result)
 
 
+@app.get("/system/logs")
+async def system_logs(service: str = "neurolinux-agent", lines: int = 50):
+    """Tail recent journal logs for a service."""
+    allowed = {"neurolinux-agent", "neurolinux-camera", "neurolinux-core",
+               "docker", "ollama", "redis-server"}
+    if service not in allowed:
+        raise HTTPException(status_code=403, detail=f"Service '{service}' not in allowed list")
+    lines = min(max(lines, 10), 200)
+    raw = sh(f"journalctl -u {service} -n {lines} --no-pager --output=short-iso 2>/dev/null")
+    entries = []
+    for line in raw.strip().splitlines():
+        level = "INFO"
+        if " ERROR " in line or "[ERROR]" in line:   level = "ERROR"
+        elif " WARNING " in line or "[WARNING]" in line: level = "WARN"
+        elif " DEBUG " in line or "[DEBUG]" in line:  level = "DEBUG"
+        entries.append({"line": line, "level": level})
+    return JSONResponse({"service": service, "lines": entries, "count": len(entries)})
+
+
 @app.post("/system/exec")
 async def system_exec(request: Request):
     """Execute a safe system command (reboot/shutdown only)."""

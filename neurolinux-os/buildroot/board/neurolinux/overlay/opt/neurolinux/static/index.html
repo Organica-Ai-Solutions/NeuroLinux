@@ -485,18 +485,38 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
       </div>
     </div>
 
-    <!-- ── Row 4: Recent Events (col 1-3) | Quick Chat (col 4-5) ── -->
-    <div class="card" style="grid-column:span 3;overflow:hidden;display:flex;flex-direction:column;min-height:120px">
+    <!-- ── Row 4: Recent Events (col 1-2) | Quick Chat (col 3) | Log Viewer (col 4-5) ── -->
+    <div class="card" style="grid-column:span 2;overflow:hidden;display:flex;flex-direction:column;min-height:130px">
       <div class="card-title">Recent Events</div>
       <div id="dRecentEvents" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:3px"></div>
     </div>
 
-    <div class="card" style="grid-column:span 2;display:flex;flex-direction:column;gap:8px;min-height:120px">
+    <div class="card" style="display:flex;flex-direction:column;gap:6px;min-height:130px">
       <div class="card-title">Quick Chat</div>
       <div id="dChatLog" style="flex:1;overflow-y:auto;font-size:.72rem;color:var(--muted);min-height:40px"></div>
       <div class="input-row">
         <input id="dChatInput" placeholder="Ask agent anything…" onkeydown="if(event.key==='Enter')doChatQuick()">
         <button class="btn btn-primary btn-sm" onclick="doChatQuick()">Send</button>
+      </div>
+    </div>
+
+    <!-- ── Row 5: Live Log Viewer (full width) ── -->
+    <div class="card" style="grid-column:1/-1;display:flex;flex-direction:column;gap:6px;min-height:140px">
+      <div class="card-title" style="display:flex;align-items:center;justify-content:space-between">
+        <span>📋 Live Logs</span>
+        <div style="display:flex;gap:5px;align-items:center">
+          <select id="logSvcSelect" style="font-size:.62rem;padding:1px 5px;width:auto;height:22px" onchange="dashLoadLogs()">
+            <option value="neurolinux-agent">agent</option>
+            <option value="neurolinux-camera">camera</option>
+            <option value="docker">docker</option>
+            <option value="ollama">ollama</option>
+          </select>
+          <button class="btn btn-sm" onclick="dashLoadLogs()" style="padding:1px 7px;font-size:.58rem">↺ Refresh</button>
+          <button class="btn btn-sm" id="logAutoBtn" onclick="dashToggleLogAuto()" style="padding:1px 7px;font-size:.58rem">Auto: OFF</button>
+        </div>
+      </div>
+      <div id="dLogViewer" style="font-family:monospace;font-size:.62rem;line-height:1.6;overflow-y:auto;flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:5px 8px;min-height:80px;color:var(--muted)">
+        <span style="color:var(--muted2)">Click ↺ Refresh to load logs…</span>
       </div>
     </div>
 
@@ -1256,8 +1276,14 @@ function updateDashServices(sys){
   if(dockerInstallBtn) dockerInstallBtn.style.display = dockerSvc==='not-installed'?'':'none';
   if(dockerStartBtn)   dockerStartBtn.style.display   = (dockerSvc==='inactive'||dockerSvc==='failed')?'':'none';
 
-  document.getElementById('dDisk').textContent = sys.disk?.split(' ')[2]||'—';
-  document.getElementById('dDiskStr').textContent = sys.disk||'—';
+  // disk format: "3.2G/29G (12%)" — show used/total in value, pct in bar
+  const diskStr = sys.disk||'—';
+  const diskMatch = diskStr.match(/(\d+)%/);
+  const diskPct = diskMatch ? parseInt(diskMatch[1]) : 0;
+  const diskUsed = diskStr.split('/')[0]||'—';
+  document.getElementById('dDisk').textContent = diskUsed;
+  document.getElementById('dDiskStr').textContent = diskStr;
+  setBar('dDiskBar', diskPct, [[70,'var(--yellow)'],[85,'var(--orange)'],[100,'var(--red)']]);
   document.getElementById('dMemStr').textContent = sys.mem_str||'—';
   document.getElementById('dUptime').textContent = sys.uptime?.replace('up ','').split(',')[0]||'—';
   document.getElementById('dHost').textContent = sys.hostname||'—';
@@ -1376,7 +1402,6 @@ async function dashRefreshSystem(){
     const r = await fetch(BASE+'/system',{signal:AbortSignal.timeout(6000)}).then(r=>r.json());
     updateDashServices(r);
     updateHeartbeat(r);
-    // Populate NIS card URL from sysinfo
     const nu=document.getElementById('nisUrlDash');
     if(nu && r.nis_url) nu.textContent=r.nis_url;
     const nd=document.getElementById('nisDotDash');
@@ -1384,6 +1409,43 @@ async function dashRefreshSystem(){
     const ns=document.getElementById('nisStatusDash');
     if(ns && !ns.textContent.includes('v')) ns.textContent=r.nis_reachable?'reachable':'unreachable';
   }catch(e){}
+}
+
+// ── Live log viewer ───────────────────────────────────────────────────────────
+let _logAutoInterval = null;
+
+async function dashLoadLogs(){
+  const svc = document.getElementById('logSvcSelect')?.value || 'neurolinux-agent';
+  const el  = document.getElementById('dLogViewer');
+  if(!el) return;
+  el.innerHTML = '<span style="color:var(--muted2)">Loading…</span>';
+  try{
+    const r = await fetch(`${BASE}/system/logs?service=${svc}&lines=60`,{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
+    if(!r.lines?.length){ el.innerHTML='<span style="color:var(--muted2)">No log entries found.</span>'; return; }
+    const levelColor = {ERROR:'var(--red)', WARN:'var(--yellow)', DEBUG:'var(--muted2)', INFO:'var(--muted)'};
+    el.innerHTML = r.lines.map(e=>{
+      const col = levelColor[e.level]||'var(--muted)';
+      const safe = esc(e.line);
+      return `<div style="color:${col};padding:1px 0;border-bottom:1px solid var(--border)">${safe}</div>`;
+    }).join('');
+    el.scrollTop = el.scrollHeight;
+  }catch(e){
+    el.innerHTML = `<span style="color:var(--red)">Error: ${esc(e.message)} — is the Pi online?</span>`;
+  }
+}
+
+function dashToggleLogAuto(){
+  const btn = document.getElementById('logAutoBtn');
+  if(_logAutoInterval){
+    clearInterval(_logAutoInterval);
+    _logAutoInterval = null;
+    if(btn) btn.textContent = 'Auto: OFF';
+  } else {
+    dashLoadLogs();
+    _logAutoInterval = setInterval(dashLoadLogs, 5000);
+    if(btn) btn.textContent = 'Auto: ON';
+    if(btn) btn.style.borderColor = 'var(--green)';
+  }
 }
 
 async function dashSysCmd(cmd){
