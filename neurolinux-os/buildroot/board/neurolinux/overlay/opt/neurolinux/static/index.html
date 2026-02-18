@@ -1054,9 +1054,10 @@ function handleEvent(event, payload, ts){
     addRecentEvent('heartbeat','💓',`CPU ${Math.round(payload.cpu_pct||0)}% · Temp ${payload.temp} · Mem ${payload.mem_pct}%`, ts);
   }
   else if(event === 'hardware'){
-    const icon = payload.type==='xarm'?'🦾':'🔧';
+    const icon = payload.type==='xarm'?'🦾':payload.type==='system'?'⚙️':'🔧';
     addRecentEvent('hardware', icon, `${payload.type}: ${payload.action||JSON.stringify(payload)}`, ts);
     if(payload.type==='xarm' && payload.angles) updateSlidersFromAngles(payload.angles);
+    if(payload.type==='system') setTimeout(dashRefreshSystem, 1500);
   }
   else if(event === 'cosmos' || event === 'cosmos_arm'){
     const recs = (payload.recommendations||[]).join(', ');
