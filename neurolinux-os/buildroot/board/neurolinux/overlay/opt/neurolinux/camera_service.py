@@ -155,14 +155,27 @@ def mjpeg_generator(fps: int = 15):
 
 
 def get_camera_info() -> dict:
-    if _cam_available is None:
-        _probe_camera()
-    # If we have a last frame, camera is effectively available even if probe failed
-    effective_available = _cam_available or (_last_frame is not None)
+    """Return camera info - probes camera service at port 8009."""
+    import socket as _socket
+    # Quick TCP check to see if camera service is listening
+    _svc_up = False
+    try:
+        s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+        s.settimeout(1)
+        s.connect(('127.0.0.1', 8009))
+        s.close()
+        _svc_up = True
+    except Exception:
+        pass
+    
+    available = _svc_up or (_last_frame is not None)
     return {
-        "available": effective_available,
-        "type": _cam_type,
+        "available": available,
+        "type": _cam_type if available else "proxy:8009 (service down)",
         "last_frame": _last_frame is not None,
         "last_frame_size": len(_last_frame) if _last_frame else 0,
-        "source": CAMERA_SVC,
+        "source": "http://127.0.0.1:8009",
     }
+
+
+

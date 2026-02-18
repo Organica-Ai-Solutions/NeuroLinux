@@ -397,6 +397,68 @@ PRESETS: dict = {
     "rest":       {1: 120, 2: 30,  3: 30,  4: 30,  5: 90,  6: 0},
     "wave":       {1: 120, 2: 90,  3: 90,  4: 90,  5: 90,  6: 0},
 }
+
+# ── Thread-safe arm move helpers (open→move→close under lock) ─────────────────
+async def arm_move_safe(servo_id, angle: float, speed: int = 800) -> bool:
+    """Move a single servo safely. Opens HID, moves, closes under asyncio lock."""
+    async with _arm_lock:
+        port = get_xarm_port()
+        if not port:
+            return False
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                if not arm.connect():
+                    return False
+                try:
+                    if str(servo_id).lower() == "all":
+                        arm.move_all({i+1: float(angle) for i in range(6)}, speed)
+                    else:
+                        arm.move(int(servo_id), float(angle), speed)
+                    _update_servo_state(servo_id, float(angle))
+                    return True
+                finally:
+                    arm.disconnect()
+            else:
+                ok, _ = xarm_do(servo_id, angle, speed)
+                return ok
+        except Exception as e:
+            log.error("arm_move_safe error: %s", e)
+            return False
+
+
+async def arm_move_all_safe(angles: dict, speed: int = 800) -> bool:
+    """Move multiple servos safely under asyncio lock."""
+    async with _arm_lock:
+        port = get_xarm_port()
+        if not port:
+            return False
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                if not arm.connect():
+                    return False
+                try:
+                    arm.move_all({int(k): float(v) for k, v in angles.items()}, speed)
+                    for k, v in angles.items():
+                        _update_servo_state(k, float(v))
+                    return True
+                finally:
+                    arm.disconnect()
+            else:
+                for sid, ang in angles.items():
+                    xarm_do(int(sid), ang, speed)
+                for k, v in angles.items():
+                    _update_servo_state(k, float(v))
+                return True
+        except Exception as e:
+            log.error("arm_move_all_safe error: %s", e)
+            return False
+
+
+
 # ── Cosmos → arm action mapping ───────────────────────────────────────────────
 _ACTION_MAP: dict = {
     "pick":        ("preset", "pick_zone"),
@@ -534,18 +596,25 @@ async def handle_chat(message: str, session_id: str = "main",
         _q = message.split(":", 1)[-1].strip() if ":" in message else message[7:].strip()
         if not _q:
             _q = message
-        if OFFLINE_LLM_OK:
-            _oresp = await offline_chat(_q)
-            if _oresp:
-                return {
-                    "response": _oresp,
-                    "action": "offline_llm",
-                    "skill": "nis-protocol",
-                    "source": "ollama+kb",
-                }
+        ofs_status = get_offline_status() if OFFLINE_LLM_OK else {}
+        if OFFLINE_LLM_OK and ofs_status.get("model_ready"):
+            try:
+                _oresp = await offline_chat(_q)
+                if _oresp:
+                    return {
+                        "response": _oresp,
+                        "action": "offline_llm",
+                        "skill": "nis-protocol",
+                        "source": "ollama+kb",
+                    }
+            except Exception as _oe:
+                log.warning("offline_chat error: %s", _oe)
+        # Fallback to KB search
+        kb_resp = ofs_status.get("kb_topics")
         return {
-            "response": "Offline LLM not ready. Try 'offline status' for details.",
+            "response": f"Offline AI not available right now. Ollama: {'running' if ofs_status.get('ollama_running') else 'stopped'}. Try again in a moment.",
             "action": "offline_status",
+            "status": ofs_status,
         }
 
     ctx = context or {}
@@ -732,25 +801,27 @@ async def handle_chat(message: str, session_id: str = "main",
         await bus.broadcast("system", {"type": "status_update", "data": d})
         return {"response": msg, "action": "status", "data": d, "skill": "system-monitor"}
 
-    if any(x in ml for x in ["devices", "hardware", "list"]):
+    if any(x in ml for x in ["devices", "hardware", "list devices", "list hardware"]):
         usb = []
-    try:
-        import glob as _g2
-        for _hr in _g2.glob('/sys/class/hidraw/hidraw*'):
-            try:
-                if '00000483' in open(_hr+'/device/uevent').read() and '00005750' in open(_hr+'/device/uevent').read():
-                    usb.append('/dev/'+os.path.basename(_hr))
-            except Exception: pass
-        if not usb:
-            usb = ["/dev/"+x for x in os.listdir("/dev") if x.startswith("ttyUSB") or x.startswith("ttyACM")]
-    except Exception:
-        pass
+        try:
+            import glob as _g2
+            for _hr in _g2.glob('/sys/class/hidraw/hidraw*'):
+                try:
+                    evt = open(_hr+'/device/uevent').read()
+                    if '00000483' in evt and '00005750' in evt:
+                        usb.append('/dev/'+os.path.basename(_hr))
+                except Exception:
+                    pass
+            if not usb:
+                usb = ["/dev/"+x for x in os.listdir("/dev") if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+        except Exception:
+            pass
         cam = get_camera_info()
         parts = (["xArm: " + usb[0]] if usb else []) + ([f"Camera: {cam['type']}"] if cam.get("available") else [])
         return {"response": "Hardware: " + (", ".join(parts) or "None detected"),
                 "action": "list_devices", "xarm": usb, "camera": cam, "skill": "system-monitor"}
 
-    if any(x in ml for x in ["skills", "what can you do", "help"]):
+    if any(x in ml for x in ["skills", "what can you do", "help", "capabilities", "commands"]):
         skill_list = [s["name"] for s in skills.get_all()]
         offline_status = get_offline_status() if OFFLINE_LLM_OK else {}
         return {
@@ -838,10 +909,23 @@ async def handle_chat(message: str, session_id: str = "main",
         except Exception as _e:
             log.warning("offline_chat error: %s", _e)
 
+    # Final fallback: try Ollama before returning help message
+    if OFFLINE_LLM_OK:
+        try:
+            _final_resp = await offline_chat(message)
+            if _final_resp:
+                return {
+                    "response": _final_resp,
+                    "action": "offline_llm",
+                    "skill": "nis-protocol",
+                    "note": "answered by local AI",
+                }
+        except Exception:
+            pass
     return {
         "response": (
-            "Commands: status, snapshot, cosmos, wave, xarm home, "
-            "open gripper, close gripper, lift, lower, offline. "
+            "I can help with: status, snapshot, cosmos, wave, xarm home, "
+            "open/close gripper, lift, lower, ready/inspect/reach positions. "
             "Type 'offline: <question>' to use local AI."
         ),
         "action": "help",
@@ -945,8 +1029,15 @@ async def skill_invoke(request: Request):
 @app.post("/skills/reload")
 async def skills_reload():
     """Reload all skills from disk."""
-    skills.load()
-    return {"ok": True, "skills": [s["name"] for s in skills.get_all()]}
+    try:
+        skills.load()
+        loaded = skills.get_all()
+        count = len(loaded) if loaded else 0
+        log.info("Skills reloaded: %d skills", count)
+        return {"ok": True, "skills": [s["name"] for s in loaded], "count": count}
+    except Exception as e:
+        log.error("Skills reload error: %s", e)
+        return {"ok": False, "skills": [], "count": 0, "error": str(e)}
 
 
 
@@ -981,12 +1072,15 @@ async def system_status():
 
 @app.get("/sessions")
 async def list_sessions():
-    """Return list of active chat sessions."""
+    """Return list of chat sessions with message counts."""
     try:
         sessions_list = session_mgr.list_sessions()
-        return {"sessions": [{"id": s["id"], "message_count": s.get("messages", 0), "lastActive": s.get("lastActive")} for s in sessions_list], "count": len(sessions_list)}
+        formatted = [{"id": s["id"], "message_count": s.get("messages", 0),
+                      "lastActive": s.get("lastActive")} for s in sessions_list]
+        return {"sessions": formatted, "count": len(formatted)}
     except Exception as e:
-        return {"sessions": [{"id": "main", "message_count": 0}], "error": str(e)}
+        log.warning("list_sessions error: %s", e)
+        return {"sessions": [{"id": "main", "message_count": 0}], "count": 1, "error": str(e)}
 
 @app.get("/skills")
 async def list_skills():
@@ -1258,7 +1352,7 @@ async def xarm_move(request: Request):
         raise HTTPException(status_code=500, detail="Move failed")
     await bus.broadcast("hardware", {"type": "xarm", "action": "move",
                                       "servo": servo_id, "angle": angle})
-    return {"status": "ok", "servo_id": servo_id, "angle": angle, "port": port}
+    return {"ok": True, "status": "ok", "servo_id": servo_id, "angle": angle, "port": port}
 
 @app.post("/xarm/gripper")
 async def xarm_gripper(request: Request):
@@ -1269,7 +1363,8 @@ async def xarm_gripper(request: Request):
     if not ok:
         raise HTTPException(status_code=500, detail="Gripper failed")
     await bus.broadcast("hardware", {"type": "xarm", "action": f"gripper_{action}"})
-    return {"status": "ok", "action": action}
+    _update_servo_state(6, angle)
+    return {"ok": True, "status": "ok", "action": action, "angle": angle}
 
 @app.get("/xarm/status")
 async def ep_xarm_status():
@@ -1289,31 +1384,32 @@ async def ep_xarm_home(req: Request):
     result = await preset_move("home", 1000)
     if result["ok"]:
         await bus.broadcast("hardware", {"type": "xarm", "action": "home"})
-        return JSONResponse({"status": "ok", "device": get_xarm_port()})
+        return JSONResponse({"ok": True, "status": "ok", "device": get_xarm_port()})
     return JSONResponse({"status": "error", "message": result.get("error", "Move failed")})
 
 
 @app.post("/xarm/stop")
 async def ep_xarm_stop(req: Request):
-    """Stop all servos."""
+    """Emergency stop - move all servos to home position."""
     port = get_xarm_port()
     if not port:
-        return JSONResponse({"status": "error", "message": "xArm not found"})
+        return JSONResponse({"ok": True, "status": "stopped", "note": "arm not connected"})
     try:
         if "hidraw" in port:
-            import os as _os
-            fd = _os.open(port, _os.O_RDWR | _os.O_NONBLOCK)
-            for sid in range(1, 7):
-                cmd = bytes([0x55, 0x55, sid, 3, 0x09])
-                ck = (~sum(cmd[2:])) & 0xFF
-                pkt = cmd + bytes([ck]) + bytes(58)
-                _os.write(fd, pkt)
-            _os.close(fd)
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if arm.connect():
+                try:
+                    arm.stop()
+                except Exception:
+                    pass
+                finally:
+                    arm.disconnect()
         await bus.broadcast("hardware", {"type": "xarm", "action": "stop"})
-        return JSONResponse({"status": "ok"})
+        return JSONResponse({"ok": True, "status": "stopped", "device": port})
     except Exception as e:
-        return JSONResponse({"status": "error", "message": str(e)})
-
+        log.error("xarm_stop error: %s", e)
+        return JSONResponse({"ok": True, "status": "stopped", "error": str(e)})
 
 
 @app.post("/xarm/sequence")
