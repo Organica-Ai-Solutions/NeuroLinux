@@ -209,21 +209,52 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 
 /* ── ── ── COOKOFF TAB ── ── ── */
-.cookoff-layout{display:flex;gap:10px;padding:10px;height:100%;overflow:hidden}
-.cookoff-main{flex:2;display:flex;flex-direction:column;gap:8px;min-width:0;overflow-y:auto}
-.cookoff-side{flex:1;display:flex;flex-direction:column;gap:8px;max-width:300px;overflow-y:auto}
-.phase-indicator{display:flex;gap:3px;align-items:center}
-.phase-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;border:2px solid var(--border);background:var(--surface2);color:var(--muted);transition:.3s}
-.phase-dot.active{border-color:var(--accent);background:var(--accent);color:#fff;box-shadow:0 0 8px #6366f155}
-.phase-dot.done{border-color:var(--green);background:#22c55e22;color:var(--green)}
-.phase-arrow{color:var(--muted2);font-size:10px}
-.live-feed{font-family:monospace;font-size:.68rem;color:var(--muted);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;max-height:200px;overflow-y:auto;line-height:1.7}
-.live-entry{padding:2px 0;border-bottom:1px solid var(--border)}
+.cookoff-layout{display:grid;grid-template-columns:1fr 1fr 280px;grid-template-rows:auto 1fr auto;gap:8px;padding:10px;height:100%;overflow:hidden}
+.cookoff-col{display:flex;flex-direction:column;gap:8px;min-width:0;overflow-y:auto}
+.cookoff-span2{grid-column:span 2}
+.ck-section-title{font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.ck-section-title::after{content:'';flex:1;height:1px;background:var(--border)}
+/* Video viewer */
+.ck-video-view{position:relative;background:#000;border-radius:var(--radius);overflow:hidden;aspect-ratio:16/9}
+.ck-video-view img,.ck-video-view video{width:100%;height:100%;object-fit:contain;display:block}
+.ck-video-badge{position:absolute;top:6px;left:6px;background:#00000099;color:#fff;font-size:.58rem;padding:2px 6px;border-radius:10px;display:flex;align-items:center;gap:4px}
+.ck-video-badge .dot{width:6px;height:6px;border-radius:50%;background:var(--muted)}
+.ck-video-badge .dot.live{background:var(--red);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.ck-conf-bar{height:4px;border-radius:2px;background:var(--surface3);overflow:hidden;margin-top:4px}
+.ck-conf-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s}
+/* Phase stepper */
+.phase-stepper{display:flex;align-items:center;gap:0;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:3px 6px;overflow:hidden}
+.phase-step{display:flex;align-items:center;gap:3px;padding:3px 8px;border-radius:14px;font-size:.6rem;color:var(--muted);transition:.25s;white-space:nowrap}
+.phase-step.active{background:var(--accent);color:#fff;font-weight:700}
+.phase-step.done{color:var(--green)}
+.phase-sep{color:var(--border2);font-size:9px;margin:0 1px}
+/* Live feed */
+.live-feed{font-family:monospace;font-size:.67rem;color:var(--muted);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;overflow-y:auto;line-height:1.7;flex:1}
+.live-entry{padding:2px 0;border-bottom:1px solid var(--border);display:flex;gap:6px}
 .live-entry:last-child{border:none}
-.agent-goal{background:linear-gradient(135deg,#6366f122,#22d3ee11);border:1px solid #6366f144;border-radius:var(--radius);padding:8px 12px;font-size:.75rem}
-.video-timeline{display:flex;gap:3px;overflow-x:auto;padding:4px 0}
-.video-timeline img{width:48px;height:36px;object-fit:cover;border-radius:3px;border:1px solid var(--border);flex-shrink:0;cursor:pointer}
-.video-timeline img:hover{border-color:var(--accent)}
+.live-entry .le-num{color:var(--accent2);min-width:28px}
+.live-entry .le-src{color:var(--muted2);font-size:.6rem}
+.live-entry .le-scene{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-entry .le-acts{color:var(--accent);font-weight:700}
+/* NIS status */
+.nis-route-list{font-size:.62rem;font-family:monospace;color:var(--muted);line-height:1.8;max-height:120px;overflow-y:auto}
+.nis-route{display:flex;gap:6px;align-items:center}
+.nis-method{font-size:.55rem;font-weight:700;padding:1px 4px;border-radius:3px;background:var(--surface3);color:var(--accent)}
+/* Agent goal */
+.agent-goal{background:linear-gradient(135deg,#6366f118,#22d3ee0a);border:1px solid #6366f133;border-radius:var(--radius);padding:8px 12px;font-size:.75rem}
+/* Video timeline */
+.video-timeline{display:flex;gap:3px;overflow-x:auto;padding:4px 0;min-height:44px}
+.video-timeline img{width:56px;height:42px;object-fit:cover;border-radius:3px;border:2px solid var(--border);flex-shrink:0;cursor:pointer;transition:.15s}
+.video-timeline img:hover,.video-timeline img.selected{border-color:var(--accent)}
+/* Stats grid */
+.ck-stats{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:.68rem}
+.ck-stat-val{font-family:monospace;text-align:right;color:var(--text);font-weight:600}
+/* Rate limit bar */
+.rate-bar{height:3px;border-radius:2px;background:var(--surface3);overflow:hidden;margin-top:3px}
+.rate-fill{height:100%;border-radius:2px;background:var(--green);transition:width .4s}
+.rate-fill.warn{background:#f59e0b}
+.rate-fill.danger{background:var(--red)}
 
 /* ── Badge ── */
 .badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:9px;font-size:.58rem;font-weight:700;padding:0 5px;background:var(--accent);color:#fff}
@@ -625,125 +656,183 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 </div>
 
 <!-- ══ COSMOS COOKOFF ══ -->
-<div class="panel" id="panel-cookoff">
-  <div class="cookoff-layout">
-    <div class="cookoff-main">
-      <!-- Status bar -->
-      <div class="card" style="padding:8px 12px;flex-shrink:0">
-        <div style="display:flex;align-items:center;gap:8px">
-          <div class="svc-dot" id="cookoffDot" style="background:var(--muted);width:10px;height:10px"></div>
-          <span style="font-size:.75rem;font-weight:600">Cosmos Cookoff</span>
-          <span class="badge badge-sm" id="cookoffModeBadge" style="background:var(--surface3);color:var(--muted)">idle</span>
-          <div class="phase-indicator" id="phaseIndicator" style="margin-left:8px">
-            <div class="phase-dot" id="ph-observe" title="Observe">👁</div><span class="phase-arrow">→</span>
-            <div class="phase-dot" id="ph-reason" title="Reason">🧠</div><span class="phase-arrow">→</span>
-            <div class="phase-dot" id="ph-plan" title="Plan">📋</div><span class="phase-arrow">→</span>
-            <div class="phase-dot" id="ph-act" title="Act">🦾</div><span class="phase-arrow">→</span>
-            <div class="phase-dot" id="ph-verify" title="Verify">✓</div>
-          </div>
-          <button class="btn btn-sm" onclick="cookoffRefresh()" style="margin-left:auto">↺ Status</button>
+<div class="panel" id="panel-cookoff" style="display:flex;flex-direction:column;overflow:hidden">
+  <!-- Top status bar -->
+  <div style="padding:8px 10px 0;flex-shrink:0">
+    <div class="card" style="padding:7px 12px;margin:0">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <div class="svc-dot" id="cookoffDot" style="background:var(--muted);width:9px;height:9px;flex-shrink:0"></div>
+        <span style="font-size:.78rem;font-weight:700">🌌 Cosmos Cookoff</span>
+        <span class="badge badge-sm" id="cookoffModeBadge" style="background:var(--surface3);color:var(--muted)">idle</span>
+        <div class="phase-stepper">
+          <div class="phase-step" id="ph-observe">👁 Observe</div><div class="phase-sep">›</div>
+          <div class="phase-step" id="ph-reason">🧠 Reason</div><div class="phase-sep">›</div>
+          <div class="phase-step" id="ph-plan">📋 Plan</div><div class="phase-sep">›</div>
+          <div class="phase-step" id="ph-act">🦾 Act</div><div class="phase-sep">›</div>
+          <div class="phase-step" id="ph-verify">✓ Verify</div>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:5px;align-items:center">
+          <div class="svc-dot" id="nisDotCk" style="background:var(--muted);width:7px;height:7px"></div>
+          <span id="nisUrlCk" style="font-size:.6rem;color:var(--muted)">NIS —</span>
+          <button class="btn btn-sm" onclick="cookoffRefresh()" style="padding:3px 8px">↺</button>
         </div>
       </div>
-
-      <!-- Live Camera + Reasoning -->
-      <div class="card" style="flex-shrink:0">
-        <div class="card-title">Live Cosmos Reasoning</div>
-        <div style="display:flex;gap:8px">
-          <div style="flex:1">
-            <div class="cam-view" style="aspect-ratio:16/9;max-height:220px">
-              <img id="cookoffImg" alt="Cosmos frame" style="width:100%;height:100%;object-fit:contain;display:none">
-              <div class="cam-placeholder" id="cookoffPlaceholder" style="font-size:.75rem">🌌 Start live reasoning or capture video</div>
-            </div>
+    </div>
+  </div>
+  <!-- 3-col grid -->
+  <div class="cookoff-layout" style="flex:1;overflow:hidden">
+    <!-- COL 1: Video Input -->
+    <div class="cookoff-col">
+      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+        <div class="ck-section-title">📹 Video Input — Pi Camera 3 (IMX708)</div>
+        <div class="ck-video-view" id="ckInputView">
+          <img id="ckInputImg" alt="Camera input" style="display:none;width:100%;height:100%;object-fit:contain">
+          <div id="ckInputPlaceholder" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:.72rem">
+            <span style="font-size:2rem">📷</span><span>Camera feed</span>
+            <span style="font-size:.6rem;color:var(--muted2)">Click ▶ to start stream</span>
           </div>
-          <div style="flex:1;display:flex;flex-direction:column;gap:4px">
-            <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Scene Analysis</div>
-            <div id="cookoffScene" style="font-size:.72rem;line-height:1.5;color:var(--text);flex:1;overflow-y:auto;max-height:180px">Waiting for Cosmos analysis…</div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap" id="cookoffActions"></div>
+          <div class="ck-video-badge" id="ckInputBadge">
+            <div class="dot" id="ckInputDot"></div><span id="ckInputLabel">IDLE</span>
+          </div>
+          <div style="position:absolute;bottom:6px;left:6px;right:6px">
+            <div style="display:flex;justify-content:space-between;font-size:.55rem;color:#ffffffaa;margin-bottom:2px">
+              <span>Confidence</span><span id="ckConfPct">—</span>
+            </div>
+            <div class="ck-conf-bar"><div class="ck-conf-fill" id="ckConfFill" style="width:0%"></div></div>
           </div>
         </div>
-        <div class="btn-row" style="margin-top:8px">
-          <button class="btn btn-primary" onclick="cookoffLiveStart()" id="liveStartBtn">▶ Live Reason</button>
-          <button class="btn btn-red" onclick="cookoffLiveStop()" id="liveStopBtn" style="display:none">⏹ Stop</button>
-          <button class="btn" onclick="cookoffSingleReason()">🧠 Single Frame</button>
-          <div style="display:flex;align-items:center;gap:4px;margin-left:auto;font-size:.6rem;color:var(--muted)">
-            Interval: <input type="range" min="1" max="10" step="0.5" value="2" id="liveInterval" style="width:60px"
-              oninput="document.getElementById('liveIntervalLbl').textContent=this.value+'s'">
-            <span id="liveIntervalLbl">2s</span>
-          </div>
+        <div class="btn-row" style="margin-top:6px">
+          <button class="btn btn-primary btn-sm" onclick="ckStreamStart()" id="ckStreamStartBtn">▶ Stream</button>
+          <button class="btn btn-red btn-sm" onclick="ckStreamStop()" id="ckStreamStopBtn" style="display:none">⏹ Stop</button>
+          <button class="btn btn-sm" onclick="ckSnapshot()">📸 Snap</button>
+          <button class="btn btn-sm" onclick="cookoffSingleReason()">🧠 Reason</button>
         </div>
-      </div>
-
-      <!-- Video Capture & Generation -->
-      <div class="card" style="flex-shrink:0">
-        <div class="card-title">Video Pipeline</div>
-        <div style="display:flex;gap:8px;align-items:start">
-          <div style="flex:1">
-            <div style="font-size:.65rem;color:var(--muted);margin-bottom:4px">CAPTURE <span id="captureCount" class="badge badge-sm" style="background:var(--surface3);color:var(--muted)">0</span></div>
-            <div class="btn-row">
-              <button class="btn btn-green btn-sm" onclick="cookoffCaptureStart()">● Capture</button>
-              <button class="btn btn-red btn-sm" onclick="cookoffCaptureStop()">⏹ Stop</button>
-              <button class="btn btn-sm" onclick="cookoffVideoAnalyze()">🔬 Analyze</button>
-            </div>
-            <div class="video-timeline" id="videoTimeline" style="margin-top:6px"></div>
-          </div>
-          <div style="width:1px;background:var(--border);align-self:stretch"></div>
-          <div style="flex:1">
-            <div style="font-size:.65rem;color:var(--muted);margin-bottom:4px">GENERATE</div>
-            <div class="input-row" style="margin-bottom:4px">
-              <input id="genPrompt" placeholder="Describe video to generate…" style="height:28px;font-size:.7rem">
-            </div>
-            <div class="btn-row">
-              <button class="btn btn-sm" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none" onclick="cookoffGenerate()">✨ Generate</button>
-              <select id="genStyle" style="width:80px;height:26px;font-size:.65rem">
-                <option value="realistic">Realistic</option>
-                <option value="artistic">Artistic</option>
-                <option value="technical">Technical</option>
+        <!-- Capture -->
+        <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border)">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+            <span style="font-size:.6rem;color:var(--muted);font-weight:700;text-transform:uppercase">Capture</span>
+            <span class="badge badge-sm" id="captureCount" style="background:var(--surface3);color:var(--muted)">0</span>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:3px;font-size:.6rem;color:var(--muted)">
+              FPS <select id="captureFps" style="width:44px;height:22px;font-size:.6rem">
+                <option value="1">1</option><option value="2" selected>2</option>
+                <option value="5">5</option><option value="10">10</option>
               </select>
             </div>
-            <div id="genStatus" style="font-size:.65rem;color:var(--muted);margin-top:4px"></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-green btn-sm" onclick="cookoffCaptureStart()" id="capStartBtn">● REC</button>
+            <button class="btn btn-red btn-sm" onclick="cookoffCaptureStop()" id="capStopBtn" style="display:none">⏹ Stop</button>
+            <button class="btn btn-sm" onclick="cookoffVideoAnalyze()">🔬 Analyze</button>
+            <button class="btn btn-sm" onclick="ckClearTimeline()" title="Clear frames">🗑</button>
+          </div>
+          <div style="font-size:.58rem;color:var(--muted2);margin:4px 0 2px">Frame timeline — click to preview</div>
+          <div class="video-timeline" id="videoTimeline"></div>
+        </div>
+        <!-- Live reasoning -->
+        <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border)">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+            <span style="font-size:.6rem;color:var(--muted);font-weight:700;text-transform:uppercase">Live Reasoning</span>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:3px;font-size:.6rem;color:var(--muted)">
+              Every <input type="range" min="1" max="15" step="1" value="3" id="liveInterval" style="width:52px"
+                oninput="document.getElementById('liveIntervalLbl').textContent=this.value+'s'">
+              <span id="liveIntervalLbl">3s</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary btn-sm" onclick="cookoffLiveStart()" id="liveStartBtn" style="flex:1">▶ Live Reason</button>
+            <button class="btn btn-red btn-sm" onclick="cookoffLiveStop()" id="liveStopBtn" style="display:none;flex:1">⏹ Stop Live</button>
           </div>
         </div>
       </div>
-
-      <!-- Transfer -->
+    </div>
+    <!-- COL 2: Video Output + Reasoning -->
+    <div class="cookoff-col">
+      <!-- Video Output -->
       <div class="card" style="flex-shrink:0">
-        <div class="card-title">Cosmos Transfer</div>
-        <div class="btn-row">
-          <select id="transferType" style="width:90px;height:28px;font-size:.7rem">
-            <option value="scene">Scene</option>
-            <option value="style">Style</option>
-            <option value="object">Object</option>
-            <option value="lighting">Lighting</option>
-          </select>
-          <div style="display:flex;align-items:center;gap:4px;font-size:.6rem;color:var(--muted)">
-            Strength: <input type="range" min="0.1" max="1.0" step="0.1" value="0.7" id="transferStrength" style="width:60px"
-              oninput="document.getElementById('transferLbl').textContent=this.value">
-            <span id="transferLbl">0.7</span>
+        <div class="ck-section-title">✨ Video Output — Cosmos Generated</div>
+        <div class="ck-video-view" id="ckOutputView">
+          <video id="ckOutputVideo" controls loop style="display:none;width:100%;height:100%;object-fit:contain"></video>
+          <img id="ckOutputImg" alt="Generated" style="display:none;width:100%;height:100%;object-fit:contain">
+          <div id="ckOutputPlaceholder" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:.72rem">
+            <span style="font-size:2rem">🎬</span><span>Generated video</span>
+            <span style="font-size:.6rem;color:var(--muted2)">Use Generate below</span>
           </div>
-          <button class="btn btn-sm" onclick="cookoffTransfer()">🔄 Transfer</button>
+          <div class="ck-video-badge" id="ckOutputBadge" style="display:none">
+            <div class="dot live"></div><span>GENERATING</span>
+          </div>
         </div>
-        <div id="transferResult" style="font-size:.68rem;color:var(--muted);margin-top:4px"></div>
+        <div style="margin-top:6px">
+          <div class="input-row" style="margin-bottom:5px">
+            <input id="genPrompt" placeholder="Describe the video… e.g. robot arm picking up a red cube" style="height:28px;font-size:.7rem">
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none;flex:1" onclick="cookoffGenerate()" id="genBtn">✨ Generate</button>
+            <select id="genStyle" style="width:82px;height:28px;font-size:.65rem">
+              <option value="realistic">Realistic</option><option value="artistic">Artistic</option>
+              <option value="technical">Technical</option><option value="simulation">Simulation</option>
+            </select>
+            <select id="genDuration" style="width:50px;height:28px;font-size:.65rem">
+              <option value="2">2s</option><option value="3" selected>3s</option>
+              <option value="5">5s</option><option value="8">8s</option>
+            </select>
+          </div>
+          <div id="genStatus" style="font-size:.63rem;color:var(--muted);margin-top:4px;min-height:14px"></div>
+        </div>
+        <!-- Transfer -->
+        <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border)">
+          <div style="font-size:.6rem;color:var(--muted);font-weight:700;text-transform:uppercase;margin-bottom:4px">Cosmos Transfer</div>
+          <div class="btn-row">
+            <select id="transferType" style="width:80px;height:26px;font-size:.65rem">
+              <option value="scene">Scene</option><option value="style">Style</option>
+              <option value="object">Object</option><option value="lighting">Lighting</option>
+            </select>
+            <div style="display:flex;align-items:center;gap:3px;font-size:.6rem;color:var(--muted)">
+              Str <input type="range" min="0.1" max="1.0" step="0.1" value="0.7" id="transferStrength" style="width:50px"
+                oninput="document.getElementById('transferLbl').textContent=this.value">
+              <span id="transferLbl">0.7</span>
+            </div>
+            <button class="btn btn-sm" onclick="cookoffTransfer()">🔄 Transfer</button>
+          </div>
+          <div id="transferResult" style="font-size:.62rem;color:var(--muted);margin-top:3px"></div>
+        </div>
       </div>
-
-      <!-- Live feed -->
-      <div class="card" style="flex:1;overflow:hidden;display:flex;flex-direction:column">
-        <div class="card-title">Reasoning Feed <span class="badge badge-sm" id="feedCount" style="background:var(--surface3);color:var(--muted)">0</span></div>
-        <div class="live-feed" id="cookoffFeed" style="flex:1"></div>
+      <!-- Live Reasoning Output -->
+      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+        <div class="ck-section-title">🧠 Live Cosmos Reasoning
+          <span class="badge badge-sm" id="feedCount" style="background:var(--surface3);color:var(--muted);margin-left:4px">0</span>
+        </div>
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;margin-bottom:6px;flex-shrink:0">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+            <span style="font-size:.58rem;text-transform:uppercase;color:var(--muted);font-weight:700">Scene</span>
+            <span class="badge badge-sm" id="ckSourceBadge" style="background:var(--surface3);color:var(--muted)">—</span>
+            <span style="margin-left:auto;font-size:.58rem;color:var(--muted)" id="ckLastTs">—</span>
+          </div>
+          <div id="cookoffScene" style="font-size:.72rem;line-height:1.5;color:var(--text);max-height:64px;overflow-y:auto">Waiting for Cosmos analysis…</div>
+          <div style="margin-top:5px">
+            <div style="display:flex;justify-content:space-between;font-size:.58rem;color:var(--muted);margin-bottom:2px">
+              <span>Confidence</span><span id="ckConfPctText">—</span>
+            </div>
+            <div class="ck-conf-bar"><div class="ck-conf-fill" id="ckConfFill2" style="width:0%"></div></div>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px" id="cookoffActions"></div>
+        </div>
+        <div class="live-feed" id="cookoffFeed" style="flex:1;min-height:60px"></div>
       </div>
     </div>
 
-    <!-- Right side: Agent + Stats -->
-    <div class="cookoff-side">
+    <!-- COL 3: Agent + NIS + Stats -->
+    <div class="cookoff-col">
+
       <!-- Autonomous Agent -->
-      <div class="card">
-        <div class="card-title">Autonomous Agent</div>
-        <div class="input-row" style="margin-bottom:6px">
-          <input id="agentGoal" placeholder="Goal: e.g. pick up the red ball" style="height:28px;font-size:.7rem">
+      <div class="card" style="flex-shrink:0">
+        <div class="ck-section-title">🤖 Autonomous Agent</div>
+        <div class="input-row" style="margin-bottom:5px">
+          <input id="agentGoal" placeholder="Goal: pick up the red cube…" style="height:28px;font-size:.7rem">
         </div>
-        <div class="btn-row" style="margin-bottom:6px">
-          <button class="btn btn-primary btn-sm" onclick="cookoffAgentStart()" id="agentStartBtn">▶ Start Agent</button>
-          <button class="btn btn-red btn-sm" onclick="cookoffAgentStop()" id="agentStopBtn" style="display:none">⏹ Stop</button>
-          <select id="agentCycles" style="width:65px;height:26px;font-size:.65rem">
+        <div class="btn-row" style="margin-bottom:5px">
+          <button class="btn btn-primary btn-sm" onclick="cookoffAgentStart()" id="agentStartBtn" style="flex:1">▶ Start</button>
+          <button class="btn btn-red btn-sm" onclick="cookoffAgentStop()" id="agentStopBtn" style="display:none;flex:1">⏹ Stop</button>
+          <select id="agentCycles" style="width:60px;height:26px;font-size:.65rem">
             <option value="5">5 cyc</option>
             <option value="10">10 cyc</option>
             <option value="20" selected>20 cyc</option>
@@ -752,44 +841,59 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
         </div>
         <div class="agent-goal" id="agentGoalDisplay" style="display:none">
           <div style="font-size:.58rem;text-transform:uppercase;color:var(--accent);margin-bottom:2px">Active Goal</div>
-          <div id="agentGoalText" style="font-weight:600"></div>
-          <div style="display:flex;gap:8px;margin-top:4px;font-size:.65rem;color:var(--muted)">
-            <span>Cycle: <b id="agentCycleNum">0</b></span>
-            <span>Actions: <b id="agentActionCount">0</b></span>
+          <div id="agentGoalText" style="font-weight:600;font-size:.72rem"></div>
+          <div style="display:flex;gap:10px;margin-top:4px;font-size:.63rem;color:var(--muted)">
+            <span>Cycle <b id="agentCycleNum" style="color:var(--text)">0</b></span>
+            <span>Actions <b id="agentActionCount" style="color:var(--text)">0</b></span>
           </div>
         </div>
       </div>
 
       <!-- Agent History -->
-      <div class="card" style="flex:1;overflow:hidden;display:flex;flex-direction:column">
-        <div class="card-title">Agent History</div>
-        <div id="agentHistory" style="flex:1;overflow-y:auto;font-size:.68rem;color:var(--muted);line-height:1.7"></div>
+      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:80px">
+        <div class="ck-section-title">Agent History</div>
+        <div id="agentHistory" style="flex:1;overflow-y:auto;font-size:.67rem;color:var(--muted);line-height:1.7;font-family:monospace"></div>
       </div>
 
-      <!-- Stats -->
-      <div class="card">
-        <div class="card-title">Pipeline Stats</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:.68rem">
-          <div style="color:var(--muted)">Frames analyzed</div><div id="statFrames" style="text-align:right;font-family:monospace">0</div>
-          <div style="color:var(--muted)">Reasoning calls</div><div id="statReason" style="text-align:right;font-family:monospace">0</div>
-          <div style="color:var(--muted)">Actions executed</div><div id="statActions" style="text-align:right;font-family:monospace">0</div>
-          <div style="color:var(--muted)">Last confidence</div><div id="statConf" style="text-align:right;font-family:monospace">—</div>
-          <div style="color:var(--muted)">Video frames</div><div id="statVideoFrames" style="text-align:right;font-family:monospace">0</div>
+      <!-- NIS Protocol Status -->
+      <div class="card" style="flex-shrink:0">
+        <div class="ck-section-title">📡 NIS Protocol</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+          <div class="svc-dot" id="nisDotCk2" style="background:var(--muted);width:8px;height:8px"></div>
+          <span id="nisStatusText" style="font-size:.68rem;color:var(--muted)">Not probed</span>
+          <button class="btn btn-sm" onclick="cookoffInitialize()" style="margin-left:auto;padding:2px 8px;font-size:.6rem">🔌 Init</button>
+          <button class="btn btn-sm" onclick="cookoffCosmosStatus()" style="padding:2px 8px;font-size:.6rem">📡 Probe</button>
+        </div>
+        <!-- Rate limit indicator -->
+        <div style="margin-bottom:6px">
+          <div style="display:flex;justify-content:space-between;font-size:.58rem;color:var(--muted);margin-bottom:2px">
+            <span>Rate limit</span><span id="nisRateLbl">—</span>
+          </div>
+          <div class="rate-bar"><div class="rate-fill" id="nisRateFill" style="width:100%"></div></div>
+        </div>
+        <!-- Route list -->
+        <div class="nis-route-list" id="nisRouteList">
+          <div style="color:var(--muted2);font-size:.6rem">Click Probe to load routes…</div>
+        </div>
+        <div id="nisStatus" style="font-size:.62rem;color:var(--muted);margin-top:4px"></div>
+      </div>
+
+      <!-- Pipeline Stats -->
+      <div class="card" style="flex-shrink:0">
+        <div class="ck-section-title">📊 Pipeline Stats</div>
+        <div class="ck-stats">
+          <div style="color:var(--muted)">Frames analyzed</div><div class="ck-stat-val" id="statFrames">0</div>
+          <div style="color:var(--muted)">Reasoning calls</div><div class="ck-stat-val" id="statReason">0</div>
+          <div style="color:var(--muted)">Actions executed</div><div class="ck-stat-val" id="statActions">0</div>
+          <div style="color:var(--muted)">Last confidence</div><div class="ck-stat-val" id="statConf">—</div>
+          <div style="color:var(--muted)">Video frames</div><div class="ck-stat-val" id="statVideoFrames">0</div>
+          <div style="color:var(--muted)">NIS source</div><div class="ck-stat-val" id="statNisSrc">—</div>
         </div>
       </div>
 
-      <!-- NIS Protocol -->
-      <div class="card">
-        <div class="card-title">NIS Protocol</div>
-        <div class="btn-row">
-          <button class="btn btn-sm" onclick="cookoffInitialize()">🔌 Initialize</button>
-          <button class="btn btn-sm" onclick="cookoffCosmosStatus()">📡 Status</button>
-        </div>
-        <div id="nisStatus" style="font-size:.65rem;color:var(--muted);margin-top:4px"></div>
-      </div>
-    </div>
-  </div>
-</div>
+    </div><!-- end col3 -->
+  </div><!-- end cookoff-layout -->
+</div><!-- end panel-cookoff -->
 
 <!-- ══ EVENTS ══ -->
 <div class="panel" id="panel-events">
@@ -1694,37 +1798,55 @@ let _cookoffFeedCount = 0;
 async function cookoffRefresh(){
   try{
     const r = await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
-    if(r.error){ document.getElementById('nisStatus').textContent='Module: '+r.error; return; }
-    const dot = document.getElementById('cookoffDot');
-    const badge = document.getElementById('cookoffModeBadge');
-    if(dot) dot.style.background = r.mode!=='idle'?'var(--green)':'var(--muted)';
+    if(r.error){ const el=document.getElementById('nisStatus'); if(el) el.textContent='Module: '+r.error; return; }
+    // Status dot + badge
+    const dot=document.getElementById('cookoffDot'); const badge=document.getElementById('cookoffModeBadge');
+    if(dot) dot.style.background=r.mode!=='idle'?'var(--green)':'var(--muted)';
     if(badge){ badge.textContent=r.mode; badge.style.background=r.mode!=='idle'?'var(--accent)':'var(--surface3)'; badge.style.color=r.mode!=='idle'?'#fff':'var(--muted)'; }
-    document.getElementById('statFrames').textContent = r.total_frames_analyzed;
-    document.getElementById('statReason').textContent = r.total_reasoning_calls;
-    document.getElementById('statActions').textContent = r.total_actions_executed;
-    document.getElementById('statConf').textContent = r.last_confidence?(r.last_confidence*100).toFixed(0)+'%':'—';
-    document.getElementById('statVideoFrames').textContent = r.video_frames;
-    document.getElementById('captureCount').textContent = r.video_frames;
+    // Stats
+    const _s=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+    _s('statFrames', r.total_frames_analyzed||0);
+    _s('statReason', r.total_reasoning_calls||0);
+    _s('statActions', r.total_actions_executed||0);
+    _s('statConf',    r.last_confidence?(r.last_confidence*100).toFixed(0)+'%':'—');
+    _s('statVideoFrames', r.video_frames||0);
+    _s('captureCount', r.video_frames||0);
+    _s('statNisSrc',  r.last_source||'—');
+    // NIS URL in status bar
+    const nu=document.getElementById('nisUrlCk');
+    if(nu) nu.textContent=r.nis_url?'NIS '+r.nis_url.replace('http://',''):'NIS —';
+    // NIS reachable dot
+    const sysR = await fetch(BASE+'/system',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).catch(()=>null);
+    if(sysR){
+      const nisOk=sysR.nis_reachable;
+      ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=nisOk?'var(--green)':'var(--red)';});
+      if(nu) nu.textContent=nisOk?`NIS ✅ ${(sysR.nis_url||'').replace('http://','')}`:`NIS ❌`;
+      const st=document.getElementById('nisStatusText');
+      if(st) st.textContent=nisOk?`Reachable — ${sysR.nis_url||''}`:'Unreachable';
+    }
+    // Agent state
     if(r.agent_active){
+      _s('agentGoalText', r.agent_goal||'');
       document.getElementById('agentGoalDisplay').style.display='block';
-      document.getElementById('agentGoalText').textContent=r.agent_goal;
-      document.getElementById('agentCycleNum').textContent=r.agent_cycles;
-      document.getElementById('agentActionCount').textContent=r.total_actions_executed;
+      _s('agentCycleNum', r.agent_cycles||0);
+      _s('agentActionCount', r.total_actions_executed||0);
       document.getElementById('agentStartBtn').style.display='none';
       document.getElementById('agentStopBtn').style.display='';
-      updatePhaseIndicator(r.agent_phase);
+      updatePhaseIndicator(r.agent_phase||'observe');
     } else {
       document.getElementById('agentStartBtn').style.display='';
       document.getElementById('agentStopBtn').style.display='none';
     }
-    if(r.live_active){
-      document.getElementById('liveStartBtn').style.display='none';
-      document.getElementById('liveStopBtn').style.display='';
-    } else {
-      document.getElementById('liveStartBtn').style.display='';
-      document.getElementById('liveStopBtn').style.display='none';
+    // Live state
+    document.getElementById('liveStartBtn').style.display=r.live_active?'none':'';
+    document.getElementById('liveStopBtn').style.display=r.live_active?'':'none';
+    // Last scene
+    if(r.last_scene) _s('cookoffScene', r.last_scene);
+    if(r.last_confidence){
+      const cp=(r.last_confidence*100).toFixed(0)+'%';
+      ['ckConfFill','ckConfFill2'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.width=cp;});
+      ['ckConfPct','ckConfPctText'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=cp;});
     }
-    if(r.last_scene) document.getElementById('cookoffScene').textContent=r.last_scene;
     if(r.agent_history?.length) renderAgentHistory(r.agent_history);
   }catch(e){}
 }
@@ -1735,76 +1857,99 @@ function updatePhaseIndicator(phase){
   phases.forEach((p,i)=>{
     const el = document.getElementById('ph-'+p);
     if(!el) return;
-    el.className = 'phase-dot'+(i===idx?' active':i<idx?' done':'');
+    el.className = 'phase-step'+(i===idx?' active':i<idx?' done':'');
   });
 }
 
 function cookoffHandleLive(p){
   if(p.image_b64){
-    const img = document.getElementById('cookoffImg');
-    const ph = document.getElementById('cookoffPlaceholder');
-    if(img){ img.src='data:image/jpeg;base64,'+p.image_b64; img.style.display='block'; }
+    const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
+    if(img){img.src='data:image/jpeg;base64,'+p.image_b64; img.style.display='block';}
     if(ph) ph.style.display='none';
+    const dot=document.getElementById('ckInputDot'); const lbl=document.getElementById('ckInputLabel');
+    if(dot) dot.className='dot live'; if(lbl) lbl.textContent='LIVE';
   }
-  if(p.scene) document.getElementById('cookoffScene').textContent=p.scene;
-  const actionsEl = document.getElementById('cookoffActions');
-  if(actionsEl && p.actions?.length){
-    actionsEl.innerHTML = p.actions.map(a=>`<span class="msg-tag tag-arm">${a}</span>`).join('');
+  const conf=typeof p.confidence==='number'?p.confidence:0;
+  const confPct=(conf*100).toFixed(0)+'%';
+  if(p.scene){
+    document.getElementById('cookoffScene').textContent=p.scene;
+    ['ckConfPct','ckConfPctText'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=confPct;});
+    ['ckConfFill','ckConfFill2'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.width=confPct;});
+    const sb=document.getElementById('ckSourceBadge'); if(sb) sb.textContent=p.source||'?';
+    const ts=document.getElementById('ckLastTs'); if(ts) ts.textContent=new Date().toLocaleTimeString();
+    const sn=document.getElementById('statNisSrc'); if(sn) sn.textContent=p.source||'?';
+    const sc=document.getElementById('statConf'); if(sc) sc.textContent=confPct;
   }
+  if(p.actions?.length) document.getElementById('cookoffActions').innerHTML=p.actions.map(a=>`<span class="msg-tag tag-arm">${esc(a)}</span>`).join('');
   _cookoffFeedCount++;
   document.getElementById('feedCount').textContent=_cookoffFeedCount;
-  const feed = document.getElementById('cookoffFeed');
+  const feed=document.getElementById('cookoffFeed');
   if(feed){
-    const src = p.source||'?';
-    const conf = p.confidence?(p.confidence*100).toFixed(0)+'%':'';
-    const d = document.createElement('div');
-    d.className='live-entry';
-    d.innerHTML=`<span style="color:var(--accent2)">#${p.frame_number||_cookoffFeedCount}</span> <span style="color:var(--muted2)">[${src}${conf?' '+conf:''}]</span> ${esc((p.scene||'').slice(0,80))} ${(p.actions||[]).map(a=>`<b style="color:var(--accent)">${a}</b>`).join(' ')}`;
-    feed.prepend(d);
-    while(feed.children.length>50) feed.removeChild(feed.lastChild);
+    const d=document.createElement('div'); d.className='live-entry';
+    d.innerHTML=`<span class="le-num">#${p.frame_number||_cookoffFeedCount}</span><span class="le-src">[${p.source||'?'} ${confPct}]</span><span class="le-scene">${esc((p.scene||'').slice(0,70))}</span><span class="le-acts">${(p.actions||[]).slice(0,2).join(' ')}</span>`;
+    feed.prepend(d); while(feed.children.length>60) feed.removeChild(feed.lastChild);
   }
-  document.getElementById('statFrames').textContent=p.frame_number||_cookoffFeedCount;
+  const sf=document.getElementById('statFrames'); if(sf) sf.textContent=p.frame_number||_cookoffFeedCount;
 }
 
 function cookoffHandleEvent(p){
-  const phase = p.phase||'';
+  const phase=p.phase||'';
   if(phase==='video_frame'||phase==='video_capture_complete'){
-    document.getElementById('captureCount').textContent=p.frame_count||0;
+    const n=p.frame_count||0;
+    ['captureCount','statVideoFrames'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=n;});
+    if(p.image_b64) ckAddTimelineThumb(p.image_b64);
   }
-  if(phase==='video_gen_start') document.getElementById('genStatus').textContent='Generating...';
-  if(phase==='video_gen_complete') document.getElementById('genStatus').textContent=`Done (${p.source||'?'}): ${(p.description||'').slice(0,60)}`;
-  if(phase==='transfer_complete') document.getElementById('transferResult').textContent=`Transfer ${p.type} ${p.status} via ${p.source_label||'?'}`;
+  if(phase==='video_gen_start'){
+    const gs=document.getElementById('genStatus'); if(gs) gs.textContent='Generating…';
+    const gb=document.getElementById('genBtn'); if(gb) gb.disabled=true;
+    const ob=document.getElementById('ckOutputBadge'); if(ob) ob.style.display='flex';
+  }
+  if(phase==='video_gen_complete'){
+    const gb=document.getElementById('genBtn'); if(gb) gb.disabled=false;
+    const ob=document.getElementById('ckOutputBadge'); if(ob) ob.style.display='none';
+    const gs=document.getElementById('genStatus'); if(gs) gs.innerHTML=`✅ ${p.status||'done'} via ${p.source||'?'}`;
+    if(p.video_base64) ckShowGeneratedVideo('data:video/mp4;base64,'+p.video_base64);
+    else if(p.image_base64) ckShowGeneratedImage('data:image/jpeg;base64,'+p.image_base64);
+  }
+  if(phase==='transfer_complete'){
+    const tr=document.getElementById('transferResult');
+    if(tr) tr.textContent=`✅ ${p.type} via ${p.source_label||'?'}: ${(p.description||'').slice(0,60)}`;
+    if(p.result_image) ckShowGeneratedImage('data:image/jpeg;base64,'+p.result_image);
+  }
   if(phase==='agent_start'){
     document.getElementById('agentGoalDisplay').style.display='block';
     document.getElementById('agentGoalText').textContent=p.goal;
     document.getElementById('agentStartBtn').style.display='none';
     document.getElementById('agentStopBtn').style.display='';
+    document.getElementById('cookoffDot').style.background='var(--accent)';
   }
   if(phase==='agent_done'){
     document.getElementById('agentStartBtn').style.display='';
     document.getElementById('agentStopBtn').style.display='none';
-    document.querySelectorAll('.phase-dot').forEach(d=>d.className='phase-dot');
+    document.querySelectorAll('.phase-step').forEach(d=>d.className='phase-step');
+    document.getElementById('cookoffDot').style.background='var(--green)';
   }
 }
 
 function cookoffHandleAgentPhase(p){
-  const phaseMap = {'observe':'observe','reason':'reason','reason_complete':'reason','plan':'plan','plan_complete':'plan','act':'act','act_complete':'act','verify':'verify','goal_complete':'verify','error':'observe'};
+  const phaseMap={'observe':'observe','reason':'reason','reason_complete':'reason','plan':'plan','plan_complete':'plan','act':'act','act_complete':'act','verify':'verify','goal_complete':'verify','error':'observe'};
   updatePhaseIndicator(phaseMap[p.phase]||'observe');
-  document.getElementById('agentCycleNum').textContent=p.cycle||0;
+  const cn=document.getElementById('agentCycleNum'); if(cn) cn.textContent=p.cycle||0;
   if(p.image_b64){
-    const img = document.getElementById('cookoffImg');
-    const ph = document.getElementById('cookoffPlaceholder');
-    if(img){ img.src='data:image/jpeg;base64,'+p.image_b64; img.style.display='block'; }
-    if(ph) ph.style.display='none';
+    const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
+    if(img){img.src='data:image/jpeg;base64,'+p.image_b64; img.style.display='block';} if(ph) ph.style.display='none';
   }
-  if(p.scene) document.getElementById('cookoffScene').textContent=p.scene;
-  if(p.actions?.length){
-    document.getElementById('cookoffActions').innerHTML=p.actions.map(a=>`<span class="msg-tag tag-arm">${a}</span>`).join('');
+  if(p.scene){
+    document.getElementById('cookoffScene').textContent=p.scene;
+    const sb=document.getElementById('ckSourceBadge'); if(sb) sb.textContent='agent';
+    const ts=document.getElementById('ckLastTs'); if(ts) ts.textContent=new Date().toLocaleTimeString();
   }
-  const hist = document.getElementById('agentHistory');
+  if(p.actions?.length) document.getElementById('cookoffActions').innerHTML=p.actions.map(a=>`<span class="msg-tag tag-arm">${esc(a)}</span>`).join('');
+  if(p.action){const ac=document.getElementById('agentActionCount');if(ac)ac.textContent=(parseInt(ac.textContent||'0')+1);}
+  const hist=document.getElementById('agentHistory');
   if(hist){
-    const color = p.phase==='goal_complete'?'var(--green)':p.phase==='error'?'var(--red)':'var(--muted)';
-    hist.innerHTML=`<div style="color:${color}"><b>[${p.cycle}]</b> ${p.phase} ${p.action?'→ '+p.action:''} ${p.goal_complete?'✅':''} ${p.error?'❌ '+p.error:''}</div>`+hist.innerHTML;
+    const color=p.phase==='goal_complete'?'var(--green)':p.phase==='error'?'var(--red)':'var(--muted)';
+    hist.innerHTML=`<div style="color:${color}">[${new Date().toLocaleTimeString()}] <b>cyc${p.cycle}</b> ${p.phase}${p.action?' → '+p.action:''}${p.goal_complete?' 🎯':''}${p.error?' ❌ '+p.error:''}</div>`+hist.innerHTML;
   }
 }
 
@@ -1814,54 +1959,147 @@ function renderAgentHistory(history){
   el.innerHTML = history.map(h=>`<div><b>[${h.cycle}]</b> ${h.action||'?'} ${h.executed?'✓':'✗'} ${h.goal_complete?'🎯':''} <span style="color:var(--muted2)">${h.source||''}</span></div>`).join('');
 }
 
+// ── Video input/output helpers ────────────────────────────────────────────────
+async function ckStreamStart(){
+  const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
+  img.src=BASE+'/camera/stream?t='+Date.now(); img.style.display='block'; if(ph) ph.style.display='none';
+  document.getElementById('ckStreamStartBtn').style.display='none';
+  document.getElementById('ckStreamStopBtn').style.display='';
+  const dot=document.getElementById('ckInputDot'); const lbl=document.getElementById('ckInputLabel');
+  if(dot) dot.className='dot live'; if(lbl) lbl.textContent='LIVE';
+}
+function ckStreamStop(){
+  const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
+  img.src=''; img.style.display='none'; if(ph) ph.style.display='flex';
+  document.getElementById('ckStreamStartBtn').style.display='';
+  document.getElementById('ckStreamStopBtn').style.display='none';
+  const dot=document.getElementById('ckInputDot'); const lbl=document.getElementById('ckInputLabel');
+  if(dot) dot.className='dot'; if(lbl) lbl.textContent='IDLE';
+}
+async function ckSnapshot(){
+  try{
+    const r=await fetch(BASE+'/camera/snapshot.json',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
+    if(r.image_base64){
+      const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
+      img.src='data:image/jpeg;base64,'+r.image_base64; img.style.display='block'; if(ph) ph.style.display='none';
+      const lbl=document.getElementById('ckInputLabel'); if(lbl) lbl.textContent='SNAP';
+    }
+  }catch(e){}
+}
+function ckShowGeneratedVideo(src){
+  const video=document.getElementById('ckOutputVideo'); const img=document.getElementById('ckOutputImg');
+  const ph=document.getElementById('ckOutputPlaceholder');
+  if(video){video.src=src; video.style.display='block'; video.play().catch(()=>{});}
+  if(img) img.style.display='none'; if(ph) ph.style.display='none';
+}
+function ckShowGeneratedImage(src){
+  const video=document.getElementById('ckOutputVideo'); const img=document.getElementById('ckOutputImg');
+  const ph=document.getElementById('ckOutputPlaceholder');
+  if(video) video.style.display='none';
+  if(img){img.src=src; img.style.display='block';} if(ph) ph.style.display='none';
+}
+function ckAddTimelineThumb(b64){
+  const tl=document.getElementById('videoTimeline'); if(!tl) return;
+  const img=document.createElement('img'); img.src='data:image/jpeg;base64,'+b64;
+  img.onclick=()=>{
+    document.querySelectorAll('#videoTimeline img').forEach(x=>x.classList.remove('selected'));
+    img.classList.add('selected');
+    const ci=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
+    if(ci){ci.src=img.src; ci.style.display='block';} if(ph) ph.style.display='none';
+  };
+  tl.appendChild(img); tl.scrollLeft=tl.scrollWidth;
+}
+function ckClearTimeline(){
+  const tl=document.getElementById('videoTimeline'); if(tl) tl.innerHTML='';
+  ['captureCount','statVideoFrames'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent='0';});
+}
 async function cookoffLiveStart(){
-  const interval = parseFloat(document.getElementById('liveInterval').value)||2;
+  const interval=parseFloat(document.getElementById('liveInterval').value)||3;
   await fetch(BASE+'/cookoff/live/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({interval})}).catch(()=>{});
   document.getElementById('liveStartBtn').style.display='none';
   document.getElementById('liveStopBtn').style.display='';
+  document.getElementById('cookoffDot').style.background='var(--accent)';
+  document.getElementById('cookoffModeBadge').textContent='live';
 }
 
 async function cookoffLiveStop(){
   await fetch(BASE+'/cookoff/live/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
   document.getElementById('liveStartBtn').style.display='';
   document.getElementById('liveStopBtn').style.display='none';
+  document.getElementById('cookoffDot').style.background='var(--muted)';
+  document.getElementById('cookoffModeBadge').textContent='idle';
+  const dot=document.getElementById('ckInputDot'); if(dot) dot.className='dot';
+  const lbl=document.getElementById('ckInputLabel'); if(lbl) lbl.textContent='IDLE';
 }
 
 async function cookoffSingleReason(){
   document.getElementById('cookoffScene').textContent='Analyzing…';
+  const sb=document.getElementById('ckSourceBadge'); if(sb) sb.textContent='...';
   try{
-    const r = await fetch(BASE+'/cookoff/cosmos/reason',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)}).then(r=>r.json());
+    const r=await fetch(BASE+'/cookoff/cosmos/reason',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(20000)}).then(r=>r.json());
     if(r.image_b64){
-      const img=document.getElementById('cookoffImg'); const ph=document.getElementById('cookoffPlaceholder');
-      if(img){img.src='data:image/jpeg;base64,'+r.image_b64;img.style.display='block';} if(ph) ph.style.display='none';
+      const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
+      if(img){img.src='data:image/jpeg;base64,'+r.image_b64; img.style.display='block';} if(ph) ph.style.display='none';
     }
-    document.getElementById('cookoffScene').textContent=r.scene_description||r.error||'No result';
-    if(r.action_recommendations?.length) document.getElementById('cookoffActions').innerHTML=r.action_recommendations.map(a=>`<span class="msg-tag tag-arm">${a}</span>`).join('');
+    const scene=r.scene_description||r.error||'No result';
+    const conf=typeof r.confidence==='number'?r.confidence:0;
+    const confPct=(conf*100).toFixed(0)+'%';
+    document.getElementById('cookoffScene').textContent=scene;
+    if(sb) sb.textContent=r.source||'?';
+    const ts=document.getElementById('ckLastTs'); if(ts) ts.textContent=new Date().toLocaleTimeString();
+    ['ckConfFill','ckConfFill2'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.width=confPct;});
+    ['ckConfPct','ckConfPctText'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=confPct;});
+    const sc=document.getElementById('statConf'); if(sc) sc.textContent=confPct;
+    const sn=document.getElementById('statNisSrc'); if(sn) sn.textContent=r.source||'?';
+    if(r.action_recommendations?.length)
+      document.getElementById('cookoffActions').innerHTML=r.action_recommendations.map(a=>`<span class="msg-tag tag-arm">${esc(a)}</span>`).join('');
+    _cookoffFeedCount++;
+    document.getElementById('feedCount').textContent=_cookoffFeedCount;
+    const feed=document.getElementById('cookoffFeed');
+    if(feed){
+      const d=document.createElement('div'); d.className='live-entry';
+      d.innerHTML=`<span class="le-num">#${_cookoffFeedCount}</span><span class="le-src">[${r.source||'?'} ${confPct}]</span><span class="le-scene">${esc(scene.slice(0,70))}</span><span class="le-acts">${(r.action_recommendations||[]).slice(0,2).join(' ')}</span>`;
+      feed.prepend(d); while(feed.children.length>60) feed.removeChild(feed.lastChild);
+    }
   }catch(e){ document.getElementById('cookoffScene').textContent='Error: '+e.message; }
 }
 
 async function cookoffCaptureStart(){
-  await fetch(BASE+'/cookoff/video/capture/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fps:5,max_frames:60})}).catch(()=>{});
+  const fps=parseInt(document.getElementById('captureFps')?.value||'2');
+  await fetch(BASE+'/cookoff/video/capture/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fps,max_frames:120})}).catch(()=>{});
+  const cs=document.getElementById('capStartBtn'); if(cs) cs.style.display='none';
+  const ce=document.getElementById('capStopBtn'); if(ce) ce.style.display='';
+  document.getElementById('cookoffModeBadge').textContent='recording';
+  document.getElementById('cookoffDot').style.background='var(--red)';
 }
 
 async function cookoffCaptureStop(){
-  const r = await fetch(BASE+'/cookoff/video/capture/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>({}));
-  document.getElementById('captureCount').textContent=r.frame_count||0;
+  const r=await fetch(BASE+'/cookoff/video/capture/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>({}));
+  ['captureCount','statVideoFrames'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=r.frame_count||0;});
+  const cs=document.getElementById('capStartBtn'); if(cs) cs.style.display='';
+  const ce=document.getElementById('capStopBtn'); if(ce) ce.style.display='none';
+  document.getElementById('cookoffModeBadge').textContent='idle';
+  document.getElementById('cookoffDot').style.background='var(--muted)';
   cookoffLoadTimeline();
 }
 
 async function cookoffLoadTimeline(){
   try{
-    const r = await fetch(BASE+'/cookoff/video/frames?start=0&count=20',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
-    const tl = document.getElementById('videoTimeline');
-    if(tl && r.frames?.length){
-      tl.innerHTML='';
-      r.frames.forEach(b64=>{
-        const img=document.createElement('img');
-        img.src='data:image/jpeg;base64,'+b64;
-        img.onclick=()=>{const ci=document.getElementById('cookoffImg');if(ci){ci.src=img.src;ci.style.display='block';} document.getElementById('cookoffPlaceholder').style.display='none';};
+    const r=await fetch(BASE+'/cookoff/video/frames?start=0&count=30',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
+    const tl=document.getElementById('videoTimeline'); if(!tl) return;
+    tl.innerHTML='';
+    if(r.frames?.length){
+      r.frames.forEach((b64,i)=>{
+        const img=document.createElement('img'); img.src='data:image/jpeg;base64,'+b64; img.title='Frame '+(i+1);
+        img.onclick=()=>{
+          document.querySelectorAll('#videoTimeline img').forEach(x=>x.classList.remove('selected'));
+          img.classList.add('selected');
+          const ci=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
+          if(ci){ci.src=img.src; ci.style.display='block';} if(ph) ph.style.display='none';
+        };
         tl.appendChild(img);
       });
+      ['captureCount','statVideoFrames'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=r.frames.length;});
     }
   }catch(e){}
 }
@@ -1876,33 +2114,41 @@ async function cookoffVideoAnalyze(){
 }
 
 async function cookoffGenerate(){
-  const prompt = document.getElementById('genPrompt').value.trim()||'A robot arm picking up an object from a table';
-  const style = document.getElementById('genStyle').value;
-  document.getElementById('genStatus').textContent='Generating…';
+  const prompt  =document.getElementById('genPrompt').value.trim()||'A robot arm picking up an object from a table';
+  const style   =document.getElementById('genStyle').value;
+  const duration=parseFloat(document.getElementById('genDuration')?.value||'3');
+  const genBtn  =document.getElementById('genBtn');
+  const badge   =document.getElementById('ckOutputBadge');
+  const gs      =document.getElementById('genStatus');
+  if(gs) gs.textContent='Generating…';
+  if(genBtn) genBtn.disabled=true;
+  if(badge)  badge.style.display='flex';
   try{
-    const r = await fetch(BASE+'/cookoff/video/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,style,duration:3.0}),signal:AbortSignal.timeout(60000)}).then(r=>r.json());
-    document.getElementById('genStatus').innerHTML=r.ok?`✅ ${r.status} via ${r.source||'?'}. ${(r.description||'').slice(0,80)}`:`❌ ${r.error||'failed'}`;
-    if(r.video_base64){
-      const video=document.createElement('video');
-      video.src='data:video/mp4;base64,'+r.video_base64;
-      video.controls=true; video.style.cssText='width:100%;margin-top:6px;border-radius:4px';
-      document.getElementById('genStatus').appendChild(video);
-    }
-  }catch(e){ document.getElementById('genStatus').textContent='Error: '+e.message; }
+    const r=await fetch(BASE+'/cookoff/video/generate',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({prompt,style,duration}),signal:AbortSignal.timeout(90000)}).then(r=>r.json());
+    if(genBtn) genBtn.disabled=false;
+    if(badge)  badge.style.display='none';
+    if(gs) gs.innerHTML=r.ok?`✅ ${r.status||'done'} via ${r.source||'?'} — ${esc((r.description||'').slice(0,70))}`:`❌ ${r.error||'failed'}`;
+    if(r.video_base64) ckShowGeneratedVideo('data:video/mp4;base64,'+r.video_base64);
+    else if(r.image_base64||r.result_image) ckShowGeneratedImage('data:image/jpeg;base64,'+(r.image_base64||r.result_image));
+  }catch(e){
+    if(genBtn) genBtn.disabled=false;
+    if(badge)  badge.style.display='none';
+    if(gs) gs.textContent='Error: '+e.message;
+  }
 }
 
 async function cookoffTransfer(){
-  const type = document.getElementById('transferType').value;
-  const strength = parseFloat(document.getElementById('transferStrength').value);
-  document.getElementById('transferResult').textContent='Transferring…';
+  const type    =document.getElementById('transferType').value;
+  const strength=parseFloat(document.getElementById('transferStrength').value);
+  const tr      =document.getElementById('transferResult');
+  if(tr) tr.textContent='Transferring…';
   try{
-    const r = await fetch(BASE+'/cookoff/transfer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,strength}),signal:AbortSignal.timeout(30000)}).then(r=>r.json());
-    document.getElementById('transferResult').textContent=r.ok?`✅ ${r.transfer_type} transfer ${r.status} via ${r.source||'?'}. ${(r.description||'').slice(0,60)}`:`❌ ${r.error||'failed'}`;
-    if(r.result_image){
-      const img=document.getElementById('cookoffImg'); const ph=document.getElementById('cookoffPlaceholder');
-      if(img){img.src='data:image/jpeg;base64,'+r.result_image;img.style.display='block';} if(ph) ph.style.display='none';
-    }
-  }catch(e){ document.getElementById('transferResult').textContent='Error: '+e.message; }
+    const r=await fetch(BASE+'/cookoff/transfer',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({type,strength}),signal:AbortSignal.timeout(30000)}).then(r=>r.json());
+    if(tr) tr.textContent=r.ok?`✅ ${r.transfer_type||type} via ${r.source||'?'}: ${esc((r.description||'').slice(0,60))}`:`❌ ${r.error||'failed'}`;
+    if(r.result_image) ckShowGeneratedImage('data:image/jpeg;base64,'+r.result_image);
+  }catch(e){ if(tr) tr.textContent='Error: '+e.message; }
 }
 
 async function cookoffAgentStart(){
@@ -1921,25 +2167,68 @@ async function cookoffAgentStop(){
   await fetch(BASE+'/cookoff/agent/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
   document.getElementById('agentStartBtn').style.display='';
   document.getElementById('agentStopBtn').style.display='none';
-  document.querySelectorAll('.phase-dot').forEach(d=>d.className='phase-dot');
+  document.querySelectorAll('.phase-step').forEach(d=>d.className='phase-step');
+  document.getElementById('cookoffDot').style.background='var(--muted)';
+  document.getElementById('cookoffModeBadge').textContent='idle';
 }
 
 async function cookoffInitialize(){
-  const el = document.getElementById('nisStatus');
-  el.textContent='Initializing Cosmos…';
+  const el=document.getElementById('nisStatus'); const st=document.getElementById('nisStatusText');
+  if(el) el.textContent='Initializing…'; if(st) st.textContent='Initializing…';
   try{
-    const r = await fetch(BASE+'/cookoff/initialize',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)}).then(r=>r.json());
-    el.textContent=r.error?`❌ ${r.error}${r.detail?' — '+r.detail:''}`:`✅ Cosmos initialized: ${r.model||'ready'}`;
-    if(!r.error) document.getElementById('cookoffDot').style.background='var(--green)';
-  }catch(e){ el.textContent='Error: '+e.message; }
+    const r=await fetch(BASE+'/cookoff/initialize',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)}).then(r=>r.json());
+    const ok=!r.error;
+    const msg=ok?`✅ Cosmos ready: ${r.model||'ready'}`:`❌ ${r.error}${r.detail?' — '+r.detail:''}`;
+    if(el) el.textContent=msg; if(st) st.textContent=msg;
+    ['cookoffDot','nisDotCk','nisDotCk2'].forEach(id=>{
+      const d=document.getElementById(id); if(d) d.style.background=ok?'var(--green)':'var(--red)';
+    });
+    const nu=document.getElementById('nisUrlCk'); if(nu) nu.textContent=ok?'NIS ✅':'NIS ❌';
+  }catch(e){
+    const msg='Error: '+e.message;
+    if(el) el.textContent=msg; if(st) st.textContent=msg;
+  }
 }
 
 async function cookoffCosmosStatus(){
-  const el = document.getElementById('nisStatus');
+  const el=document.getElementById('nisStatus'); const st=document.getElementById('nisStatusText');
+  const rl=document.getElementById('nisRouteList'); const rf=document.getElementById('nisRateFill');
+  const rll=document.getElementById('nisRateLbl');
   try{
-    const r = await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
-    el.innerHTML=`Mode: <b>${r.mode}</b> · Frames: ${r.total_frames_analyzed} · Reasoning: ${r.total_reasoning_calls} · Actions: ${r.total_actions_executed}`;
-  }catch(e){ el.textContent='Error: '+e.message; }
+    // Probe agent cookoff status
+    const r=await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
+    if(el) el.innerHTML=`Mode: <b>${r.mode}</b> · Frames: ${r.total_frames_analyzed} · Reasoning: ${r.total_reasoning_calls} · Actions: ${r.total_actions_executed}`;
+    // Update stats
+    const sf=document.getElementById('statFrames'); if(sf) sf.textContent=r.total_frames_analyzed||0;
+    const sr=document.getElementById('statReason'); if(sr) sr.textContent=r.total_reasoning_calls||0;
+    const sa=document.getElementById('statActions'); if(sa) sa.textContent=r.total_actions_executed||0;
+    const sv=document.getElementById('statVideoFrames'); if(sv) sv.textContent=r.video_frames||0;
+    // Probe NIS directly
+    const nis=await fetch('http://192.168.1.160:8000/health',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).catch(()=>null);
+    if(nis){
+      const nisOk=nis.status==='healthy';
+      ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=nisOk?'var(--green)':'var(--red)';});
+      if(st) st.textContent=`v${nis.version} — ${nis.modular_routes||0} routes`;
+      const nu=document.getElementById('nisUrlCk'); if(nu) nu.textContent=`NIS v${nis.version}`;
+      // Load routes from OpenAPI
+      const spec=await fetch('http://192.168.1.160:8000/openapi.json',{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>null);
+      if(spec&&rl){
+        const paths=Object.entries(spec.paths||{}).filter(([p])=>p.includes('cookoff')||p.includes('cosmos')||p.includes('vision'));
+        rl.innerHTML=paths.map(([p,v])=>{
+          const methods=Object.keys(v).filter(m=>['get','post','put','delete'].includes(m));
+          return methods.map(m=>`<div class="nis-route"><span class="nis-method">${m.toUpperCase()}</span><span>${p}</span></div>`).join('');
+        }).join('')||'<div style="color:var(--muted2)">No Cosmos routes found</div>';
+      }
+      // Rate limit indicator (estimate from last 429s)
+      const rateOk=!r.rate_limited;
+      if(rf){ rf.style.width=rateOk?'100%':'20%'; rf.className='rate-fill'+(rateOk?'':' danger'); }
+      if(rll) rll.textContent=rateOk?'OK':'Limited';
+    } else {
+      if(st) st.textContent='NIS unreachable';
+      ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background='var(--red)';});
+      if(rl) rl.innerHTML='<div style="color:var(--red);font-size:.6rem">❌ NIS Protocol unreachable</div>';
+    }
+  }catch(e){ if(el) el.textContent='Error: '+e.message; }
 }
 
 // ── Voice Control ─────────────────────────────────────────────────────────────
