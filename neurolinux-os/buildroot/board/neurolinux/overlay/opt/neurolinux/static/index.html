@@ -2,1036 +2,1454 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NeuroLinux Agent</title>
 <style>
-:root{--bg:#080810;--surface:#0f0f1a;--surface2:#161625;--border:#1e1e35;--accent:#7c3aed;--accent2:#06b6d4;--accent3:#10b981;--text:#e2e8f0;--muted:#64748b;--green:#22c55e;--red:#ef4444;--orange:#f97316;--yellow:#eab308}
+:root{
+  --bg:#0a0e1a;--surface:#111827;--surface2:#1c2333;--surface3:#242d40;
+  --border:#2a3447;--border2:#3d4f6b;
+  --accent:#6366f1;--accent2:#818cf8;--green:#22c55e;--yellow:#f59e0b;
+  --red:#ef4444;--cyan:#22d3ee;--purple:#a78bfa;--orange:#fb923c;
+  --text:#e2e8f0;--muted:#64748b;--muted2:#4a5568;
+  --font:'Inter',system-ui,sans-serif;
+  --radius:8px;--radius-sm:5px;
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;height:100vh;overflow:hidden;display:flex;flex-direction:column}
-/* Header */
-.hdr{background:var(--surface);border-bottom:1px solid var(--border);padding:10px 16px;display:flex;align-items:center;gap:12px;flex-shrink:0}
-.logo{width:34px;height:34px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
-.hdr-info h1{font-size:1rem;font-weight:700;line-height:1}
-.hdr-info p{font-size:.68rem;color:var(--muted);margin-top:2px}
-.hdr-right{margin-left:auto;display:flex;align-items:center;gap:10px}
-.ws-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);transition:.3s;flex-shrink:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px}
+
+/* ── Layout ── */
+.app{display:flex;height:100vh}
+.sidebar{width:56px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:4px;flex-shrink:0;z-index:10}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Sidebar nav ── */
+.nav-item{width:40px;height:40px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:18px;transition:.15s;position:relative;border:none;background:none}
+.nav-item:hover{background:var(--surface2);color:var(--text)}
+.nav-item.active{background:var(--accent);color:#fff;box-shadow:0 0 12px #6366f155}
+.nav-item[title]:hover::after{content:attr(title);position:absolute;left:50px;background:#1e2535;border:1px solid var(--border);color:var(--text);padding:4px 10px;border-radius:var(--radius-sm);white-space:nowrap;font-size:11px;z-index:100;pointer-events:none}
+.nav-sep{width:32px;height:1px;background:var(--border);margin:4px 0}
+.nav-bottom{margin-top:auto}
+
+/* ── Header ── */
+.header{height:48px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;flex-shrink:0}
+.logo{font-weight:700;font-size:14px;background:linear-gradient(135deg,var(--accent),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:.5px}
+.header-pills{display:flex;gap:6px;margin-left:8px}
+.pill{font-size:.65rem;padding:2px 8px;border-radius:20px;border:1px solid;display:flex;align-items:center;gap:4px;cursor:default}
+.pill-green{border-color:#22c55e44;background:#22c55e11;color:#22c55e}
+.pill-yellow{border-color:#f59e0b44;background:#f59e0b11;color:#f59e0b}
+.pill-red{border-color:#ef444444;background:#ef444411;color:#ef4444}
+.pill-blue{border-color:#6366f144;background:#6366f111;color:#818cf8}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.hdr-stat{font-size:.65rem;color:var(--muted);display:flex;align-items:center;gap:3px}
+.hdr-stat span{color:var(--text);font-family:monospace}
+.voice-btn{background:none;border:1px solid var(--border);border-radius:20px;padding:3px 10px;cursor:pointer;font-size:.7rem;color:var(--muted);display:flex;align-items:center;gap:4px;transition:.15s}
+.voice-btn:hover{border-color:var(--accent);color:var(--accent)}
+.voice-btn.active{border-color:var(--red);background:#ef444422;color:var(--red)}
+
+/* ── Panel tabs ── */
+.panels{flex:1;overflow:hidden;position:relative}
+.panel{display:none;flex:1;height:100%;overflow:hidden;flex-direction:column;position:absolute;inset:0}
+.panel.visible{display:flex}
+
+/* ── Cards / common ── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px}
+.card-title{font-size:.65rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:10px;font-weight:600}
+.grid{display:grid;gap:10px}
+.g2{grid-template-columns:1fr 1fr}
+.g3{grid-template-columns:1fr 1fr 1fr}
+.g4{grid-template-columns:1fr 1fr 1fr 1fr}
+.scrollable{overflow-y:auto;flex:1}
+
+/* ── Stat cards ── */
+.stat-card{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.stat-label{font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.stat-value{font-size:1.3rem;font-weight:700;font-family:monospace;line-height:1}
+.stat-sub{font-size:.6rem;color:var(--muted)}
+.stat-bar{height:3px;background:var(--surface3);border-radius:2px;margin-top:4px;overflow:hidden}
+.stat-bar-fill{height:100%;border-radius:2px;transition:.5s}
+
+/* ── Service dots ── */
+.svc-row{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--border)}
+.svc-row:last-child{border:none}
+.svc-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.svc-name{flex:1;font-size:.72rem}
+.svc-status{font-size:.65rem;font-family:monospace}
+
+/* ── Mini chart ── */
+.chart-wrap{position:relative;height:50px;margin-top:4px}
+canvas.sparkline{width:100%;height:50px}
+
+/* ── Buttons ── */
+.btn{padding:6px 12px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:.72rem;transition:.15s;font-family:inherit;white-space:nowrap}
+.btn:hover{border-color:var(--accent);background:var(--surface3)}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary:hover{background:#5155d0;border-color:#5155d0}
+.btn-green{background:#22c55e22;border-color:#22c55e66;color:#22c55e}
+.btn-red{background:#ef444422;border-color:#ef444466;color:#ef4444}
+.btn-yellow{background:#f59e0b22;border-color:#f59e0b66;color:#f59e0b}
+.btn-sm{padding:3px 8px;font-size:.65rem}
+.btn-icon{width:32px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;font-size:14px}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+
+/* ── Inputs ── */
+input,textarea,select{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:inherit;padding:6px 10px;font-size:.8rem;outline:none;transition:.15s;width:100%}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+.input-row{display:flex;gap:6px;align-items:center}
+.input-row input{flex:1}
+
+/* ── ── ── DASHBOARD TAB ── ── ── */
+.dash-grid{padding:12px;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;grid-template-rows:auto auto 1fr;gap:10px;height:100%;overflow-y:auto}
+.dash-stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+
+/* ── ── ── CAMERA TAB ── ── ── */
+.cam-layout{display:flex;gap:10px;padding:10px;height:100%;overflow:hidden}
+.cam-main{flex:2;display:flex;flex-direction:column;gap:8px;min-width:0}
+.cam-side{flex:1;display:flex;flex-direction:column;gap:8px;max-width:280px}
+.cam-view{background:#000;border-radius:var(--radius);overflow:hidden;position:relative;aspect-ratio:16/9;flex-shrink:0}
+.cam-view img{width:100%;height:100%;object-fit:contain;display:none}
+.cam-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--muted)}
+.cam-badge{position:absolute;top:8px;left:8px;background:#ef444488;color:#fff;font-size:.6rem;padding:2px 7px;border-radius:10px;font-weight:700;letter-spacing:.05em;display:none}
+.cam-badge.live{display:block}
+.cosmos-overlay{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,#00000099);padding:8px 10px;display:none}
+.cosmos-recs{font-size:.72rem;color:#fff}
+.cosmos-conf{font-size:.65rem;color:#22d3ee}
+
+/* ── ── ── ARM TAB ── ── ── */
+.arm-layout{display:flex;gap:10px;padding:10px;height:100%;overflow:hidden}
+.arm-left{flex:1;display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-width:0}
+.arm-right{width:220px;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+
+/* Arm SVG visualizer */
+.arm-viz{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:8px;display:flex;flex-direction:column;align-items:center}
+.arm-viz svg{width:100%;max-width:200px}
+
+/* Servo sliders */
+.servo-row{display:grid;grid-template-columns:70px 1fr 42px 30px;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid var(--border)}
+.servo-row:last-child{border:none}
+.servo-label{font-size:.65rem;color:var(--muted)}
+input[type=range]{-webkit-appearance:none;height:4px;border-radius:2px;outline:none;padding:0;border:none;background:var(--border);cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid var(--bg)}
+.servo-val{font-size:.68rem;font-family:monospace;color:var(--text);text-align:right}
+.servo-go{width:26px;height:22px;font-size:10px;padding:0}
+
+/* Sequence recorder */
+.rec-strip{display:flex;align-items:center;gap:5px;padding:6px 8px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm)}
+.rec-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0}
+.rec-dot.recording{background:var(--red);animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* Preset chips */
+.preset-grid{display:flex;flex-wrap:wrap;gap:5px}
+.preset-chip{padding:4px 10px;border-radius:20px;font-size:.65rem;border:1px solid var(--border);background:var(--surface2);cursor:pointer;transition:.12s;color:var(--muted)}
+.preset-chip:hover{border-color:var(--accent);color:var(--accent2);background:var(--surface3)}
+.preset-chip.active{border-color:var(--accent);background:var(--accent);color:#fff}
+
+/* ── ── ── CHAT TAB ── ── ── */
+.chat-layout{display:flex;height:100%;overflow:hidden}
+.chat-main{flex:1;display:flex;flex-direction:column;overflow:hidden;padding:10px;gap:8px}
+.chat-side{width:200px;border-left:1px solid var(--border);padding:10px;display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.messages{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
+.msg{display:flex;gap:8px;max-width:85%}
+.msg.user{align-self:flex-end;flex-direction:row-reverse}
+.msg-avatar{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;margin-top:2px}
+.av-user{background:var(--accent);color:#fff}
+.av-ai{background:var(--surface3);border:1px solid var(--border)}
+.msg-bubble{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;font-size:.8rem;line-height:1.5;max-width:100%;word-break:break-word}
+.msg.user .msg-bubble{background:#6366f122;border-color:#6366f144}
+.msg-meta{font-size:.58rem;color:var(--muted);margin-top:3px}
+.msg.thinking .msg-bubble{animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+.msg.system .msg-bubble{background:var(--surface3);border-color:var(--border2);font-size:.72rem;color:var(--muted);width:100%;max-width:100%}
+.msg.system{align-self:center;max-width:90%}
+.msg-tag{font-size:.58rem;padding:1px 6px;border-radius:10px;margin-top:3px;display:inline-block}
+.tag-nis{background:#6366f122;border:1px solid #6366f144;color:#818cf8}
+.tag-local{background:#22c55e22;border:1px solid #22c55e44;color:#22c55e}
+.tag-arm{background:#f59e0b22;border:1px solid #f59e0b44;color:#f59e0b}
+.chat-input-row{display:flex;gap:6px;align-items:flex-end}
+.chat-input-row textarea{resize:none;height:40px;max-height:120px;line-height:1.5}
+
+/* ── ── ── SKILLS TAB ── ── ── */
+.skills-layout{padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px;height:100%;overflow-y:auto;align-content:start}
+.skill-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:8px;transition:.15s}
+.skill-card:hover{border-color:var(--accent)}
+.skill-header{display:flex;align-items:center;gap:8px}
+.skill-icon{width:32px;height:32px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.skill-name{font-weight:600;font-size:.8rem}
+.skill-desc{font-size:.7rem;color:var(--muted);line-height:1.5}
+.skill-actions{display:flex;gap:5px;flex-wrap:wrap}
+
+/* ── ── ── EVENTS TAB ── ── ── */
+.events-layout{display:flex;flex-direction:column;height:100%;overflow:hidden;padding:10px;gap:8px}
+.events-filter{display:flex;gap:6px;flex-shrink:0}
+.filter-chip{padding:3px 10px;border-radius:20px;font-size:.65rem;border:1px solid var(--border);background:var(--surface2);cursor:pointer;transition:.12s;color:var(--muted)}
+.filter-chip.on{border-color:var(--accent);background:var(--accent);color:#fff}
+.events-feed{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.ev-row{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:var(--radius-sm);border:1px solid transparent;transition:.1s}
+.ev-row:hover{background:var(--surface2);border-color:var(--border)}
+.ev-icon{font-size:14px;flex-shrink:0;width:20px;text-align:center}
+.ev-body{flex:1;min-width:0}
+.ev-type{font-size:.58rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:1px}
+.ev-msg{font-size:.72rem;word-break:break-word}
+.ev-ts{font-size:.58rem;color:var(--muted2);flex-shrink:0;font-family:monospace}
+
+/* ── ── ── OFFLINE TAB ── ── ── */
+.offline-layout{display:flex;height:100%;overflow:hidden;gap:10px;padding:10px}
+.offline-left{flex:1;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.offline-right{width:200px;display:flex;flex-direction:column;gap:8px}
+.offline-messages{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+
+/* ── Arm log ── */
+.arm-log{font-family:monospace;font-size:.68rem;color:var(--muted);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;min-height:32px;max-height:80px;overflow-y:auto}
+
+/* ── WS dot ── */
+.ws-indicator{display:flex;align-items:center;gap:4px;font-size:.65rem;color:var(--muted)}
+.ws-dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
-.ws-dot.off{background:var(--red)}
-.hdr-stat{font-size:.7rem;color:var(--muted);display:flex;align-items:center;gap:4px}
-.hdr-stat span{color:var(--text);font-weight:600}
-/* Layout */
-.layout{display:grid;grid-template-columns:300px 1fr;flex:1;overflow:hidden}
-/* Sidebar */
-.sidebar{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
-.sb-block{padding:12px;border-bottom:1px solid var(--border)}
-.sb-block h3{font-size:.65rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px}
-/* Stats */
-.stats-2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.stat-card{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px}
-.stat-lbl{font-size:.6rem;color:var(--muted)}
-.stat-val{font-size:1rem;font-weight:700;margin-top:1px}
-.stat-val.warn{color:var(--orange)} .stat-val.crit{color:var(--red)}
-/* Hardware */
-.hw-row{display:flex;align-items:center;gap:7px;padding:5px 0;font-size:.75rem;border-bottom:1px solid var(--border)}
-.hw-row:last-child{border:none}
-.hw-dot{width:6px;height:6px;border-radius:50%;background:var(--muted);flex-shrink:0}
-.hw-dot.on{background:var(--green)} .hw-name{flex:1} .hw-port{font-size:.6rem;color:var(--muted);font-family:monospace}
-/* Quick cmds */
-.qcmds{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-.qbtn{background:var(--bg);border:1px solid var(--border);color:var(--text);padding:7px 8px;border-radius:5px;cursor:pointer;font-size:.72rem;display:flex;align-items:center;gap:4px;transition:.12s;white-space:nowrap;overflow:hidden}
-.qbtn:hover{background:var(--surface2);border-color:var(--accent)} .qbtn:active{transform:scale(.97)} .qbtn:disabled{opacity:.4;cursor:not-allowed}
-/* Services */
-.svc-row{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:.72rem}
-.svc-name{flex:1;color:var(--muted)} .badge{font-size:.58rem;padding:2px 5px;border-radius:3px;font-weight:600;text-transform:uppercase}
-.badge.active{background:#14532d;color:var(--green)} .badge.error,.badge.failed{background:#7f1d1d;color:var(--red)} .badge.idle,.badge.activating{background:#1e3a5f;color:var(--accent2)} .badge.inactive{background:var(--border);color:var(--muted)}
-/* Skills */
-.skill-card{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;margin-bottom:6px;cursor:pointer;transition:.12s}
-.skill-card:hover{border-color:var(--accent);background:var(--surface2)}
-.skill-name{font-size:.75rem;font-weight:600;display:flex;align-items:center;gap:6px}
-.skill-desc{font-size:.65rem;color:var(--muted);margin-top:3px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-/* Sidebar tabs */
-.sb-tabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
-.sb-tab{flex:1;padding:8px;font-size:.7rem;cursor:pointer;text-align:center;color:var(--muted);border-bottom:2px solid transparent;transition:.12s}
-.sb-tab.active{color:var(--accent);border-bottom-color:var(--accent);background:var(--surface2)}
-.sb-content{flex:1;overflow-y:auto}
-/* Main */
-.main{display:flex;flex-direction:column;overflow:hidden}
-.main-tabs{display:flex;padding:0 16px;border-bottom:1px solid var(--border);gap:4px;flex-shrink:0}
-.tab{padding:10px 14px;border-radius:6px 6px 0 0;font-size:.78rem;cursor:pointer;color:var(--muted);border:1px solid transparent;border-bottom:none;transition:.12s;margin-top:6px}
-.tab.active{background:var(--surface2);color:var(--text);border-color:var(--border)}
-/* Chat */
-.chat-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
-.msg{display:flex;gap:8px;max-width:88%} .msg.user{align-self:flex-end;flex-direction:row-reverse}
-.msg-av{width:28px;height:28px;border-radius:7px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0}
-.msg.user .msg-av{background:var(--border)}
-.msg-body{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:9px 12px}
-.msg.user .msg-body{background:var(--accent);border-color:var(--accent)}
-.msg-text{font-size:.82rem;line-height:1.5;white-space:pre-wrap}
-.msg-meta{margin-top:5px;display:flex;gap:5px;flex-wrap:wrap}
-.msg-img{margin-top:7px;border-radius:7px;max-width:280px;border:1px solid var(--border);display:block}
-.msg-data{margin-top:7px;padding-top:7px;border-top:1px solid rgba(255,255,255,.08);display:grid;grid-template-columns:1fr 1fr;gap:3px;font-size:.68rem}
-.msg-data-row{display:flex;gap:4px} .msg-data-row span:first-child{color:var(--muted)}
-.msg.system{align-self:center;max-width:100%}
-.msg.system .msg-body{background:transparent;border:1px dashed var(--border);border-radius:6px;padding:7px 12px}
-.msg.system .msg-text{color:var(--muted);font-size:.72rem;text-align:center}
-/* Thinking */
-.thinking-dots{display:flex;gap:4px;padding:4px}
-.thinking-dots span{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:bounce 1.2s infinite}
-.thinking-dots span:nth-child(2){animation-delay:.2s} .thinking-dots span:nth-child(3){animation-delay:.4s}
-@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-5px)}}
-/* Chat input */
-.chat-input-row{padding:10px 14px;border-top:1px solid var(--border);display:flex;gap:7px;flex-shrink:0}
-.chat-input-row input{flex:1;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:7px;font-size:.82rem;outline:none}
-.chat-input-row input:focus{border-color:var(--accent)}
-.send-btn{background:var(--accent);border:none;color:#fff;width:38px;border-radius:7px;cursor:pointer;font-size:1rem}
-.send-btn:hover{background:#6d28d9} .send-btn:disabled{opacity:.5;cursor:not-allowed}
-/* Camera */
-.camera-panel{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;overflow-y:auto}
-.cam-frame{border:2px solid var(--border);border-radius:10px;overflow:hidden;max-width:600px;width:100%;aspect-ratio:4/3;background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.82rem}
-.cam-frame img{width:100%;height:100%;object-fit:cover}
-.cam-controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.cam-result{max-width:600px;width:100%;font-size:.75rem;color:var(--text);padding:10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;display:none;line-height:1.5}
-/* Arm */
-.arm-panel{flex:1;overflow-y:auto;padding:16px}
-.servo-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)}
-.servo-lbl{width:120px;font-size:.75rem;color:var(--muted)}
-.servo-slider{flex:1;-webkit-appearance:none;appearance:none;height:3px;background:var(--border);border-radius:2px;outline:none}
-.servo-slider::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--accent);cursor:pointer}
-.servo-angle{width:38px;text-align:right;font-size:.75rem;font-family:monospace;color:var(--accent2)}
-.servo-go{background:var(--accent);border:none;color:#fff;padding:4px 9px;border-radius:4px;cursor:pointer;font-size:.7rem}
-.servo-go:hover{background:#6d28d9}
-/* Events feed */
-.events-panel{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:6px}
-.event-row{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:.72rem;display:flex;gap:8px;align-items:flex-start}
-.event-icon{width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0}
-.event-icon.hardware{background:#1e3a5f} .event-icon.system{background:#1a3a1a} .event-icon.camera{background:#3a1a3a} .event-icon.heartbeat{background:#1a1a3a}
-.event-content{flex:1} .event-type{font-weight:600;color:var(--muted);text-transform:uppercase;font-size:.6rem} .event-msg{margin-top:2px}
-.event-ts{color:var(--muted);font-size:.6rem;flex-shrink:0}
-/* Scrollbar */
-::-webkit-scrollbar{width:3px} ::-webkit-scrollbar-track{background:transparent} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
-/* btn generic */
-.btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 12px;border-radius:6px;cursor:pointer;font-size:.75rem;transition:.12s}
-.btn:hover{background:var(--border)} .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff} .btn.primary:hover{background:#6d28d9} .btn.cyan{background:#164e63;border-color:var(--accent2);color:#fff} .btn.danger{background:#7f1d1d;border-color:var(--red);color:#fff}
-@media(max-width:768px){.layout{grid-template-columns:1fr}.sidebar{display:none}}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* ── Responsive ── */
+@media(max-width:700px){
+  .sidebar{width:44px}
+  .dash-stats{grid-template-columns:repeat(3,1fr)}
+  .arm-right{display:none}
+}
 </style>
 </head>
 <body>
-<div class="hdr">
-  <div class="logo">🧠</div>
-  <div class="hdr-info"><h1>NeuroLinux Agent</h1><p>OpenClaw Gateway · xArm · Cosmos · NIS Protocol</p></div>
-  <div class="hdr-right">
-    <button id="voiceBtn" onclick="toggleVoice()" title="Voice Control"
-      style="background:none;border:1px solid var(--border);border-radius:20px;padding:4px 10px;cursor:pointer;font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:4px">
-      🎤 <span id="voiceLbl">Voice</span>
-    </button>
+<div class="app">
+
+<!-- ── Sidebar ── -->
+<nav class="sidebar">
+  <div class="nav-item active" id="nav-dash"   onclick="showPanel('dash')"   title="Overview">⬡</div>
+  <div class="nav-item"        id="nav-camera" onclick="showPanel('camera')" title="Camera">📷</div>
+  <div class="nav-item"        id="nav-arm"    onclick="showPanel('arm')"    title="Robot Arm">🦾</div>
+  <div class="nav-item"        id="nav-chat"   onclick="showPanel('chat')"   title="AI Chat">💬</div>
+  <div class="nav-sep"></div>
+  <div class="nav-item"        id="nav-skills" onclick="showPanel('skills')" title="Skills">🧩</div>
+  <div class="nav-item"        id="nav-offline"onclick="showPanel('offline')"title="Offline AI">🤖</div>
+  <div class="nav-item"        id="nav-events" onclick="showPanel('events')" title="Events">📡</div>
+  <div class="nav-bottom">
+    <div class="nav-item" onclick="systemRestart()" title="Restart Agent">↺</div>
+  </div>
+</nav>
+
+<!-- ── Main ── -->
+<div class="main">
+
+<!-- Header -->
+<header class="header">
+  <span class="logo">NeuroLinux</span>
+  <div class="header-pills">
+    <div class="pill pill-blue"><div class="dot"></div><span id="hPillAgent">Agent v2.1</span></div>
+    <div class="pill" id="hPillXarm"><div class="dot"></div><span>xArm</span></div>
+    <div class="pill" id="hPillCam"><div class="dot"></div><span>Camera</span></div>
+    <div class="pill" id="hPillOllama"><div class="dot"></div><span>Ollama</span></div>
+  </div>
+  <div class="header-right">
     <div class="hdr-stat">CPU <span id="hCpu">—</span></div>
+    <div class="hdr-stat">Mem <span id="hMem">—</span></div>
     <div class="hdr-stat">Temp <span id="hTemp">—</span></div>
-    <div class="hdr-stat">WS <div class="ws-dot" id="wsDot"></div></div>
+    <div class="ws-indicator"><div class="ws-dot" id="wsDot"></div><span id="wsLabel">Connecting</span></div>
+    <button class="voice-btn" id="voiceBtn" onclick="toggleVoice()">🎤 <span id="voiceLbl">Voice</span></button>
+  </div>
+</header>
+
+<!-- ── Panels ── -->
+<div class="panels">
+
+<!-- ══ OVERVIEW ══ -->
+<div class="panel visible" id="panel-dash">
+  <div class="dash-grid">
+    <!-- Stat cards row -->
+    <div class="dash-stats">
+      <div class="stat-card">
+        <div class="stat-label">CPU</div>
+        <div class="stat-value" id="dCpu">—</div>
+        <div class="stat-sub">utilization</div>
+        <div class="stat-bar"><div class="stat-bar-fill" id="dCpuBar" style="background:var(--accent)"></div></div>
+        <canvas class="sparkline" id="sparkCpu" height="40"></canvas>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Memory</div>
+        <div class="stat-value" id="dMem">—</div>
+        <div class="stat-sub" id="dMemStr">—</div>
+        <div class="stat-bar"><div class="stat-bar-fill" id="dMemBar" style="background:var(--cyan)"></div></div>
+        <canvas class="sparkline" id="sparkMem" height="40"></canvas>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Temperature</div>
+        <div class="stat-value" id="dTemp">—</div>
+        <div class="stat-sub">°C</div>
+        <div class="stat-bar"><div class="stat-bar-fill" id="dTempBar" style="background:var(--orange)"></div></div>
+        <canvas class="sparkline" id="sparkTemp" height="40"></canvas>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Disk</div>
+        <div class="stat-value" id="dDisk">—</div>
+        <div class="stat-sub" id="dDiskStr">—</div>
+        <div class="stat-bar"><div class="stat-bar-fill" id="dDiskBar" style="background:var(--yellow)"></div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Uptime</div>
+        <div class="stat-value" id="dUptime" style="font-size:.9rem">—</div>
+        <div class="stat-sub" id="dHost">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Skills</div>
+        <div class="stat-value" id="dSkills">5</div>
+        <div class="stat-sub">loaded</div>
+      </div>
+    </div>
+
+    <!-- Services card -->
+    <div class="card" style="grid-column:span 2">
+      <div class="card-title">Services</div>
+      <div id="dServices"></div>
+    </div>
+
+    <!-- Quick actions -->
+    <div class="card">
+      <div class="card-title">Quick Actions</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn btn-primary" onclick="showPanel('arm');armPreset('wave')">👋 Wave xArm</button>
+        <button class="btn" onclick="showPanel('arm');armPreset('ready')">🦾 Ready Position</button>
+        <button class="btn" onclick="showPanel('camera');camStartStream()">📷 Start Camera</button>
+        <button class="btn" onclick="showPanel('camera');runCosmosArm()">🧠 Cosmos Auto</button>
+        <button class="btn btn-red btn-sm" onclick="armSendCmd({servo_id:'all',angle:0,speed:1000})">⛔ Arm Home</button>
+      </div>
+    </div>
+
+    <!-- Device info -->
+    <div class="card">
+      <div class="card-title">Hardware</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div class="svc-row">
+          <div class="svc-dot" id="hwXarmDot" style="background:var(--muted)"></div>
+          <span class="svc-name">Hiwonder xArm</span>
+          <span class="svc-status" id="hwXarmSvc">—</span>
+        </div>
+        <div class="svc-row">
+          <div class="svc-dot" id="hwCamDot" style="background:var(--muted)"></div>
+          <span class="svc-name">Pi Camera 3 (IMX708)</span>
+          <span class="svc-status" id="hwCamSvc">—</span>
+        </div>
+        <div class="svc-row">
+          <div class="svc-dot" id="hwOllamaDot" style="background:var(--muted)"></div>
+          <span class="svc-name">Ollama qwen2.5:0.5b</span>
+          <span class="svc-status" id="hwOllamaSvc">—</span>
+        </div>
+        <div class="svc-row">
+          <div class="svc-dot" style="background:var(--accent)"></div>
+          <span class="svc-name">NIS Protocol</span>
+          <span class="svc-status" id="hwNisSvc">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent events mini-feed -->
+    <div class="card" style="grid-column:span 2;overflow:hidden;display:flex;flex-direction:column">
+      <div class="card-title">Recent Events</div>
+      <div id="dRecentEvents" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:3px"></div>
+    </div>
+
+    <!-- Chat quick -->
+    <div class="card" style="grid-column:span 2;display:flex;flex-direction:column;gap:8px">
+      <div class="card-title">Quick Chat</div>
+      <div id="dChatLog" style="flex:1;overflow-y:auto;font-size:.72rem;color:var(--muted);min-height:40px"></div>
+      <div class="input-row">
+        <input id="dChatInput" placeholder="Ask agent anything…" onkeydown="if(event.key==='Enter')doChatQuick()">
+        <button class="btn btn-primary" onclick="doChatQuick()">Send</button>
+      </div>
+    </div>
   </div>
 </div>
-<div class="layout">
-  <!-- Sidebar -->
-  <div class="sidebar">
-    <div class="sb-block">
-      <h3>System</h3>
-      <div class="stats-2">
-        <div class="stat-card"><div class="stat-lbl">CPU</div><div class="stat-val" id="sCpu">—</div></div>
-        <div class="stat-card"><div class="stat-lbl">Memory</div><div class="stat-val" id="sMem">—</div></div>
-        <div class="stat-card"><div class="stat-lbl">Temp</div><div class="stat-val warn" id="sTemp">—</div></div>
-        <div class="stat-card"><div class="stat-lbl">Disk</div><div class="stat-val" id="sDisk">—</div></div>
+
+<!-- ══ CAMERA ══ -->
+<div class="panel" id="panel-camera">
+  <div class="cam-layout">
+    <div class="cam-main">
+      <div class="cam-view" id="camViewBox">
+        <img id="camImg" alt="Camera feed">
+        <div class="cam-placeholder" id="camPlaceholder">
+          <span style="font-size:32px">📷</span>
+          <span style="font-size:.8rem">Camera idle</span>
+          <button class="btn btn-primary" onclick="camStartStream()">Start Live Stream</button>
+        </div>
+        <div class="cam-badge" id="camBadge">LIVE</div>
+        <div class="cosmos-overlay" id="cosmosOverlay">
+          <div class="cosmos-conf" id="cosmosConf"></div>
+          <div class="cosmos-recs" id="cosmosRecs"></div>
+        </div>
+      </div>
+      <!-- Controls -->
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="camStartStream()" id="streamBtn">▶ Stream</button>
+        <button class="btn" onclick="camStopStream()" id="stopBtn">⏹ Stop</button>
+        <button class="btn" onclick="camSnapshot()">📷 Snapshot</button>
+        <button class="btn" onclick="runCosmos()" id="cosmosBtn">🧠 Cosmos</button>
+        <button class="btn" id="cosmosArmBtn" onclick="runCosmosArm()" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none">🧠 Cosmos+Arm</button>
+        <div style="display:flex;align-items:center;gap:5px;margin-left:auto">
+          <label style="font-size:.65rem;color:var(--muted)">Auto</label>
+          <input type="checkbox" id="camAutoCheck" onchange="toggleCamAuto()">
+        </div>
       </div>
     </div>
-    <div class="sb-block">
-      <h3>Hardware</h3>
-      <div class="hw-row"><div class="hw-dot" id="xarmDot"></div><div class="hw-name">xArm 1S</div><div class="hw-port" id="xarmPort">—</div></div>
-      <div class="hw-row"><div class="hw-dot" id="camDot"></div><div class="hw-name">Pi Camera 3</div><div class="hw-port" id="camPort">—</div></div>
-      <div class="hw-row"><div class="hw-dot" id="dockerDot"></div><div class="hw-name">Docker</div><div class="hw-port" id="dockerInfo">—</div></div>
-    </div>
-    <div class="sb-block">
-      <h3>Quick Control</h3>
-      <div class="qcmds" id="quickCmds">
-        <button class="qbtn" onclick="qcmd('xarm home')">🏠 Home</button>
-        <button class="qbtn" onclick="qcmd('wave')">👋 Wave</button>
-        <button class="qbtn" onclick="qcmd('open gripper')">✋ Open</button>
-        <button class="qbtn" onclick="qcmd('close gripper')">🤏 Grab</button>
-        <button class="qbtn" onclick="qcmd('lift')">⬆ Lift</button>
-        <button class="qbtn" onclick="qcmd('lower')">⬇ Lower</button>
-        <button class="qbtn" onclick="qcmd('snapshot')">📷 Snap</button>
-        <button class="qbtn" onclick="qcmd('what do you see')">👁 Cosmos</button>
-        <button class="qbtn" onclick="qcmd('system status')">📊 Status</button>
-        <button class="qbtn" onclick="qcmd('skills')">🎯 Skills</button>
+    <div class="cam-side">
+      <div class="card">
+        <div class="card-title">Camera Info</div>
+        <div id="camInfoBox" style="font-size:.7rem;color:var(--muted);line-height:1.8"></div>
       </div>
-    </div>
-    <div class="sb-tabs">
-      <div class="sb-tab active" id="sbTabSvc" onclick="setSbTab('svc')">Services</div>
-      <div class="sb-tab" id="sbTabSkills" onclick="setSbTab('skills')">Skills</div>
-      <div class="sb-tab" id="sbTabSessions" onclick="setSbTab('sessions')">Sessions</div>
-    </div>
-    <div class="sb-content" id="sbContent">
-      <div id="svcList" class="sb-block" style="border:none"></div>
-      <div id="skillList" style="display:none;padding:10px"></div>
-      <div id="sessionList" style="display:none;padding:10px"></div>
+      <div class="card" style="flex:1;overflow-y:auto">
+        <div class="card-title">Cosmos Results</div>
+        <div id="cosmosResultBox" style="font-size:.72rem;line-height:1.6;color:var(--muted)">Run Cosmos to see AI vision analysis.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Recent Snapshots</div>
+        <div id="snapHistory" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+      </div>
     </div>
   </div>
-  <!-- Main -->
-  <div class="main">
-    <div class="main-tabs">
-      <div class="tab active" id="tabChat" onclick="switchTab('chat')">💬 Agent Chat</div>
-      <div class="tab" id="tabCamera" onclick="switchTab('camera')">📷 Camera</div>
-      <div class="tab" id="tabArm" onclick="switchTab('arm')">🦾 xArm</div>
-      <div class="tab" id="tabEvents" onclick="switchTab('events')">📡 Events</div>
-    </div>
-    <!-- Chat -->
-    <div id="panelChat" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
-      <div class="chat-msgs" id="chatMsgs"></div>
-      <div class="chat-input-row">
-        <input id="chatIn" placeholder='Try "wave", "snapshot", "what do you see", "xarm home"...' onkeydown="if(event.key==='Enter')sendChat()">
-        <button class="send-btn" id="sendBtn" onclick="sendChat()">➤</button>
+</div>
+
+<!-- ══ ARM ══ -->
+<div class="panel" id="panel-arm">
+  <div class="arm-layout">
+    <div class="arm-left">
+      <!-- Status bar -->
+      <div class="card" style="padding:8px 12px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="svc-dot" id="armStatusDot" style="background:var(--muted);width:10px;height:10px"></div>
+          <span id="armStatusText" style="font-size:.75rem">Checking xArm…</span>
+          <button class="btn btn-sm" onclick="refreshArmStatus()" style="margin-left:auto">↺ Refresh</button>
+        </div>
       </div>
-    </div>
-    <!-- Camera -->
-    <div id="panelCamera" style="display:none;flex:1;overflow:hidden;flex-direction:column">
-      <div class="camera-panel" style="flex:1;display:flex;flex-direction:column;gap:0">
-        <!-- Live MJPEG stream (primary view) -->
-        <div id="camStreamBox" style="flex:1;background:#000;position:relative;min-height:200px;overflow:hidden">
-          <img id="camLiveImg" src="" alt="" style="width:100%;height:100%;object-fit:contain;display:none" onerror="camStreamFailed()">
-          <div id="camFrame" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#888;font-size:.8rem">
-            <span>Loading camera...</span>
-          </div>
-          <!-- Cosmos overlay -->
-          <div id="cosmosOverlay" style="position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.75);
-            color:#fff;font-size:.72rem;padding:8px 10px;display:none;line-height:1.5">
-            <div id="cosmosRecs" style="margin-bottom:3px"></div>
-            <div id="cosmosConf" style="color:#aaa"></div>
-          </div>
-          <!-- Stream badge -->
-          <div id="streamBadge" style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.6);
-            color:#0f0;font-size:.65rem;padding:3px 7px;border-radius:4px;font-family:monospace;display:none">
-            LIVE
-          </div>
-        </div>
-        <div class="cam-controls" style="padding:8px;gap:6px;flex-wrap:wrap">
-          <button class="btn primary" onclick="camStartStream()" id="streamBtn">📺 Live Stream</button>
-          <button class="btn" onclick="camCapture()">📷 Snapshot</button>
-          <button class="btn cyan" onclick="camCosmos()" id="cosmosBtn">🧠 Cosmos</button>
-          <button class="btn" id="autoBtn" onclick="toggleAuto()">🔄 Auto 5s</button>
-          <span id="camStatus" style="font-size:.7rem;color:var(--muted);align-self:center"></span>
-        </div>
-        <div class="cam-result" id="camResult" style="padding:0 10px 8px;max-height:100px;overflow-y:auto;font-size:.75rem;color:var(--muted)"></div>
-      </div>
-    </div>
-    <!-- xArm -->
-    <div id="panelArm" style="display:none;flex:1;overflow:hidden;flex-direction:column">
-      <div class="arm-panel" style="flex:1;overflow-y:auto;padding:12px">
-        <!-- Status bar -->
-        <div id="armStatusBar" style="display:flex;align-items:center;gap:8px;margin-bottom:12px;padding:8px 12px;background:var(--surface2);border-radius:6px;border:1px solid var(--border)">
-          <div id="armDot" style="width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0"></div>
-          <span id="armStatusText" style="font-size:.75rem;color:var(--muted)">Checking xArm...</span>
-          <button onclick="refreshArmStatus()" style="margin-left:auto;font-size:.65rem;padding:3px 8px;background:none;border:1px solid var(--border);border-radius:4px;color:var(--muted);cursor:pointer">↺</button>
-        </div>
-        <!-- Quick actions -->
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
-          <button class="btn primary" onclick="armHome()">🏠 Home</button>
-          <button class="btn" onclick="armChat('wave')">👋 Wave</button>
-          <button class="btn" onclick="armGrip('open')">✋ Open</button>
-          <button class="btn" onclick="armGrip('close')">✊ Close</button>
+
+      <!-- Quick actions -->
+      <div class="card">
+        <div class="card-title">Actions</div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="armPreset('home')">🏠 Home</button>
+          <button class="btn" onclick="armPreset('wave')">👋 Wave</button>
+          <button class="btn btn-green" onclick="armGripCmd('open')">✋ Open</button>
+          <button class="btn btn-yellow" onclick="armGripCmd('close')">✊ Close</button>
           <button class="btn" onclick="armPickSeq()">📦 Pick</button>
-          <button class="btn danger" onclick="armStop()">⛔ Stop</button>
-          <button class="btn" id="cosmosArmBtn" onclick="cosmosArmControl()" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none">🧠 Cosmos Auto</button>
+          <button class="btn" id="cosmosArmBtn2" onclick="runCosmosArm()" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none">🧠 Cosmos</button>
+          <button class="btn btn-red" onclick="armStopCmd()">⛔ Stop</button>
         </div>
-        <!-- Speed + Servo sliders -->
-        <!-- Preset buttons -->
-        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
-          <span style="font-size:.68rem;color:var(--muted);align-self:center;white-space:nowrap">Presets:</span>
-          <button onclick="armPreset('ready')" class="btn" style="font-size:.65rem;padding:3px 7px">👆 Ready</button>
-          <button onclick="armPreset('reach')" class="btn" style="font-size:.65rem;padding:3px 7px">↗ Reach</button>
-          <button onclick="armPreset('reach_left')" class="btn" style="font-size:.65rem;padding:3px 7px">← Left</button>
-          <button onclick="armPreset('reach_right')" class="btn" style="font-size:.65rem;padding:3px 7px">→ Right</button>
-          <button onclick="armPreset('inspect')" class="btn" style="font-size:.65rem;padding:3px 7px">🔍 Inspect</button>
-          <button onclick="armPreset('pick_zone')" class="btn" style="font-size:.65rem;padding:3px 7px">📦 Pick Zone</button>
-          <button onclick="armPreset('high')" class="btn" style="font-size:.65rem;padding:3px 7px">⬆ High</button>
-        </div>
-        <!-- Sequence recorder -->
-        <div style="display:flex;gap:5px;align-items:center;margin-bottom:8px;padding:6px 8px;background:var(--surface2);border-radius:5px">
-          <span style="font-size:.68rem;color:var(--muted)">🎬 Seq:</span>
-          <button onclick="recStart()" id="recBtn" class="btn" style="font-size:.65rem;padding:3px 7px">● Record</button>
-          <button onclick="recKeyframe()" class="btn" style="font-size:.65rem;padding:3px 7px">📌 Keyframe</button>
-          <input id="seqName" placeholder="sequence name" style="font-size:.65rem;flex:1;padding:3px 6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text)">
-          <button onclick="recStop()" class="btn" style="font-size:.65rem;padding:3px 7px">■ Save</button>
-          <button onclick="seqPlay()" class="btn primary" style="font-size:.65rem;padding:3px 7px">▶ Play</button>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-          <span style="font-size:.72rem;color:var(--muted);white-space:nowrap">⚡ Speed</span>
-          <input type="range" min="100" max="2000" step="50" value="800" id="armSpeed"
-            style="flex:1;accent-color:var(--accent)"
-            oninput="document.getElementById('armSpeedLbl').textContent=this.value+'ms'">
-          <span id="armSpeedLbl" style="font-size:.72rem;width:55px;font-family:monospace;text-align:right">800ms</span>
-        </div>
-        <!-- Per-servo sliders (built by JS) -->
-        <div id="servoCtrl" style="display:flex;flex-direction:column;gap:8px"></div>
-        <!-- Arm log -->
-        <div id="armLog" style="margin-top:12px;font-family:monospace;font-size:.7rem;color:var(--muted);min-height:40px;max-height:120px;overflow-y:auto;padding:6px;background:var(--surface2);border-radius:4px;border:1px solid var(--border)">Ready</div>
       </div>
+
+      <!-- Presets -->
+      <div class="card">
+        <div class="card-title">Kinematic Presets</div>
+        <div class="preset-grid" id="presetGrid"></div>
+      </div>
+
+      <!-- Servo sliders -->
+      <div class="card" style="flex:1;overflow-y:auto">
+        <div class="card-title">Servo Control
+          <span style="float:right;font-size:.6rem;color:var(--muted)">Speed: <span id="speedDisp">800</span>ms
+          <input type="range" min="200" max="2000" step="50" value="800" id="armSpeed" style="width:80px;vertical-align:middle;accent-color:var(--accent)"
+            oninput="document.getElementById('speedDisp').textContent=this.value"></span>
+        </div>
+        <div id="servoCtrl"></div>
+      </div>
+
+      <!-- Sequence recorder -->
+      <div class="card">
+        <div class="card-title">Sequence Recorder</div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div class="rec-strip">
+            <div class="rec-dot" id="recDot"></div>
+            <span id="recStatus" style="font-size:.7rem;flex:1">Idle — <span id="recFrameCount">0</span> keyframes</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-red btn-sm" onclick="recStart()" id="recBtn">● Record</button>
+            <button class="btn btn-sm" onclick="recKeyframe()">📌 Keyframe</button>
+            <input id="seqName" placeholder="sequence name" style="flex:1;height:28px">
+            <button class="btn btn-sm" onclick="recStop()">■ Save</button>
+            <button class="btn btn-primary btn-sm" onclick="seqPlay()">▶ Play</button>
+          </div>
+          <div id="seqList" style="font-size:.68rem;color:var(--muted)"></div>
+        </div>
+      </div>
+
+      <!-- Log -->
+      <div class="arm-log" id="armLog">Ready</div>
     </div>
-    <!-- Events -->
-    <div id="panelEvents" style="display:none;flex:1;overflow:hidden">
-      <div class="events-panel" id="eventsFeed">
-        <div class="msg system"><div class="msg-body"><div class="msg-text">WebSocket event stream. Connect to see live agent events, hardware actions, and system heartbeats.</div></div></div>
+
+    <!-- Right: arm visualizer -->
+    <div class="arm-right">
+      <div class="arm-viz">
+        <div class="card-title" style="text-align:center;margin-bottom:6px">Arm Visualization</div>
+        <svg id="armSvg" viewBox="-110 -200 220 260" style="max-height:260px">
+          <defs>
+            <radialGradient id="jg"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#4f46e5"/></radialGradient>
+          </defs>
+          <!-- Base platform -->
+          <rect x="-40" y="42" width="80" height="12" rx="4" fill="var(--surface3)" stroke="var(--border2)" stroke-width="1.5"/>
+          <!-- Arm segments (drawn by JS) -->
+          <g id="armSegments"></g>
+          <!-- Joint labels -->
+          <g id="armLabels" font-size="7" fill="var(--muted)" text-anchor="middle"></g>
+        </svg>
+        <div style="font-size:.6rem;color:var(--muted);text-align:center;margin-top:4px">2D side view</div>
+      </div>
+
+      <!-- Position readout -->
+      <div class="card">
+        <div class="card-title">Positions</div>
+        <div id="posReadout" style="font-family:monospace;font-size:.7rem;line-height:2;color:var(--muted)"></div>
       </div>
     </div>
   </div>
 </div>
+
+<!-- ══ CHAT ══ -->
+<div class="panel" id="panel-chat">
+  <div class="chat-layout">
+    <div class="chat-main">
+      <div class="messages" id="chatMessages"></div>
+      <div class="chat-input-row">
+        <div style="width:28px;height:28px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;flex-shrink:0">U</div>
+        <textarea id="chatInput" placeholder="Message the agent…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat()}"></textarea>
+        <button class="btn btn-primary btn-icon" onclick="sendChat()">↑</button>
+      </div>
+    </div>
+    <div class="chat-side">
+      <div class="card-title" style="padding:0 0 6px">Quick Commands</div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <button class="btn btn-sm" onclick="sendChatMsg('wave')">👋 wave</button>
+        <button class="btn btn-sm" onclick="sendChatMsg('pick up')">📦 pick up</button>
+        <button class="btn btn-sm" onclick="sendChatMsg('cosmos')">🧠 cosmos</button>
+        <button class="btn btn-sm" onclick="sendChatMsg('inspect')">🔍 inspect</button>
+        <button class="btn btn-sm" onclick="sendChatMsg('status')">📊 status</button>
+        <button class="btn btn-sm" onclick="sendChatMsg('reach')">↗ reach</button>
+        <button class="btn btn-sm" onclick="sendChatMsg('xarm home')">🏠 home</button>
+        <button class="btn btn-sm" onclick="sendChatMsg('open gripper')">✋ open grip</button>
+      </div>
+      <div class="nav-sep" style="margin:6px 0"></div>
+      <div class="card-title" style="padding:0 0 6px">Sessions</div>
+      <div id="sessionList" style="font-size:.68rem;color:var(--muted)"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SKILLS ══ -->
+<div class="panel" id="panel-skills">
+  <div class="skills-layout" id="skillsGrid">
+    <div style="grid-column:1/-1;color:var(--muted);font-size:.8rem">Loading skills…</div>
+  </div>
+</div>
+
+<!-- ══ OFFLINE AI ══ -->
+<div class="panel" id="panel-offline">
+  <div class="offline-layout">
+    <div class="offline-left">
+      <div class="card" style="flex-shrink:0">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="svc-dot" id="offlineDot" style="background:var(--muted);width:10px;height:10px"></div>
+          <div>
+            <div style="font-size:.75rem;font-weight:600" id="offlineTitle">Offline LLM</div>
+            <div style="font-size:.65rem;color:var(--muted)" id="offlineModel">Checking…</div>
+          </div>
+          <button class="btn btn-sm btn-green" onclick="pullModel()" style="margin-left:auto" id="pullBtn">⬇ Pull Model</button>
+          <button class="btn btn-sm" onclick="checkOffline()">↺</button>
+        </div>
+      </div>
+      <div class="offline-messages card" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px">
+        <div style="font-size:.72rem;color:var(--muted)">Offline AI chat — works without internet. Powered by Ollama + qwen2.5:0.5b.</div>
+        <div id="offlineMessages" style="flex:1;display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+      <div class="input-row">
+        <input id="offlineInput" placeholder="Ask offline AI…" onkeydown="if(event.key==='Enter')sendOffline()">
+        <button class="btn btn-primary" onclick="sendOffline()">Send</button>
+      </div>
+    </div>
+    <div class="offline-right">
+      <div class="card">
+        <div class="card-title">Knowledge Base</div>
+        <div id="kbList" style="font-size:.68rem;color:var(--muted);line-height:1.8"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ EVENTS ══ -->
+<div class="panel" id="panel-events">
+  <div class="events-layout">
+    <div class="events-filter" id="eventsFilter">
+      <div class="filter-chip on" data-type="all" onclick="evFilter('all')">All</div>
+      <div class="filter-chip" data-type="hardware" onclick="evFilter('hardware')">Hardware</div>
+      <div class="filter-chip" data-type="camera" onclick="evFilter('camera')">Camera</div>
+      <div class="filter-chip" data-type="heartbeat" onclick="evFilter('heartbeat')">Heartbeat</div>
+      <div class="filter-chip" data-type="agent" onclick="evFilter('agent')">Agent</div>
+      <div class="filter-chip" data-type="system" onclick="evFilter('system')">System</div>
+      <button class="btn btn-sm btn-red" style="margin-left:auto" onclick="clearEvents()">Clear</button>
+    </div>
+    <div class="events-feed" id="eventsFeed"></div>
+  </div>
+</div>
+
+</div><!-- /panels -->
+</div><!-- /main -->
+</div><!-- /app -->
+
 <script>
 const BASE = window.location.origin;
 const WS_URL = `ws://${window.location.hostname}:8085/ws`;
-let ws = null, wsRetry = 0, loading = false, autoTimer = null;
-const servoAngles = [0,0,0,0,0,0];
-const SERVO_LABELS = ['Base Rotate','Shoulder','Elbow','Wrist Pitch','Wrist Roll','Gripper'];
-let currentSession = 'main';
 
-// ── WebSocket Gateway connection (A2UI-style) ─────────────────────────────
+// ── State ───────────────────────────────────────────────────────────────────
+let ws = null, wsRetry = 0;
+let _streamActive = false, _autoTimer = null;
+let _evFilter = 'all', _allEvents = [];
+let _recActive = false, _recFrames = 0;
+let _voiceActive = false, _recognition = null;
+let _currentSession = 'main';
+let servoAngles = [0,0,0,0,0,0];
+const SERVO_LABELS = ['Base','Shoulder','Elbow','Wrist Pitch','Wrist Roll','Gripper'];
+let _activePreset = null;
+
+// Sparkline history
+const _hist = {cpu:[], mem:[], temp:[]};
+const MAX_HIST = 40;
+
+// ── Panel navigation ─────────────────────────────────────────────────────────
+function showPanel(name){
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('visible'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const panel = document.getElementById('panel-'+name);
+  const nav = document.getElementById('nav-'+name);
+  if(panel) panel.classList.add('visible');
+  if(nav) nav.classList.add('active');
+
+  if(name === 'camera'){ camLoadInfo(); if(!_streamActive) camStartStream(); }
+  if(name === 'arm'){ buildServoSliders(); buildPresetGrid(); refreshArmStatus(); startPosPoll(); }
+  if(name === 'skills') loadSkills();
+  if(name === 'offline') checkOffline();
+  if(name === 'events') rebuildEventsFeed();
+  if(name === 'chat') loadSessions();
+}
+
+// ── WebSocket ────────────────────────────────────────────────────────────────
 function connectWS(){
   ws = new WebSocket(WS_URL);
   ws.onopen = () => {
     wsRetry = 0;
     document.getElementById('wsDot').className = 'ws-dot on';
-    addEvent('system','🟢','WebSocket connected');
+    document.getElementById('wsLabel').textContent = 'Live';
   };
   ws.onclose = () => {
-    document.getElementById('wsDot').className = 'ws-dot off';
-    addEvent('system','🔴','WebSocket disconnected');
+    document.getElementById('wsDot').className = 'ws-dot';
+    document.getElementById('wsLabel').textContent = 'Offline';
     setTimeout(connectWS, Math.min(2000 * 2**wsRetry++, 30000));
   };
   ws.onmessage = e => {
-    try {
-      const msg = JSON.parse(e.data);
-      if(msg.type === 'event') handleEvent(msg.event, msg.payload, msg.ts);
-    } catch(err){}
+    try{ const m = JSON.parse(e.data); if(m.type==='event') handleEvent(m.event, m.payload, m.ts); }catch(err){}
   };
   ws.onerror = () => {};
 }
 
-function wsSend(method, params={}){
-  if(ws?.readyState !== 1) return Promise.reject('WS not connected');
-  const id = Date.now().toString();
-  ws.send(JSON.stringify({type:'req', id, method, params}));
-}
-
 function handleEvent(event, payload, ts){
+  const ev = {event, payload, ts: ts || new Date().toISOString()};
+  _allEvents.unshift(ev);
+  if(_allEvents.length > 200) _allEvents.pop();
+
+  // Route to panels
   if(event === 'connected'){
-    updateSystem(payload.system);
-    updateSkillsSidebar(payload.skills||[]);
-    addSysMsg(`Connected to NeuroLinux Agent v${payload.system?.version||'?'} — ${payload.system?.hostname||'Pi'}`);
-  } else if(event === 'heartbeat'){
-    updateHBStats(payload);
-    addEvent('heartbeat','💓','Heartbeat: CPU '+Math.round(payload.cpu_pct||0)+'% Temp '+payload.temp, ts);
-  } else if(event === 'hardware'){
-    const icon = payload.type==='xarm'?'🦾':payload.type==='camera'?'📷':'🔧';
-    addEvent('hardware',icon, `${payload.type}: ${payload.action||JSON.stringify(payload)}`, ts);
-  } else if(event === 'agent'){
-    if(payload.sessionId !== currentSession) return;
+    updateHeaderPills(payload.system);
+    addRecentEvent('system','⚡',`Connected — v${payload.system?.version||'?'} @ ${payload.system?.hostname||'Pi'}`, ts);
+  }
+  else if(event === 'heartbeat'){
+    updateHeartbeat(payload);
+    addRecentEvent('heartbeat','💓',`CPU ${Math.round(payload.cpu_pct||0)}% · Temp ${payload.temp} · Mem ${payload.mem_pct}%`, ts);
+  }
+  else if(event === 'hardware'){
+    const icon = payload.type==='xarm'?'🦾':'🔧';
+    addRecentEvent('hardware', icon, `${payload.type}: ${payload.action||JSON.stringify(payload)}`, ts);
+    if(payload.type==='xarm' && payload.angles) updateSlidersFromAngles(payload.angles);
+  }
+  else if(event === 'cosmos' || event === 'cosmos_arm'){
+    const recs = (payload.recommendations||[]).join(', ');
+    const conf = payload.confidence ? ` (${(payload.confidence*100).toFixed(0)}%)` : '';
+    addRecentEvent('camera','🧠',`Cosmos${conf}: ${recs||'analyzed'}`, ts);
+    showCosmosOverlay(payload.recommendations||[], payload.confidence||0, payload.scene_description||'');
+    updateCosmosPanel(payload);
+  }
+  else if(event === 'camera_frame'){
+    if(payload.image_base64 && !_streamActive) showCamFrame(payload.image_base64);
+  }
+  else if(event === 'agent'){
     if(payload.role === 'assistant'){
-      removeThinking();
-      addMsg('assistant', payload.content, payload);
+      addChatBubble('ai', payload.content, payload);
     }
-  } else if(event === 'camera_frame'){
-    if(payload.image_base64) handleCameraFrame(payload.image_base64);
-  } else if(event === 'camera'){
-    addEvent('camera','📷',`Camera: ${payload.type}`, ts);
-  } else if(event === 'cosmos'){
-    const recs=(payload.recommendations||[]).join(', ');
-    const conf=payload.confidence?` (${(payload.confidence*100).toFixed(0)}%)`:'';
-    const armRan=payload.arm_executed?.length ? ` → Arm: [${payload.arm_executed.join(', ')}]` : '';
-    addEvent('camera','🧠',`Cosmos${conf}: ${recs||'analyzed'}${armRan}`, ts);
-  } else if(event === 'cosmos_arm'){
-    if(payload.phase === 'start'){
-      addEvent('hardware','🦾',`Cosmos Arm: executing ${payload.actions?.length||0} actions (conf ${payload.confidence?(payload.confidence*100).toFixed(0)+'%':'?'})`, ts);
-    } else if(payload.phase === 'done'){
-      addEvent('hardware','✅',`Cosmos Arm done: ${payload.executed||0} executed, ${payload.skipped||0} skipped`, ts);
-    }
-  } else if(event === 'system'){
-    addEvent('system','⚙️',`System: ${payload.type} ${payload.service||''}`, ts);
-    if(payload.type === 'status_update') updateSystem(payload.data);
-  } else if(event === 'a2ui'){
-    handleA2UI(payload);
-  } else {
-    addEvent('system','📡', event+': '+JSON.stringify(payload).slice(0,60), ts);
+  }
+  else if(event === 'system'){
+    addRecentEvent('system','⚙️',`${payload.type||JSON.stringify(payload)}`, ts);
+  }
+
+  if(document.getElementById('panel-events').classList.contains('visible')){
+    prependEvent(ev);
   }
 }
 
-// A2UI surface update handler
-function handleA2UI(payload){
-  if(payload.type === 'updateComponents'){
-    // Could drive dynamic UI updates here
-    addEvent('system','🎨', 'A2UI surface update: '+payload.surfaceId, null);
-  }
+// ── Header / dashboard updates ───────────────────────────────────────────────
+function updateHeaderPills(sys){
+  if(!sys) return;
+  document.getElementById('hPillAgent').textContent = `Agent v${sys.version||'?'}`;
 }
 
-// ── System data updates ───────────────────────────────────────────────────
-function updateSystem(d){
-  if(!d) return;
-  const cpu = Math.round(d.cpu_pct||0);
-  const temp = (d.temp||'—').replace("'","°");
-  document.getElementById('sCpu').textContent = cpu+'%';
-  document.getElementById('sCpu').className = 'stat-val'+(cpu>85?' crit':cpu>70?' warn':'');
-  document.getElementById('sMem').textContent = d.mem_str||'—';
-  document.getElementById('sTemp').textContent = temp;
-  document.getElementById('sDisk').textContent = (d.disk||'—').split(' ')[0];
+function updateHeartbeat(p){
+  const cpu = Math.round(p.cpu_pct||0);
+  const mem = Math.round(p.mem_pct||0);
+  const temp = parseFloat(p.temp)||0;
+
   document.getElementById('hCpu').textContent = cpu+'%';
-  document.getElementById('hTemp').textContent = temp;
-  const xarm = d.xarm||{};
-  document.getElementById('xarmDot').className='hw-dot'+(xarm.detected?' on':'');
-  document.getElementById('xarmPort').textContent = xarm.port||'not found';
-  const cam = d.camera||{};
-  document.getElementById('camDot').className='hw-dot'+(cam.detected?' on':'');
-  document.getElementById('camPort').textContent = cam.detected?'/dev/video0':'not found';
-  const hasDocker = d.docker !== null && d.docker !== undefined;
-  document.getElementById('dockerDot').className='hw-dot'+(hasDocker?' on':'');
-  document.getElementById('dockerInfo').textContent = hasDocker?`${d.docker||0} containers`:'not installed';
-  // Services
-  const svcs = d.services||{};
-  document.getElementById('svcList').innerHTML = Object.entries(svcs).map(([n,s])=>{
-    const cls = s==='active'?'active':s==='activating'?'activating':s==='failed'?'failed':'inactive';
-    return `<div class="svc-row"><div class="svc-name">${n.replace('neurolinux-','')}</div><div class="badge ${cls}">${s}</div></div>`;
-  }).join('');
+  document.getElementById('hMem').textContent = mem+'%';
+  document.getElementById('hTemp').textContent = temp.toFixed(1)+'°';
+  document.getElementById('dCpu').textContent = cpu+'%';
+  document.getElementById('dMem').textContent = mem+'%';
+  document.getElementById('dTemp').textContent = temp.toFixed(1);
+
+  setBar('dCpuBar', cpu, [[70,'var(--green)'],[85,'var(--yellow)'],[100,'var(--red)']]);
+  setBar('dMemBar', mem, [[70,'var(--cyan)'],[85,'var(--yellow)'],[100,'var(--red)']]);
+  setBar('dTempBar', Math.min((temp/85)*100,100), [[50,'var(--green)'],[70,'var(--yellow)'],[100,'var(--red)']]);
+
+  pushHist('cpu', cpu); pushHist('mem', mem); pushHist('temp', temp);
+  drawSparkline('sparkCpu', _hist.cpu, 'var(--accent)');
+  drawSparkline('sparkMem', _hist.mem, 'var(--cyan)');
+  drawSparkline('sparkTemp', _hist.temp, 'var(--orange)');
 }
 
-function updateHBStats(d){
-  document.getElementById('sCpu').textContent = Math.round(d.cpu_pct||0)+'%';
-  document.getElementById('sTemp').textContent = (d.temp||'—').replace("'","°");
-  document.getElementById('hCpu').textContent = Math.round(d.cpu_pct||0)+'%';
-  document.getElementById('hTemp').textContent = (d.temp||'—').replace("'","°");
-  const svcs = d.services||{};
-  document.getElementById('svcList').innerHTML = Object.entries(svcs).map(([n,s])=>{
-    const cls = s==='active'?'active':s==='activating'?'activating':s==='failed'?'failed':'inactive';
-    return `<div class="svc-row"><div class="svc-name">${n.replace('neurolinux-','')}</div><div class="badge ${cls}">${s}</div></div>`;
-  }).join('');
+function setBar(id, pct, thresholds){
+  const el = document.getElementById(id);
+  if(!el) return;
+  el.style.width = Math.min(pct,100)+'%';
+  for(const [t,c] of thresholds){ if(pct<=t){ el.style.background=c; break; } }
 }
 
-function updateSkillsSidebar(skillNames){
-  fetch(BASE+'/skills').then(r=>r.json()).then(d=>{
-    const skills = d.skills||[];
-    const emojis = {'xarm-control':'🦾','camera-cosmos':'👁️','nis-protocol':'🧠','system-monitor':'📊','docker-sandbox':'🐳'};
-    document.getElementById('skillList').innerHTML = skills.map(s=>{
-      const em = emojis[s.name]||'🎯';
-      return `<div class="skill-card" onclick="qcmd('${s.name}')">
-        <div class="skill-name">${em} ${s.name}</div>
-        <div class="skill-desc">${s.description||''}</div>
-      </div>`;
-    }).join('') || '<div style="color:var(--muted);font-size:.75rem">No skills loaded</div>';
-  }).catch(()=>{});
+function pushHist(key, val){
+  _hist[key].push(val);
+  if(_hist[key].length > MAX_HIST) _hist[key].shift();
 }
 
-// ── Initial load ──────────────────────────────────────────────────────────
-async function initLoad(){
-  try {
-    const r = await fetch(BASE+'/system',{signal:AbortSignal.timeout(6000)});
-    const d = await r.json();
-    updateSystem(d);
-    updateSkillsSidebar([]);
-  } catch(e){}
-}
-initLoad();
-connectWS();
-
-// ── Sessions sidebar ──────────────────────────────────────────────────────
-function loadSessions(){
-  fetch(BASE+'/sessions').then(r=>r.json()).then(d=>{
-    const sessions = d.sessions||[];
-    document.getElementById('sessionList').innerHTML = sessions.length?
-      sessions.map(s=>`<div class="skill-card" onclick="switchSession('${s.id}')">
-        <div class="skill-name">💬 ${s.id}</div>
-        <div class="skill-desc">${s.messages} messages · ${s.lastActive?new Date(s.lastActive).toLocaleString():''}</div>
-      </div>`).join(''):
-      '<div style="color:var(--muted);font-size:.75rem">No sessions yet</div>';
-  }).catch(()=>{});
-}
-
-function setSbTab(tab){
-  ['svc','skills','sessions'].forEach(t=>{
-    document.getElementById(`sbTab${t.charAt(0).toUpperCase()+t.slice(1)}`).className='sb-tab'+(t===tab?' active':'');
-    if(t==='svc') document.getElementById('svcList').style.display=tab==='svc'?'':'none';
-    if(t==='skills') document.getElementById('skillList').style.display=tab==='skills'?'':'none';
-    if(t==='sessions'){document.getElementById('sessionList').style.display=tab==='sessions'?'':'none';if(tab==='sessions')loadSessions();}
-  });
+function drawSparkline(id, data, color){
+  const canvas = document.getElementById(id);
+  if(!canvas || data.length < 2) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth||200, H = 40;
+  canvas.width = W; canvas.height = H;
+  ctx.clearRect(0,0,W,H);
+  const max = Math.max(...data, 1);
+  const pts = data.map((v,i) => [i/(data.length-1)*W, H - (v/max)*H*0.85 - 2]);
+  ctx.beginPath();
+  ctx.moveTo(...pts[0]);
+  for(let i=1;i<pts.length;i++){
+    const mx = (pts[i-1][0]+pts[i][0])/2;
+    ctx.bezierCurveTo(mx,pts[i-1][1],mx,pts[i][1],...pts[i]);
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Fill
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath();
+  ctx.fillStyle = color.replace(')',',0.12)').replace('rgb','rgba').replace('var(','').replace(')','');
+  try{ ctx.fill(); }catch(e){}
 }
 
-function switchSession(sid){
-  currentSession = sid;
-  document.getElementById('chatMsgs').innerHTML='';
-  fetch(BASE+'/session/'+encodeURIComponent(sid)+'/history').then(r=>r.json()).then(d=>{
-    (d.messages||[]).forEach(m=>{
-      if(m.role!=='system') addMsg(m.role, m.content, m);
-    });
-  });
-  switchTab('chat');
+function updateDashServices(sys){
+  const el = document.getElementById('dServices');
+  if(!el||!sys) return;
+  const services = sys.services || {};
+  el.innerHTML = Object.entries(services).map(([n,s])=>`
+    <div class="svc-row">
+      <div class="svc-dot" style="background:${s==='active'?'var(--green)':s==='inactive'?'var(--muted)':'var(--red)'}"></div>
+      <span class="svc-name">${n}</span>
+      <span class="svc-status" style="color:${s==='active'?'var(--green)':'var(--muted)'}">${s}</span>
+    </div>`).join('');
+
+  // Hardware pills
+  const xarm = sys.xarm || {};
+  const cam = sys.camera || {};
+  const ollama = sys.offline_llm || {};
+  setPill('hPillXarm', xarm.detected, 'xArm '+( xarm.port||''));
+  setPill('hPillCam', cam.detected, 'Camera');
+  setPill('hPillOllama', ollama.model_ready, 'Ollama');
+
+  setHwRow('hwXarmDot','hwXarmSvc', xarm.detected, xarm.port||'—');
+  setHwRow('hwCamDot','hwCamSvc', cam.detected, cam.type||'—');
+  setHwRow('hwOllamaDot','hwOllamaSvc', ollama.model_ready, ollama.model||'—');
+  document.getElementById('hwNisSvc').textContent = sys.nis_url||'—';
+
+  document.getElementById('dDisk').textContent = sys.disk?.split(' ')[2]||'—';
+  document.getElementById('dDiskStr').textContent = sys.disk||'—';
+  document.getElementById('dMemStr').textContent = sys.mem_str||'—';
+  document.getElementById('dUptime').textContent = sys.uptime?.replace('up ','').split(',')[0]||'—';
+  document.getElementById('dHost').textContent = sys.hostname||'—';
+  document.getElementById('dSkills').textContent = sys.skills_loaded||'—';
 }
 
-// ── Chat ──────────────────────────────────────────────────────────────────
-function addSysMsg(text){
-  const msgs = document.getElementById('chatMsgs');
+function setPill(id, ok, label){
+  const el = document.getElementById(id);
+  if(!el) return;
+  el.className = 'pill '+(ok?'pill-green':'pill-yellow');
+  el.querySelector('span').textContent = label;
+}
+
+function setHwRow(dotId, svcId, ok, label){
+  const dot = document.getElementById(dotId);
+  const svc = document.getElementById(svcId);
+  if(dot) dot.style.background = ok?'var(--green)':'var(--muted)';
+  if(svc) svc.textContent = label;
+}
+
+function addRecentEvent(type, icon, msg, ts){
+  const el = document.getElementById('dRecentEvents');
+  if(!el) return;
   const d = document.createElement('div');
-  d.className='msg system';
-  d.innerHTML=`<div class="msg-body"><div class="msg-text">${text}</div></div>`;
-  msgs.appendChild(d); msgs.scrollTop=msgs.scrollHeight;
+  d.style.cssText = 'display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid var(--border);font-size:.68rem';
+  d.innerHTML = `<span style="flex-shrink:0">${icon}</span><span style="flex:1;color:var(--muted)">${msg}</span><span style="color:var(--muted2);font-family:monospace;font-size:.58rem">${ts?new Date(ts).toLocaleTimeString():''}</span>`;
+  el.prepend(d);
+  while(el.children.length > 10) el.removeChild(el.lastChild);
 }
 
-function addMsg(role, text, extra={}){
-  const msgs = document.getElementById('chatMsgs');
-  const wrap = document.createElement('div');
-  wrap.className=`msg ${role}`;
-  const av = role==='user'?'👤':'🧠';
-  let body = `<div class="msg-text">${(text||'').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>`;
-  if(extra.image_base64){body+=`<img class="msg-img" src="data:image/jpeg;base64,${extra.image_base64}" alt="Camera">`;}
-  if(extra.action==='status'&&extra.data){
-    const d=extra.data;
-    body+=`<div class="msg-data">
-      <div class="msg-data-row"><span>CPU</span>${Math.round(d.cpu_pct||0)}%</div>
-      <div class="msg-data-row"><span>Mem</span>${d.mem_str||'—'}</div>
-      <div class="msg-data-row"><span>Temp</span>${(d.temp||'—').replace("'","°")}</div>
-      <div class="msg-data-row"><span>Disk</span>${(d.disk||'—').split(' ')[0]}</div>
-      <div class="msg-data-row"><span>Skills</span>${d.skills_loaded||0}</div>
-    </div>`;
-  }
-  if(extra.action&&role==='assistant'){
-    const sc = extra.ok===false?'error':'active';
-    body+=`<div class="msg-meta"><span class="badge ${sc}">${extra.action}</span>`;
-    if(extra.skill) body+=`<span class="badge idle">${extra.skill}</span>`;
-    body+='</div>';
-  }
-  wrap.innerHTML=`<div class="msg-av">${av}</div><div class="msg-body">${body}</div>`;
-  msgs.appendChild(wrap); msgs.scrollTop=msgs.scrollHeight;
-}
-
-function addThinking(){
-  const msgs=document.getElementById('chatMsgs');
-  const d=document.createElement('div'); d.className='msg'; d.id='thinking';
-  d.innerHTML=`<div class="msg-av">🧠</div><div class="msg-body"><div class="thinking-dots"><span></span><span></span><span></span></div></div>`;
-  msgs.appendChild(d); msgs.scrollTop=msgs.scrollHeight;
-}
-function removeThinking(){document.getElementById('thinking')?.remove();}
-
-async function sendChat(txt){
-  const input=document.getElementById('chatIn');
-  const msg=txt||input.value.trim();
-  if(!msg||loading) return;
-  addMsg('user',msg);
-  if(!txt) input.value='';
-  loading=true; document.getElementById('sendBtn').disabled=true; addThinking();
+// ── Quick chat (overview panel) ──────────────────────────────────────────────
+async function doChatQuick(){
+  const inp = document.getElementById('dChatInput');
+  const msg = inp.value.trim();
+  if(!msg) return;
+  inp.value = '';
+  const log = document.getElementById('dChatLog');
+  log.innerHTML += `<div style="color:var(--accent2);margin-bottom:2px">You: ${esc(msg)}</div>`;
+  log.scrollTop = log.scrollHeight;
   try{
-    const r=await fetch(BASE+'/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({message:msg,session:currentSession}),signal:AbortSignal.timeout(30000)});
-    removeThinking();
-    if(r.ok){
-      const d=await r.json();
-      // If WS didn't already deliver the response, show it
-      if(!document.getElementById('thinking')) addMsg('assistant',d.response||'Done.',d);
-      // Sync camera panel if snapshot
-      if(d.image_base64&&document.getElementById('panelCamera').style.display!=='none'){
-        document.getElementById('camFrame').innerHTML=`<img src="data:image/jpeg;base64,${d.image_base64}" alt="">`;
-      }
-    } else {addMsg('assistant','Error: HTTP '+r.status);}
-  } catch(e){removeThinking();addMsg('assistant','Agent unreachable: '+e);}
-  finally{loading=false;document.getElementById('sendBtn').disabled=false;document.getElementById('chatIn').focus();}
+    const r = await fetch(BASE+'/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg}),signal:AbortSignal.timeout(25000)});
+    const d = await r.json();
+    log.innerHTML += `<div style="color:var(--muted);margin-bottom:4px">AI: ${esc((d.response||'').slice(0,120))}${(d.action?` <span style="font-size:.58rem;color:var(--accent)">[${d.action}]</span>`:'')} </div>`;
+    log.scrollTop = log.scrollHeight;
+    if(d.angles) updateSlidersFromAngles(d.angles);
+  }catch(e){ log.innerHTML += `<div style="color:var(--red);font-size:.65rem">Error: ${e.message}</div>`; }
 }
 
-function qcmd(cmd){switchTab('chat');setTimeout(()=>sendChat(cmd),80);}
-
-// ── Camera ────────────────────────────────────────────────────────────────
-let _streamActive = false;
-
-function camShowFrame(b64){
-  const frame = document.getElementById('camFrame');
-  const live = document.getElementById('camLiveImg');
-  if(_streamActive) return;
-  frame.style.display = 'none';
-  live.style.display = 'block';
-  live.src = 'data:image/jpeg;base64,' + b64;
-}
-
-function camStreamFailed(){
-  document.getElementById('streamBadge').style.display='none';
-  document.getElementById('camStatus').textContent='Stream unavailable';
-  _streamActive = false;
-  document.getElementById('streamBtn').textContent='📺 Live Stream';
+// ── Camera ───────────────────────────────────────────────────────────────────
+function camLoadInfo(){
+  fetch(BASE+'/camera/info').then(r=>r.json()).then(d=>{
+    const el = document.getElementById('camInfoBox');
+    if(el) el.innerHTML = `
+      <div>Available: <b style="color:${d.available?'var(--green)':'var(--red)'}">${d.available}</b></div>
+      <div>Type: ${d.type||'—'}</div>
+      <div>Last frame: ${d.last_frame?'Yes':'No'}</div>
+      <div>Source: ${d.source||'—'}</div>`;
+  }).catch(()=>{});
 }
 
 function camStartStream(){
-  const img = document.getElementById('camLiveImg');
-  const frame = document.getElementById('camFrame');
-  const badge = document.getElementById('streamBadge');
-  const btn = document.getElementById('streamBtn');
-  if(_streamActive){
-    img.src=''; img.style.display='none';
-    frame.style.display='flex'; frame.innerHTML='<span>Stream stopped</span>';
-    badge.style.display='none'; _streamActive=false;
-    btn.textContent='📺 Live Stream'; return;
-  }
-  _streamActive=true;
-  frame.style.display='none';
-  img.style.display='block';
-  img.src=BASE+'/camera/stream?t='+Date.now();
-  badge.style.display='block';
-  btn.textContent='⏹ Stop Stream';
-  document.getElementById('camStatus').textContent='Live MJPEG (IMX708 @ 15fps)';
+  const img = document.getElementById('camImg');
+  const badge = document.getElementById('camBadge');
+  const ph = document.getElementById('camPlaceholder');
+  img.src = BASE+'/camera/stream?t='+Date.now();
+  img.style.display = 'block';
+  if(ph) ph.style.display = 'none';
+  if(badge) badge.classList.add('live');
+  _streamActive = true;
+  img.onerror = () => { _streamActive = false; badge.classList.remove('live'); ph.style.display='flex'; };
 }
 
-async function camCapture(){
-  if(_streamActive) return;
-  const st=document.getElementById('camStatus');
-  st.textContent='Capturing...';
+function camStopStream(){
+  const img = document.getElementById('camImg');
+  const badge = document.getElementById('camBadge');
+  const ph = document.getElementById('camPlaceholder');
+  img.src = ''; img.style.display = 'none';
+  if(badge) badge.classList.remove('live');
+  if(ph) ph.style.display = 'flex';
+  _streamActive = false;
+}
+
+function showCamFrame(b64){
+  const img = document.getElementById('camImg');
+  const ph = document.getElementById('camPlaceholder');
+  img.src = 'data:image/jpeg;base64,'+b64;
+  img.style.display = 'block';
+  if(ph) ph.style.display = 'none';
+}
+
+async function camSnapshot(){
   try{
-    const r=await fetch(BASE+'/camera/snapshot.json',{signal:AbortSignal.timeout(12000)});
-    const d=await r.json();
-    if(d.image_base64){ camShowFrame(d.image_base64); st.textContent='Snapshot taken'; }
-  }catch(e){ st.textContent='Error: '+e; }
+    const r = await fetch(BASE+'/camera/snapshot.json',{signal:AbortSignal.timeout(10000)});
+    const d = await r.json();
+    if(d.image_base64){
+      showCamFrame(d.image_base64);
+      addSnapToHistory(d.image_base64);
+    }
+  }catch(e){ armLog('Snapshot error: '+e.message); }
 }
 
-async function camCosmos(){
-  const btn=document.getElementById('cosmosBtn');
-  const res=document.getElementById('camResult');
-  const overlay=document.getElementById('cosmosOverlay');
-  btn.textContent='🔄 Analyzing...';
-  res.textContent='Sending to Cosmos (NIS Protocol)...';
-  try{
-    const r=await fetch(BASE+'/camera/cosmos',{method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({query:'What do you see? What should the robot arm do next?'}),
-      signal:AbortSignal.timeout(30000)});
-    const d=await r.json();
-    if(d.image_base64) camShowFrame(d.image_base64);
-    const recs=d.action_recommendations||[];
-    const conf=d.confidence||0;
-    overlay.style.display=recs.length?'block':'none';
-    document.getElementById('cosmosRecs').textContent=recs.length?'Actions: '+recs.join(' → '):'';
-    document.getElementById('cosmosConf').textContent=conf?'Confidence: '+(conf*100).toFixed(0)+'%':'';
-    res.textContent=d.response||'Cosmos analysis complete';
-    addMsg('assistant','[Cosmos] '+(d.response||''),'cosmos_vision');
-  }catch(e){
-    res.textContent='Error: '+e;
-    overlay.style.display='none';
-  }finally{btn.textContent='🧠 Cosmos';}
-}
-
-function toggleAuto(){
-  const btn=document.getElementById('autoBtn');
-  if(autoTimer){clearInterval(autoTimer);autoTimer=null;btn.textContent='🔄 Auto 5s';}
-  else{camCapture();autoTimer=setInterval(camCapture,5000);btn.textContent='⏹ Stop Auto';}
-}
-
-// ── xArm ─────────────────────────────────────────────────────────────────
-function buildServoUI(){
-  document.getElementById('armSpeed').addEventListener('input',function(){
-    document.getElementById('armSpeedLbl').textContent=this.value+'ms';
-  });
-  document.getElementById('servoCtrl').innerHTML=SERVO_LABELS.map((lbl,i)=>{
-    const id=i+1;
-    return `<div class="servo-row">
-      <div class="servo-lbl">${id}. ${lbl}</div>
-      <input type="range" class="servo-slider" min="0" max="180" step="5" value="0"
-        oninput="servoAngles[${i}]=+this.value;document.getElementById('sa${id}').textContent=this.value+'°'">
-      <div class="servo-angle" id="sa${id}">0°</div>
-      <button class="servo-go" onclick="armMove(${id},servoAngles[${i}])">Go</button>
-    </div>`;
-  }).join('');
-}
-buildServoUI();
-
-async function armMove(sid,angle){
-  const spd=+document.getElementById('armSpeed').value;
-  try{await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({servo_id:sid,angle,speed:spd}),signal:AbortSignal.timeout(10000)});}
-  catch(e){console.error('xArm:',e);}
-}
-async // ── xArm HID Control ────────────────────────────────────────────────────────
-const SERVO_LABELS = ['Base','Shoulder','Elbow','Wrist Pitch','Wrist Roll','Gripper'];
-const servoAngles  = [0, 0, 0, 0, 0, 0];
-let _armConnected  = false;
-
-function armLog(msg){
-  const el = document.getElementById('armLog');
+function addSnapToHistory(b64){
+  const el = document.getElementById('snapHistory');
   if(!el) return;
-  el.textContent = new Date().toLocaleTimeString() + ' ' + msg;
+  const img = document.createElement('img');
+  img.src = 'data:image/jpeg;base64,'+b64;
+  img.style.cssText = 'width:60px;height:45px;object-fit:cover;border-radius:4px;cursor:pointer;border:1px solid var(--border)';
+  img.onclick = () => showCamFrame(b64);
+  el.prepend(img);
+  while(el.children.length > 6) el.removeChild(el.lastChild);
+}
+
+async function runCosmos(){
+  const btn = document.getElementById('cosmosBtn');
+  if(btn) btn.disabled = true;
+  try{
+    const r = await fetch(BASE+'/camera/cosmos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:'Describe the scene in detail. What objects are present?'}),signal:AbortSignal.timeout(40000)});
+    const d = await r.json();
+    if(d.image_base64) showCamFrame(d.image_base64);
+    showCosmosOverlay(d.action_recommendations||[], d.confidence||0, d.scene_description||'');
+    updateCosmosPanel(d);
+  }catch(e){ armLog('Cosmos error: '+e.message); }
+  finally{ if(btn) btn.disabled = false; }
+}
+
+async function runCosmosArm(){
+  const btn1 = document.getElementById('cosmosArmBtn');
+  const btn2 = document.getElementById('cosmosArmBtn2');
+  [btn1,btn2].forEach(b=>{ if(b){b.disabled=true;b.textContent='🧠 Analyzing…';} });
+  armLog('Cosmos+Arm: capturing scene...');
+  try{
+    const spd = +(document.getElementById('armSpeed')?.value||800);
+    const r = await fetch(BASE+'/camera/cosmos-arm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({execute:true,speed:spd,max_actions:3}),signal:AbortSignal.timeout(50000)});
+    const d = await r.json();
+    if(d.image_base64) showCamFrame(d.image_base64);
+    const recs = d.action_recommendations||[];
+    const ran = d.arm?.actions_run||[];
+    showCosmosOverlay(recs, d.confidence||0, d.scene_description||'');
+    updateCosmosPanel(d);
+    armLog(`Cosmos${d.confidence?` (${(d.confidence*100).toFixed(0)}%)`:''}:${d.scene_description?' '+d.scene_description.slice(0,60):''} → [${ran.join(', ')||'no actions'}]`);
+    if(d.arm?.connected === false) armLog('⚠ Arm not connected');
+  }catch(e){ armLog('Cosmos+Arm error: '+e.message); }
+  finally{[btn1,btn2].forEach(b=>{if(b){b.disabled=false;b.textContent='🧠 Cosmos'+(b===btn1?'+Arm':'');}})}
+}
+
+function showCosmosOverlay(recs, conf, scene){
+  const ov = document.getElementById('cosmosOverlay');
+  const recsEl = document.getElementById('cosmosRecs');
+  const confEl = document.getElementById('cosmosConf');
+  if(!ov) return;
+  if(recs.length || scene){
+    ov.style.display = 'block';
+    if(recsEl) recsEl.textContent = recs.length ? 'Actions: '+recs.join(' → ') : scene.slice(0,80);
+    if(confEl) confEl.textContent = conf ? `Confidence: ${(conf*100).toFixed(0)}%` : '';
+  } else {
+    ov.style.display = 'none';
+  }
+}
+
+function updateCosmosPanel(d){
+  const el = document.getElementById('cosmosResultBox');
+  if(!el) return;
+  const recs = d.action_recommendations||[];
+  const src = d.source||'?';
+  const conf = d.confidence ? (d.confidence*100).toFixed(0)+'%' : '—';
+  el.innerHTML = `
+    <div style="margin-bottom:6px"><b>Source:</b> <span style="color:var(--accent2)">${src}</span></div>
+    <div style="margin-bottom:6px"><b>Confidence:</b> ${conf}</div>
+    ${d.scene_description?`<div style="margin-bottom:6px"><b>Scene:</b> ${esc(d.scene_description.slice(0,150))}</div>`:''}
+    ${recs.length?`<div><b>Actions:</b></div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${recs.map(r=>`<span class="msg-tag tag-arm">${r}</span>`).join('')}</div>`:''}
+    ${d.arm?`<div style="margin-top:6px"><b>Arm executed:</b> ${(d.arm.actions_run||[]).join(', ')||'none'}</div>`:''}
+    ${d.frame_analysis?`<div style="margin-top:4px;color:var(--muted2)"><b>Frame:</b> ${d.frame_analysis.width||'?'}×${d.frame_analysis.height||'?'} · ${d.frame_analysis.brightness_label||'?'} · ${d.frame_analysis.dominant_color||''}</div>`:''}`;
+}
+
+function toggleCamAuto(){
+  const chk = document.getElementById('camAutoCheck');
+  if(_autoTimer){ clearInterval(_autoTimer); _autoTimer=null; }
+  if(chk.checked){ _autoTimer = setInterval(runCosmos, 5000); }
+}
+
+// ── Robot Arm ────────────────────────────────────────────────────────────────
+const PRESETS_LIST = ['home','ready','reach','reach_left','reach_right','inspect','pick_zone','drop_zone','high','rest'];
+
+function buildPresetGrid(){
+  const el = document.getElementById('presetGrid');
+  if(!el||el.children.length) return;
+  PRESETS_LIST.forEach(p=>{
+    const chip = document.createElement('div');
+    chip.className = 'preset-chip';
+    chip.id = 'chip_'+p;
+    chip.textContent = p.replace(/_/g,' ');
+    chip.onclick = () => armPreset(p);
+    el.appendChild(chip);
+  });
 }
 
 function buildServoSliders(){
   const ctrl = document.getElementById('servoCtrl');
-  if(!ctrl || ctrl.children.length > 0) return;
+  if(!ctrl || ctrl.children.length) return;
   SERVO_LABELS.forEach((label, i) => {
-    const sid = i + 1;
-    const isGrip = sid === 6;
+    const sid = i+1;
+    const isGrip = sid===6;
     const row = document.createElement('div');
-    row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)';
+    row.className = 'servo-row';
     row.innerHTML = `
-      <span style="font-size:.68rem;width:80px;color:var(--muted);flex-shrink:0">${sid}. ${label}</span>
-      <input type="range" min="0" max="240" step="1" value="${servoAngles[i]}" id="s${sid}"
-        style="flex:1;accent-color:${isGrip ? '#f59e0b' : 'var(--accent)'}"
-        oninput="servoSliderMove(${sid}, this.value)">
-      <span id="slbl${sid}" style="font-size:.7rem;width:38px;font-family:monospace;text-align:right">${servoAngles[i]}°</span>
-      <button onclick="armSendServo(${sid})" style="font-size:.65rem;padding:3px 8px;background:var(--accent);border:none;border-radius:4px;color:#fff;cursor:pointer">Go</button>`;
+      <span class="servo-label">${sid}. ${label}</span>
+      <input type="range" min="0" max="240" value="${servoAngles[i]}" id="s${sid}"
+        style="accent-color:${isGrip?'var(--yellow)':'var(--accent)'}"
+        oninput="servoAngles[${i}]=+this.value;document.getElementById('slbl${sid}').textContent=this.value+'°'">
+      <span class="servo-val" id="slbl${sid}">${servoAngles[i]}°</span>
+      <button class="btn btn-sm servo-go" onclick="armSendServo(${sid})">▶</button>`;
     ctrl.appendChild(row);
   });
-}
-
-function servoSliderMove(sid, val){
-  servoAngles[sid-1] = +val;
-  const lbl = document.getElementById('slbl'+sid);
-  if(lbl) lbl.textContent = val + '°';
+  buildArmViz();
+  updatePosReadout();
 }
 
 async function armSendServo(sid){
   const angle = servoAngles[sid-1];
-  const speed = +document.getElementById('armSpeed').value;
-  armLog(`Moving servo ${sid} → ${angle}°`);
-  try{
-    const r = await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({servo_id:sid, angle, speed}), signal:AbortSignal.timeout(8000)});
-    const d = await r.json();
-    armLog(`Servo ${sid} → ${angle}° ${d.status==='ok'?'✓':'✗ '+JSON.stringify(d)}`);
-  } catch(e){ armLog('Error: '+e.message); }
+  const speed = +(document.getElementById('armSpeed')?.value||800);
+  armLog(`Servo ${sid} → ${angle}°`);
+  const d = await armSendCmd({servo_id:sid, angle, speed});
+  if(d&&!d.error){ armLog(`Servo ${sid} → ${angle}° ✓`); updateArmViz(); updatePosReadout(); }
 }
 
-async function armHome(){
-  armLog('Moving to home...');
+async function armSendCmd(body){
   try{
-    const r = await fetch(BASE+'/xarm/home',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:'{}', signal:AbortSignal.timeout(10000)});
-    const d = await r.json();
-    // Reset sliders
-    for(let i=0;i<6;i++){
-      servoAngles[i]=0;
-      const sl=document.getElementById('s'+(i+1)); if(sl) sl.value=0;
-      const lb=document.getElementById('slbl'+(i+1)); if(lb) lb.textContent='0°';
-    }
-    armLog('Home ✓ ' + (d.device||''));
-  } catch(e){ armLog('Home error: '+e.message); }
+    const r = await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+    return await r.json();
+  }catch(e){ armLog('Move error: '+e.message); return null; }
 }
 
-async function armGrip(action){
-  armLog(`Gripper → ${action}`);
+async function armPreset(name){
+  const spd = +(document.getElementById('armSpeed')?.value||900);
+  armLog(`Preset → ${name}…`);
+  document.querySelectorAll('.preset-chip').forEach(c=>c.classList.remove('active'));
+  const chip = document.getElementById('chip_'+name);
+  if(chip) chip.classList.add('active');
   try{
-    const r = await fetch(BASE+'/xarm/gripper',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action}), signal:AbortSignal.timeout(6000)});
+    const r = await fetch(BASE+'/xarm/preset/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({speed:spd}),signal:AbortSignal.timeout(12000)});
     const d = await r.json();
-    // Update gripper slider
-    const gripAngle = action==='close' ? 0 : 120;
-    servoAngles[5] = gripAngle;
-    const sl = document.getElementById('s6'); if(sl) sl.value = gripAngle;
-    const lb = document.getElementById('slbl6'); if(lb) lb.textContent = gripAngle+'°';
-    armLog(`Gripper ${action} ✓`);
-  } catch(e){ armLog('Gripper error: '+e.message); }
+    if(d.ok && d.angles){ updateSlidersFromAngles(d.angles); armLog(`Preset '${name}' ✓`); }
+    else armLog(`Preset '${name}' failed: ${d.error||JSON.stringify(d)}`);
+  }catch(e){ armLog('Preset error: '+e.message); }
 }
 
-async function armStop(){
-  armLog('STOP');
-  try{
-    await fetch(BASE+'/xarm/stop',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:'{}', signal:AbortSignal.timeout(5000)});
-    armLog('Stopped ✓');
-  } catch(e){ armLog('Stop error: '+e.message); }
+async function armGripCmd(action){
+  const d = await fetch(BASE+'/xarm/gripper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action}),signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null);
+  const angle = action==='open'?120:0;
+  servoAngles[5]=angle;
+  const sl=document.getElementById('s6'); if(sl) sl.value=angle;
+  const lb=document.getElementById('slbl6'); if(lb) lb.textContent=angle+'°';
+  armLog(`Gripper ${action} ✓`);
+  updateArmViz(); updatePosReadout();
 }
 
-async function armChat(cmd){
-  armLog(`Sending: "${cmd}"...`);
-  try{
-    const r = await fetch(BASE+'/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({message:cmd}), signal:AbortSignal.timeout(30000)});
-    const d = await r.json();
-    armLog(d.response||JSON.stringify(d));
-  } catch(e){ armLog('Chat error: '+e.message); }
-}
-
-async function cosmosArmControl(){
-  const btn = document.getElementById('cosmosArmBtn');
-  if(btn){ btn.textContent = '🧠 Analyzing...'; btn.disabled = true; }
-  armLog('Cosmos Arm: capturing scene...');
-  try{
-    const r = await fetch(BASE+'/camera/cosmos-arm',{
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({execute: true, speed: +document.getElementById('armSpeed').value, max_actions: 3}),
-      signal: AbortSignal.timeout(45000)
-    });
-    const d = await r.json();
-    if(d.error){ armLog('Cosmos error: '+d.error); return; }
-    
-    const scene = d.scene_description || 'Scene analyzed';
-    const actions = d.arm?.actions_run || [];
-    const conf = d.confidence ? (d.confidence*100).toFixed(0)+'%' : '';
-    
-    armLog(`Cosmos (${conf}): ${scene.slice(0,80)}... → [${actions.join(', ')||'no actions'}]`);
-    
-    // Show image in camera tab if available
-    if(d.image_base64){
-      const img = document.getElementById('camLiveImg');
-      if(img){ img.src = 'data:image/jpeg;base64,'+d.image_base64; img.style.display='block'; }
-    }
-    
-    // Update cosmos overlay if visible
-    const overlay = document.getElementById('cosmosOverlay');
-    if(overlay && d.action_recommendations?.length){
-      overlay.style.display = 'block';
-      const recsEl = document.getElementById('cosmosRecs');
-      if(recsEl) recsEl.textContent = 'Actions: ' + d.action_recommendations.join(' → ');
-      const confEl = document.getElementById('cosmosConf');
-      if(confEl) confEl.textContent = conf ? 'Confidence: '+conf : '';
-    }
-  } catch(e){
-    armLog('Cosmos Arm error: '+e.message);
-  } finally {
-    if(btn){ btn.textContent = '🧠 Cosmos Auto'; btn.disabled = false; }
-  }
+async function armStopCmd(){
+  await fetch(BASE+'/xarm/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(5000)}).catch(()=>{});
+  armLog('Stop sent');
 }
 
 async function armPickSeq(){
-  armLog('Running pick sequence...');
-  await armHome();
-  await new Promise(r=>setTimeout(r,1200));
-  // Reach forward
-  const spd = +document.getElementById('armSpeed').value;
-  try{
-    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({servo_id:2, angle:60, speed:spd})});
-    await new Promise(r=>setTimeout(r,spd+200));
-    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({servo_id:3, angle:90, speed:spd})});
-    await new Promise(r=>setTimeout(r,spd+200));
-    await armGrip('open');
-    await new Promise(r=>setTimeout(r,700));
-    // Lower
-    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({servo_id:3, angle:45, speed:spd})});
-    await new Promise(r=>setTimeout(r,spd+200));
-    await armGrip('close');
-    await new Promise(r=>setTimeout(r,700));
-    // Lift
-    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({servo_id:3, angle:90, speed:spd})});
-    armLog('Pick sequence done ✓');
-  } catch(e){ armLog('Pick error: '+e.message); }
-}
-
-async function refreshArmStatus(){
-  try{
-    const r = await fetch(BASE+'/xarm/status', {signal:AbortSignal.timeout(5000)});
-    const d = await r.json();
-    const dot = document.getElementById('armDot');
-    const txt = document.getElementById('armStatusText');
-    _armConnected = d.connected;
-    if(dot){
-      dot.style.background = d.connected ? '#22c55e' : '#ef4444';
-    }
-    if(txt){
-      txt.textContent = d.connected
-        ? `Connected: ${d.device || '/dev/hidraw3'} — ${d.model||'Hiwonder xArm'}`
-        : 'xArm not detected — check USB cable';
-    }
-  } catch(e){
-    const txt = document.getElementById('armStatusText');
-    if(txt) txt.textContent = 'Status check failed: ' + e.message;
+  const spd = +(document.getElementById('armSpeed')?.value||900);
+  armLog('Pick sequence…');
+  const steps = [
+    {servo_id:2,angle:60,speed:spd},{servo_id:3,angle:90,speed:spd},
+    {servo_id:6,angle:120,speed:600},{servo_id:3,angle:45,speed:spd},
+    {servo_id:6,angle:0,speed:600},{servo_id:3,angle:90,speed:spd}
+  ];
+  for(const s of steps){
+    await armSendCmd(s);
+    servoAngles[s.servo_id-1]=s.angle;
+    await new Promise(r=>setTimeout(r,s.speed+150));
   }
-}
-
-// Legacy shim
-async function armAll(angle, speed=500){
-  if(angle === 0){ await armHome(); return; }
-  const spd = +document.getElementById('armSpeed').value || speed;
-  try{
-    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({servo_id:'all', angle, speed:spd}), signal:AbortSignal.timeout(10000)});
-  } catch(e){ armLog('armAll error: '+e.message); }
-}
-
-async function armSeq(type){
-  if(type==='wave'){ await armChat('wave'); return; }
-  if(type==='pick'){ await armPickSeq(); return; }
-}
-
-// ── Events feed ───────────────────────────────────────────────────────────
-function addEvent(type, icon, msg, ts){
-  const feed=document.getElementById('eventsFeed');
-  const ts_str=ts?new Date(ts).toLocaleTimeString():new Date().toLocaleTimeString();
-  const d=document.createElement('div'); d.className='event-row';
-  d.innerHTML=`<div class="event-icon ${type}">${icon}</div>
-    <div class="event-content"><div class="event-type">${type}</div><div class="event-msg">${msg}</div></div>
-    <div class="event-ts">${ts_str}</div>`;
-  feed.prepend(d);
-  // Keep max 100 events
-  while(feed.children.length>100) feed.removeChild(feed.lastChild);
-}
-
-// ── Tabs ──────────────────────────────────────────────────────────────────
-function switchTab(tab){
-  const all=['chat','camera','arm','events','offline'];
-  all.forEach(t=>{
-    const cap=t.charAt(0).toUpperCase()+t.slice(1);
-    const p=document.getElementById('panel'+cap);
-    const tb=document.getElementById('tab'+cap);
-    if(p) p.style.display='none';
-    if(tb) tb.className='tab';
-  });
-  const cap=tab.charAt(0).toUpperCase()+tab.slice(1);
-  const panel=document.getElementById('panel'+cap);
-  if(panel) panel.style.display='flex';
-  const tabEl=document.getElementById('tab'+cap);
-  if(tabEl) tabEl.className='tab active';
-  // Auto-start stream when camera tab opened
-  if(tab==='camera' && !_streamActive) camStartStream();
-  if(tab==='offline' && typeof checkOfflineStatus==='function') checkOfflineStatus();
-  if(tab==='arm'){ buildServoSliders(); refreshArmStatus(); }
-}
-
-// Handle camera_frame WS events (live push from heartbeat)
-function handleCameraFrame(b64){
-  // Only update if camera panel is visible AND no stream
-  const cam=document.getElementById('panelCamera');
-  if(cam && cam.style.display!=='none' && !_streamActive){
-    camShowFrame(b64);
-  }
-}
-
-// ── Voice Control (Web Speech API) ──────────────────────────────────────────
-let _voiceActive = false, _recognition = null;
-
-function toggleVoice(){
-  if(_voiceActive){ stopVoice(); return; }
-  startVoice();
-}
-
-function startVoice(){
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR){ armLog('Voice not supported in this browser (use Chrome/Edge)'); return; }
-  _recognition = new SR();
-  _recognition.continuous = true;
-  _recognition.interimResults = false;
-  _recognition.lang = 'en-US';
-  _recognition.onstart = () => {
-    _voiceActive = true;
-    const btn = document.getElementById('voiceBtn');
-    const lbl = document.getElementById('voiceLbl');
-    if(btn) btn.style.background = '#ef444440';
-    if(btn) btn.style.color = '#ef4444';
-    if(lbl) lbl.textContent = 'Listening...';
-    addEvent('system','🎤','Voice control active', null);
-  };
-  _recognition.onresult = e => {
-    const t = e.results[e.results.length-1][0].transcript.trim();
-    addEvent('system','🎤', `Heard: "${t}"`, null);
-    // Send to agent chat
-    fetch(BASE+'/agent/chat',{
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({message: t}), signal: AbortSignal.timeout(25000),
-    }).then(r=>r.json()).then(d=>{
-      addEvent('system','🤖', `Voice → ${d.action||'?'}: ${d.response?.slice(0,80)||''}`, null);
-      if(d.action?.startsWith('xarm') || d.action?.startsWith('preset') ||
-         d.action?.startsWith('grip') || d.action?.startsWith('arm')){
-        armLog(`Voice: ${t} → ${d.response?.slice(0,60)||d.action}`);
-        // Update sliders if positions changed
-        if(d.angles) updateSlidersFromAngles(d.angles);
-      }
-    }).catch(e => addEvent('system','⚠️','Voice error: '+e.message));
-  };
-  _recognition.onerror = e => {
-    addEvent('system','⚠️','Voice error: '+e.error);
-    stopVoice();
-  };
-  _recognition.onend = () => { if(_voiceActive) _recognition.start(); };
-  _recognition.start();
-}
-
-function stopVoice(){
-  _voiceActive = false;
-  if(_recognition){ _recognition.stop(); _recognition = null; }
-  const btn = document.getElementById('voiceBtn');
-  const lbl = document.getElementById('voiceLbl');
-  if(btn){ btn.style.background = ''; btn.style.color = ''; }
-  if(lbl) lbl.textContent = 'Voice';
-  addEvent('system','🎤','Voice control stopped');
-}
-
-// ── Kinematic Presets ─────────────────────────────────────────────────────────
-async function armPreset(name){
-  const spd = +document.getElementById('armSpeed').value;
-  armLog(`Preset → ${name}...`);
-  try{
-    const r = await fetch(BASE+'/xarm/preset/'+name, {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({speed: spd}), signal: AbortSignal.timeout(10000),
-    });
-    const d = await r.json();
-    if(d.ok && d.angles) updateSlidersFromAngles(d.angles);
-    armLog(`Preset ${name} ✓  angles=${JSON.stringify(d.angles||{})}`);
-  } catch(e){ armLog('Preset error: '+e.message); }
+  updateSlidersFromAngles({2:90,3:90,6:0});
+  armLog('Pick sequence done ✓');
 }
 
 function updateSlidersFromAngles(angles){
-  Object.entries(angles).forEach(([sid, ang]) => {
-    const sl = document.getElementById('s'+sid);
-    const lb = document.getElementById('slbl'+sid);
-    if(sl){ sl.value = Math.round(ang); servoAngles[+sid-1]=+ang; }
-    if(lb) lb.textContent = Math.round(ang)+'°';
+  Object.entries(angles).forEach(([sid,ang])=>{
+    const i = +sid-1;
+    servoAngles[i] = +ang;
+    const sl = document.getElementById('s'+sid); if(sl) sl.value = Math.round(ang);
+    const lb = document.getElementById('slbl'+sid); if(lb) lb.textContent = Math.round(ang)+'°';
   });
+  updateArmViz(); updatePosReadout();
 }
 
-// ── Sequence Recorder ─────────────────────────────────────────────────────────
-let _recActive = false, _recFrames = 0;
+function armLog(msg){
+  const el = document.getElementById('armLog');
+  if(el) el.textContent = new Date().toLocaleTimeString()+' '+msg;
+}
 
+// ── Arm Visualizer ───────────────────────────────────────────────────────────
+function buildArmViz(){ updateArmViz(); }
+
+function updateArmViz(){
+  const g = document.getElementById('armSegments');
+  const gl = document.getElementById('armLabels');
+  if(!g) return;
+
+  // Simplified 2D planar view (shoulder+elbow+wrist in one plane)
+  const [base, shoulder, elbow, wrist, roll, grip] = servoAngles;
+  const L1=70, L2=55, L3=35, L4=20; // Segment lengths
+
+  // Shoulder angle from top (0=up)
+  const s = (shoulder/240 - 0.5)*Math.PI; // -90° to +90° from vertical
+  const e = (elbow/240)*Math.PI*0.8;       // elbow bend
+  const w = (wrist/240 - 0.5)*Math.PI*0.7;// wrist
+
+  const x0=0, y0=42; // Base
+  const x1 = x0 + L1*Math.sin(s);
+  const y1 = y0 - L1*Math.cos(s);
+  const ang2 = s + e - Math.PI/4;
+  const x2 = x1 + L2*Math.sin(ang2);
+  const y2 = y1 - L2*Math.cos(ang2);
+  const ang3 = ang2 + w;
+  const x3 = x2 + L3*Math.sin(ang3);
+  const y3 = y2 - L3*Math.cos(ang3);
+  // Gripper
+  const gripW = (grip/240)*12 + 4;
+  const gx = x3 + L4*Math.sin(ang3);
+  const gy = y3 - L4*Math.cos(ang3);
+
+  const seg = (x1,y1,x2,y2,w,color) =>
+    `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
+  const jnt = (cx,cy,r,color) =>
+    `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="${color}" stroke="var(--bg)" stroke-width="1.5"/>`;
+
+  g.innerHTML =
+    `<line x1="-30" y1="42" x2="30" y2="42" stroke="var(--border2)" stroke-width="8" stroke-linecap="round"/>`+
+    seg(x0,y0,x1,y1,8,'#6366f1')+
+    seg(x1,y1,x2,y2,6,'#818cf8')+
+    seg(x2,y2,x3,y3,4,'#a78bfa')+
+    seg(x3,y3,gx,gy,3,'#c4b5fd')+
+    // Gripper fingers
+    `<line x1="${(gx+Math.cos(ang3)*gripW).toFixed(1)}" y1="${(gy+Math.sin(ang3)*gripW).toFixed(1)}"
+           x2="${(gx+Math.cos(ang3)*gripW*1.8).toFixed(1)}" y2="${(gy+Math.sin(ang3)*gripW*1.8).toFixed(1)}"
+           stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>`+
+    `<line x1="${(gx-Math.cos(ang3)*gripW).toFixed(1)}" y1="${(gy-Math.sin(ang3)*gripW).toFixed(1)}"
+           x2="${(gx-Math.cos(ang3)*gripW*1.8).toFixed(1)}" y2="${(gy-Math.sin(ang3)*gripW*1.8).toFixed(1)}"
+           stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>`+
+    jnt(x0,y0,6,'url(#jg)')+
+    jnt(x1,y1,5,'url(#jg)')+
+    jnt(x2,y2,4,'url(#jg)')+
+    jnt(x3,y3,3,'url(#jg)');
+}
+
+function updatePosReadout(){
+  const el = document.getElementById('posReadout');
+  if(!el) return;
+  const labels = ['Base','Shoulder','Elbow','W.Pitch','W.Roll','Gripper'];
+  el.innerHTML = labels.map((l,i)=>`
+    <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:2px 0">
+      <span style="color:var(--muted)">${l}</span>
+      <span style="color:var(--accent2)">${servoAngles[i]}°</span>
+    </div>`).join('');
+}
+
+// ── Sequence recorder ────────────────────────────────────────────────────────
+let _recActive2 = false;
 async function recStart(){
-  const r = await fetch(BASE+'/xarm/record/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-  const d = await r.json();
-  _recActive = true; _recFrames = 0;
-  const btn = document.getElementById('recBtn');
-  if(btn){ btn.textContent = '⏺ REC'; btn.style.color='#ef4444'; }
-  armLog('Recording started — move arm then click Keyframe');
+  const r = await fetch(BASE+'/xarm/record/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>null);
+  _recActive2 = true; _recFrames = 0;
+  document.getElementById('recDot').classList.add('recording');
+  document.getElementById('recFrameCount').textContent = '0';
+  armLog('Recording started');
 }
 
 async function recKeyframe(){
-  if(!_recActive){ armLog('Start recording first'); return; }
-  const spd = +document.getElementById('armSpeed').value;
-  const r = await fetch(BASE+'/xarm/record/keyframe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({speed:spd,delay:0.8})});
-  const d = await r.json();
-  _recFrames = d.keyframes;
-  armLog(`Keyframe ${_recFrames} captured: ${JSON.stringify(d.state||{})}`);
+  if(!_recActive2){ armLog('Start recording first'); return; }
+  const spd = +(document.getElementById('armSpeed')?.value||800);
+  const r = await fetch(BASE+'/xarm/record/keyframe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({speed:spd,delay:0.8})}).then(r=>r.json()).catch(()=>null);
+  if(r){ _recFrames = r.keyframes; document.getElementById('recFrameCount').textContent = _recFrames; armLog(`Keyframe ${_recFrames} saved`); }
 }
 
 async function recStop(){
-  const name = document.getElementById('seqName').value.trim() || 'seq_'+Date.now();
-  const r = await fetch(BASE+'/xarm/record/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
-  const d = await r.json();
-  _recActive = false;
-  const btn = document.getElementById('recBtn');
-  if(btn){ btn.textContent = '● Record'; btn.style.color = ''; }
-  armLog(`Sequence '${name}' saved with ${d.keyframes} keyframes`);
+  const name = document.getElementById('seqName').value.trim() || ('seq_'+Date.now());
+  const r = await fetch(BASE+'/xarm/record/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}).then(r=>r.json()).catch(()=>null);
+  _recActive2 = false;
+  document.getElementById('recDot').classList.remove('recording');
+  if(r) armLog(`Sequence '${name}' saved: ${r.keyframes} keyframes`);
+  await refreshSeqList();
 }
 
 async function seqPlay(){
   const name = document.getElementById('seqName').value.trim();
-  if(!name){ armLog('Enter sequence name to play'); return; }
-  const spd = +document.getElementById('armSpeed').value;
-  armLog(`Playing sequence '${name}'...`);
-  try{
-    const r = await fetch(BASE+'/xarm/sequence/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,speed:spd})});
-    const d = await r.json();
-    armLog(`Sequence '${name}' ${d.ok?'done ✓':'error: '+d.error} (${d.steps_played||0} steps)`);
-  } catch(e){ armLog('Play error: '+e.message); }
+  if(!name){ armLog('Enter sequence name'); return; }
+  const spd = +(document.getElementById('armSpeed')?.value||800);
+  armLog(`Playing '${name}'…`);
+  const r = await fetch(BASE+'/xarm/sequence/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,speed:spd})}).then(r=>r.json()).catch(e=>({error:e.message}));
+  armLog(r?.ok ? `'${name}' played (${r.steps_played} steps) ✓` : 'Play error: '+(r?.error||'?'));
 }
 
-// ── Poll servo positions ───────────────────────────────────────────────────────
+async function refreshSeqList(){
+  const r = await fetch(BASE+'/xarm/sequences').then(r=>r.json()).catch(()=>null);
+  const el = document.getElementById('seqList');
+  if(!el||!r) return;
+  const seqs = Object.entries(r.sequences||{});
+  el.innerHTML = seqs.length ? seqs.map(([n,k])=>`
+    <div style="display:flex;align-items:center;gap:5px;padding:2px 0;cursor:pointer" onclick="document.getElementById('seqName').value='${n}'">
+      <span>▶</span><span style="flex:1">${n}</span><span style="color:var(--muted)">${k}kf</span>
+    </div>`).join('') : '<span style="color:var(--muted2)">No sequences yet</span>';
+}
+
+// Position poll
 let _posPollTimer = null;
-function startPositionPoll(){
+function startPosPoll(){
   if(_posPollTimer) return;
-  _posPollTimer = setInterval(async ()=>{
-    if(document.getElementById('panelArm')?.style.display === 'none') return;
+  _posPollTimer = setInterval(async()=>{
+    if(!document.getElementById('panel-arm').classList.contains('visible')) return;
     try{
-      const r = await fetch(BASE+'/xarm/positions',{signal:AbortSignal.timeout(3000)});
-      const d = await r.json();
+      const d = await fetch(BASE+'/xarm/positions',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());
       if(d.positions) updateSlidersFromAngles(d.positions);
-    } catch(e){}
-  }, 3000);
+    }catch(e){}
+  }, 2500);
 }
 
-// Start with a system message
-addSysMsg('NeuroLinux Agent Gateway · Connecting...');
-startPositionPoll();
+async function refreshArmStatus(){
+  const r = await fetch(BASE+'/xarm/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>null);
+  const dot = document.getElementById('armStatusDot');
+  const txt = document.getElementById('armStatusText');
+  if(!r){ if(txt) txt.textContent = 'Status check failed'; return; }
+  if(dot) dot.style.background = r.connected?'var(--green)':'var(--red)';
+  if(txt) txt.textContent = r.connected
+    ? `Connected: ${r.device} — ${r.model||'Hiwonder xArm'} (${r.interface})`
+    : 'xArm not detected — check USB cable';
+}
+
+// ── Chat ─────────────────────────────────────────────────────────────────────
+let _chatLoading = false;
+async function sendChat(){
+  const inp = document.getElementById('chatInput');
+  const msg = inp.value.trim();
+  if(!msg||_chatLoading) return;
+  inp.value = '';
+  addChatBubble('user', msg, {});
+  const thinking = addChatBubble('ai', '…', {thinking:true});
+  _chatLoading = true;
+  try{
+    const r = await fetch(BASE+'/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,session:_currentSession}),signal:AbortSignal.timeout(30000)});
+    const d = await r.json();
+    thinking.remove();
+    addChatBubble('ai', d.response||JSON.stringify(d), d);
+    if(d.angles) updateSlidersFromAngles(d.angles);
+  }catch(e){
+    thinking.remove();
+    addChatBubble('ai', 'Error: '+e.message, {});
+  }finally{ _chatLoading=false; }
+}
+
+function sendChatMsg(msg){
+  const inp = document.getElementById('chatInput');
+  if(inp){ inp.value = msg; sendChat(); }
+}
+
+function addChatBubble(role, content, meta){
+  const feed = document.getElementById('chatMessages');
+  if(!feed) return null;
+  const isUser = role==='user', isSystem = role==='system';
+  const div = document.createElement('div');
+  div.className = `msg ${role} ${meta?.thinking?'thinking':''}`;
+  const icon = isUser?'U':'🤖';
+  const tag = meta?.action && !isUser && !isSystem ? `<div class="msg-tag ${meta.action?.includes('nis')||meta.skill==='nis-protocol'?'tag-nis':meta.action?.includes('arm')||meta.action?.includes('xarm')||meta.action?.includes('preset')?'tag-arm':'tag-local'}">${meta.action}</div>` : '';
+  const agentBadge = meta?.source && !isUser ? `<div style="font-size:.58rem;color:var(--muted)">via ${meta.source}</div>` : '';
+  div.innerHTML = `
+    <div class="msg-avatar ${isUser?'av-user':'av-ai'}">${icon}</div>
+    <div>
+      <div class="msg-bubble">${esc(content)}</div>
+      ${tag}${agentBadge}
+      <div class="msg-meta">${new Date().toLocaleTimeString()}</div>
+    </div>`;
+  feed.appendChild(div);
+  feed.scrollTop = feed.scrollHeight;
+  return div;
+}
+
+async function loadSessions(){
+  const el = document.getElementById('sessionList');
+  if(!el) return;
+  try{
+    const r = await fetch(BASE+'/sessions').then(r=>r.json());
+    const sessions = r.sessions||[];
+    el.innerHTML = sessions.length ? sessions.map(s=>`
+      <div style="padding:3px 6px;border-radius:4px;cursor:pointer;${s.id===_currentSession?'background:var(--accent22);border:1px solid var(--accent)':''}"
+           onclick="_currentSession='${s.id}';loadSessions()">
+        <div style="font-weight:600">${s.id}</div>
+        <div style="color:var(--muted2)">${s.message_count||0} msgs</div>
+      </div>`).join('') : '<div style="color:var(--muted2)">No sessions</div>';
+  }catch(e){ el.innerHTML = '<div style="color:var(--muted2)">—</div>'; }
+}
+
+// ── Skills ───────────────────────────────────────────────────────────────────
+const SKILL_ICONS = {'xarm-control':'🦾','camera-cosmos':'📷','nis-protocol':'🧠','system-monitor':'📊','docker-sandbox':'🐳'};
+const SKILL_COLORS = {'xarm-control':'#f59e0b','camera-cosmos':'#22d3ee','nis-protocol':'#6366f1','system-monitor':'#22c55e','docker-sandbox':'#3b82f6'};
+
+async function loadSkills(){
+  const el = document.getElementById('skillsGrid');
+  if(!el) return;
+  try{
+    const r = await fetch(BASE+'/skills').then(r=>r.json());
+    const skills = r.skills||[];
+    el.innerHTML = skills.map(s=>`
+      <div class="skill-card">
+        <div class="skill-header">
+          <div class="skill-icon" style="background:${SKILL_COLORS[s.name]||'var(--accent)'}22;border:1px solid ${SKILL_COLORS[s.name]||'var(--accent)'}44">
+            ${SKILL_ICONS[s.name]||'🧩'}
+          </div>
+          <div>
+            <div class="skill-name">${s.name}</div>
+            <div style="font-size:.6rem;color:var(--muted)">v${s.version||'1.0'}</div>
+          </div>
+        </div>
+        <div class="skill-desc">${s.description||'No description available.'}</div>
+        <div class="skill-actions">
+          ${(s.commands||[]).slice(0,4).map(c=>`<button class="btn btn-sm" onclick="invokeSkill('${s.name}','${c}')">${c}</button>`).join('')}
+          ${s.enabled!==false?'':'<span style="font-size:.65rem;color:var(--red)">Disabled</span>'}
+        </div>
+      </div>`).join('');
+    if(!skills.length) el.innerHTML = '<div style="grid-column:1/-1;color:var(--muted)">No skills loaded. Check /opt/neurolinux/skills/</div>';
+  }catch(e){ el.innerHTML = `<div style="grid-column:1/-1;color:var(--red)">${e.message}</div>`; }
+}
+
+async function invokeSkill(skill, command){
+  const r = await fetch(BASE+'/skill/invoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill,command})}).then(r=>r.json()).catch(e=>({error:e.message}));
+  addRecentEvent('system','🧩',`Skill ${skill}: ${command} → ${JSON.stringify(r).slice(0,60)}`, null);
+}
+
+// ── Offline AI ───────────────────────────────────────────────────────────────
+async function checkOffline(){
+  const r = await fetch(BASE+'/offline/status').then(r=>r.json()).catch(()=>null);
+  const dot = document.getElementById('offlineDot');
+  const title = document.getElementById('offlineTitle');
+  const model = document.getElementById('offlineModel');
+  const btn = document.getElementById('pullBtn');
+  if(!r) return;
+  if(dot) dot.style.background = r.model_ready?'var(--green)':'var(--yellow)';
+  if(title) title.textContent = r.model_ready ? 'Offline LLM Ready' : 'Offline LLM';
+  if(model) model.textContent = r.model_ready ? `${r.model} · ${r.kb_entries||0} KB entries` : (r.ollama_running ? 'Model not pulled' : 'Ollama not running');
+  if(btn) btn.style.display = r.model_ready ? 'none' : '';
+  const kb = Object.keys(r.kb_topics||{});
+  const kbEl = document.getElementById('kbList');
+  if(kbEl && kb.length) kbEl.innerHTML = kb.map(k=>`<div>• ${k}</div>`).join('');
+}
+
+async function pullModel(){
+  const btn = document.getElementById('pullBtn');
+  if(btn){ btn.disabled=true; btn.textContent='Pulling…'; }
+  await fetch(BASE+'/offline/pull',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
+  setTimeout(checkOffline, 3000);
+  if(btn){ btn.disabled=false; btn.textContent='⬇ Pull Model'; }
+}
+
+async function sendOffline(){
+  const inp = document.getElementById('offlineInput');
+  const msg = inp.value.trim();
+  if(!msg) return;
+  inp.value = '';
+  const feed = document.getElementById('offlineMessages');
+  feed.innerHTML += `<div style="text-align:right;color:var(--accent2);font-size:.78rem;margin-bottom:4px">You: ${esc(msg)}</div>`;
+  feed.scrollTop = feed.scrollHeight;
+  try{
+    const r = await fetch(BASE+'/offline/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg}),signal:AbortSignal.timeout(30000)}).then(r=>r.json());
+    const resp = r.response||r.answer||JSON.stringify(r);
+    feed.innerHTML += `<div style="font-size:.78rem;color:var(--muted);background:var(--surface2);border-radius:6px;padding:6px 8px;margin-bottom:4px">${esc(resp)}</div>`;
+    feed.scrollTop = feed.scrollHeight;
+  }catch(e){ feed.innerHTML += `<div style="color:var(--red);font-size:.68rem">Error: ${e.message}</div>`; }
+}
+
+// ── Events ───────────────────────────────────────────────────────────────────
+function evFilter(type){
+  _evFilter = type;
+  document.querySelectorAll('.filter-chip').forEach(c=>c.classList.toggle('on', c.dataset.type===type));
+  rebuildEventsFeed();
+}
+
+function clearEvents(){ _allEvents=[]; rebuildEventsFeed(); }
+
+function rebuildEventsFeed(){
+  const feed = document.getElementById('eventsFeed');
+  if(!feed) return;
+  const filtered = _evFilter==='all' ? _allEvents : _allEvents.filter(e=>e.event===_evFilter);
+  feed.innerHTML = '';
+  filtered.slice(0,100).forEach(ev=>prependEvent(ev, false));
+}
+
+const EV_ICONS = {heartbeat:'💓',hardware:'🦾',camera:'📷',cosmos:'🧠',system:'⚙️',agent:'💬',connected:'⚡',cosmos_arm:'🤖'};
+
+function prependEvent(ev, prepend=true){
+  const feed = document.getElementById('eventsFeed');
+  if(!feed) return;
+  if(_evFilter!=='all' && ev.event!==_evFilter) return;
+  const icon = EV_ICONS[ev.event]||'📡';
+  const msg = ev.payload ? (
+    ev.event==='heartbeat' ? `CPU ${Math.round(ev.payload.cpu_pct||0)}% · Temp ${ev.payload.temp} · Mem ${ev.payload.mem_pct}%` :
+    ev.event==='hardware' ? `${ev.payload.type}: ${ev.payload.action||''}${ev.payload.device?' @'+ev.payload.device:''}` :
+    ev.event==='cosmos'||ev.event==='cosmos_arm' ? `${(ev.payload.recommendations||[]).join(', ')||'analyzed'} (${((ev.payload.confidence||0)*100).toFixed(0)}%)` :
+    JSON.stringify(ev.payload).slice(0,80)
+  ) : ev.event;
+  const div = document.createElement('div');
+  div.className = 'ev-row';
+  div.innerHTML = `
+    <div class="ev-icon">${icon}</div>
+    <div class="ev-body">
+      <div class="ev-type">${ev.event}</div>
+      <div class="ev-msg">${esc(msg)}</div>
+    </div>
+    <div class="ev-ts">${ev.ts?new Date(ev.ts).toLocaleTimeString():''}</div>`;
+  if(prepend) feed.prepend(div); else feed.appendChild(div);
+  while(feed.children.length > 100) feed.removeChild(prepend?feed.lastChild:feed.firstChild);
+}
+
+// ── Voice Control ─────────────────────────────────────────────────────────────
+function toggleVoice(){ _voiceActive ? stopVoice() : startVoice(); }
+function startVoice(){
+  const SR = window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ alert('Voice not supported — use Chrome or Edge'); return; }
+  _recognition = new SR(); _recognition.continuous=true; _recognition.lang='en-US';
+  _recognition.onstart = ()=>{ _voiceActive=true; setVoiceUI(true); };
+  _recognition.onresult = e=>{
+    const t = e.results[e.results.length-1][0].transcript.trim();
+    addRecentEvent('system','🎤',`Voice: "${t}"`, null);
+    fetch(BASE+'/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t}),signal:AbortSignal.timeout(25000)})
+      .then(r=>r.json()).then(d=>{ if(d.angles) updateSlidersFromAngles(d.angles); addRecentEvent('system','🤖',`→ ${d.action||'?'}: ${(d.response||'').slice(0,60)}`,null); }).catch(()=>{});
+  };
+  _recognition.onerror = ()=>stopVoice();
+  _recognition.onend = ()=>{ if(_voiceActive) _recognition.start(); };
+  _recognition.start();
+}
+function stopVoice(){ _voiceActive=false; if(_recognition){_recognition.stop();_recognition=null;} setVoiceUI(false); }
+function setVoiceUI(on){
+  const btn = document.getElementById('voiceBtn');
+  const lbl = document.getElementById('voiceLbl');
+  if(btn) btn.className = 'voice-btn'+(on?' active':'');
+  if(lbl) lbl.textContent = on?'Listening…':'Voice';
+}
+
+// ── System ────────────────────────────────────────────────────────────────────
+async function systemRestart(){
+  if(!confirm('Restart the NeuroLinux agent?')) return;
+  await fetch(BASE+'/system/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
+}
+
+// ── Utility ───────────────────────────────────────────────────────────────────
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ── Startup ───────────────────────────────────────────────────────────────────
+// Poll /system every 8s for dashboard stats
+async function pollSystem(){
+  try{
+    const r = await fetch(BASE+'/system',{signal:AbortSignal.timeout(6000)}).then(r=>r.json());
+    updateDashServices(r);
+  }catch(e){}
+}
+
+connectWS();
+buildPresetGrid();
+showPanel('dash');
+pollSystem();
+setInterval(pollSystem, 8000);
+refreshSeqList();
+addChatBubble('system','NeuroLinux Agent · OpenClaw Gateway · xArm + Camera + Cosmos',{});
 </script>
 </body>
 </html>

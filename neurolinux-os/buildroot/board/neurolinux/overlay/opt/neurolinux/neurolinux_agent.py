@@ -361,6 +361,143 @@ async def cosmos_analyze(query: str = "What do you see? What should the robot ar
         "response": "Snapshot captured. NIS Protocol Cosmos unreachable — using local mode.", "source": "local", "scene_description": "", "action_recommendations": [],
     }
 
+
+# ── Servo state tracking (software position tracking since HID is write-only) ─
+_servo_state: dict = {i: 0.0 for i in range(1, 7)}
+_arm_lock = asyncio.Lock()
+
+
+def _update_servo_state(servo_id, angle: float):
+    try:
+        if str(servo_id).lower() == "all":
+            for i in range(1, 7):
+                _servo_state[i] = float(angle)
+        else:
+            _servo_state[int(servo_id)] = float(angle)
+    except Exception:
+        pass
+
+
+def get_servo_state() -> dict:
+    """Return current software-tracked servo positions."""
+    return {"positions": {str(k): float(v) for k, v in _servo_state.items()}}
+
+
+# ── Kinematic presets ──────────────────────────────────────────────────────────
+PRESETS: dict = {
+    "home":       {1: 0,   2: 0,   3: 0,   4: 0,   5: 0,   6: 0},
+    "ready":      {1: 120, 2: 90,  3: 90,  4: 90,  5: 90,  6: 0},
+    "reach":      {1: 120, 2: 90,  3: 130, 4: 120, 5: 90,  6: 0},
+    "reach_left": {1: 60,  2: 90,  3: 130, 4: 120, 5: 90,  6: 0},
+    "reach_right":{1: 180, 2: 90,  3: 130, 4: 120, 5: 90,  6: 0},
+    "inspect":    {1: 120, 2: 60,  3: 90,  4: 60,  5: 90,  6: 0},
+    "pick_zone":  {1: 120, 2: 60,  3: 60,  4: 90,  5: 90,  6: 120},
+    "drop_zone":  {1: 60,  2: 60,  3: 60,  4: 90,  5: 90,  6: 120},
+    "high":       {1: 120, 2: 120, 3: 150, 4: 150, 5: 90,  6: 0},
+    "rest":       {1: 120, 2: 30,  3: 30,  4: 30,  5: 90,  6: 0},
+    "wave":       {1: 120, 2: 90,  3: 90,  4: 90,  5: 90,  6: 0},
+}
+
+
+async def preset_move(name: str, speed: int = 900) -> dict:
+    """Execute a named kinematic preset."""
+    if name not in PRESETS:
+        return {"ok": False, "error": f"Unknown preset '{name}'. Available: {list(PRESETS.keys())}"}
+    angles = PRESETS[name]
+    port = get_xarm_port()
+    if not port:
+        return {"ok": False, "error": "xArm not connected"}
+    errors = []
+    try:
+        if "hidraw" in port:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if not arm.connect():
+                return {"ok": False, "error": f"Cannot open {port}"}
+            try:
+                arm.move_all({int(k): float(v) for k, v in angles.items()}, speed)
+            finally:
+                arm.disconnect()
+        else:
+            for sid, ang in angles.items():
+                ok, err = xarm_do(int(sid), float(ang), speed)
+                if not ok:
+                    errors.append(err)
+                await asyncio.sleep(0.05)
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    # Update software state
+    for sid, ang in angles.items():
+        _update_servo_state(int(sid), float(ang))
+    await bus.broadcast("hardware", {"type": "xarm", "action": "preset", "preset": name, "angles": angles})
+    return {"ok": True, "preset": name, "angles": angles, "errors": errors}
+
+
+# ── Sequence recorder ──────────────────────────────────────────────────────────
+_recording: list = []
+_saved_seqs: dict = {}
+
+
+def seq_record_start():
+    global _recording
+    _recording = []
+
+
+def seq_record_keyframe(speed: int = 800, delay: float = 0.5) -> bool:
+    if _recording is None:
+        return False
+    frame = {"angles": {str(k): float(v) for k, v in _servo_state.items()},
+             "speed": speed, "delay": delay}
+    _recording.append(frame)
+    return True
+
+
+def seq_record_stop(name: str = None) -> list:
+    global _recording, _saved_seqs
+    seq = list(_recording)
+    _recording = []
+    if name:
+        _saved_seqs[name] = seq
+    return seq
+
+
+async def seq_play(name_or_steps, speed=None) -> dict:
+    if isinstance(name_or_steps, str):
+        steps = _saved_seqs.get(name_or_steps, [])
+        name = name_or_steps
+    else:
+        steps = name_or_steps or []
+        name = "custom"
+    if not steps:
+        return {"ok": False, "error": f"No steps for '{name}'"}
+    port = get_xarm_port()
+    if not port:
+        return {"ok": False, "error": "xArm not connected"}
+    played = 0
+    for frame in steps:
+        angles = frame.get("angles", {})
+        spd = int(speed or frame.get("speed", 800))
+        delay = float(frame.get("delay", 0.5))
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                if arm.connect():
+                    arm.move_all({int(k): float(v) for k, v in angles.items()}, spd)
+                    arm.disconnect()
+            else:
+                for sid, ang in angles.items():
+                    xarm_do(int(sid), float(ang), spd)
+            for k, v in angles.items():
+                _update_servo_state(k, float(v))
+            played += 1
+        except Exception as e:
+            log.warning("seq_play step error: %s", e)
+        await asyncio.sleep(delay)
+    return {"ok": True, "name": name, "steps_played": played, "total_steps": len(steps)}
+
+
+
 # ── Main chat handler ─────────────────────────────────────────────────────────
 async def handle_chat(message: str, session_id: str = "main",
                       context: dict = None, offline: bool = False) -> dict:
@@ -654,436 +791,62 @@ async def health():
 async def system_status():
     return sysinfo()
 
-@app.get("/skills")
-async def list_skills():
-    return {"count": len(skills.get_all()),
-            "skills": [{"name": s["name"], "description": s.get("description",""),
-                        "metadata": s.get("metadata",{})} for s in skills.get_all()]}
-
-@app.post("/skills/reload")
-async def reload_skills():
-    skills.load()
-    return {"reloaded": len(skills.get_all()), "skills": [s["name"] for s in skills.get_all()]}
 
 @app.get("/sessions")
 async def list_sessions():
-    return {"sessions": session_mgr.list_sessions()}
-
-@app.get("/session/{session_id}/history")
-async def session_history(session_id: str, limit: int = 50):
-    return {"session": session_id, "messages": session_mgr.history(session_id, limit)}
-
-@app.post("/agent/chat")
-async def agent_chat(request: Request):
-    body = await request.json()
-    message = body.get("message", "").strip()
-    session_id = body.get("session", "main")
-    context = body.get("context", {})
-    offline = body.get("offline", False)
-    if not message:
-        raise HTTPException(status_code=400, detail="message required")
-    session_mgr.append(session_id, "user", message)
-    await bus.broadcast("agent", {"sessionId": session_id, "role": "user", "content": message})
-    result = await handle_chat(message, session_id, context, offline)
-    resp = result.get("response", "")
-    session_mgr.append(session_id, "assistant", resp, action=result.get("action"), data=result.get("data"))
-    await bus.broadcast("agent", {"sessionId": session_id, "role": "assistant",
-                                   "content": resp, "action": result.get("action"), "data": result.get("data")})
-    return result
-
-@app.post("/skill/invoke")
-async def invoke_skill(request: Request):
-    body = await request.json()
-    skill_name = body.get("skill")
-    params = body.get("params", {})
-    skill = skills.get(skill_name)
-    if not skill:
-        raise HTTPException(status_code=404, detail=f"Skill '{skill_name}' not found")
-    message = params.get("message", f"invoke {skill_name}")
-    result = await handle_chat(message, "skill_invoke", params)
-    return {"skill": skill_name, "result": result}
-
-# ── Camera endpoints ──────────────────────────────────────────────────────────
-@app.get("/camera/stream")
-async def camera_stream():
-    """MJPEG stream — open in browser or <img src='...'>."""
-    if not CAMERA_OK:
-        raise HTTPException(status_code=503, detail="Camera module not available")
-    return StreamingResponse(
-        mjpeg_generator(fps=15),
-        media_type="multipart/x-mixed-replace; boundary=frame",
-    )
-
-@app.get("/camera/snapshot")
-async def camera_snapshot_endpoint():
-    """Single JPEG snapshot — returns raw JPEG bytes."""
-    data = capture_jpeg(quality=85)
-    if not data:
-        raise HTTPException(status_code=503, detail="Camera not available")
-    from fastapi.responses import Response
-    return Response(content=data, media_type="image/jpeg")
-
-@app.get("/camera/snapshot.json")
-async def camera_snapshot_json():
-    """Single frame as base64 JSON."""
-    b64 = capture_b64(quality=80)
-    if not b64:
-        raise HTTPException(status_code=503, detail="Camera not available")
-    return {"image_base64": b64, "format": "jpeg", "ts": datetime.utcnow().isoformat()}
-
-@app.get("/camera/info")
-async def camera_info_endpoint():
-    return get_camera_info()
-
-
-# ── Cosmos → xArm action mapping ──────────────────────────────────────────────
-# Maps Cosmos action_recommendations keywords to xArm servo sequences
-_ACTION_MAP = {
-    # Generic NIS pipeline words → sensible arm movements
-    "analyze":       [{"servo_id": 2, "angle": 45}, {"servo_id": 3, "angle": 60}],  # look position
-    "inspect":       [{"servo_id": 2, "angle": 45}, {"servo_id": 3, "angle": 60}],
-    "observe":       [{"servo_id": 1, "angle": 120}, {"servo_id": 2, "angle": 30}],
-    "execute":       [{"servo_id": 2, "angle": 60}, {"servo_id": 3, "angle": 90}],  # reach
-    "verify":        [{"servo_id": 1, "angle": 60}, {"servo_id": 1, "angle": 180}, {"servo_id": 1, "angle": 120}],  # scan
-    "approach":      [{"servo_id": 2, "angle": 90}, {"servo_id": 3, "angle": 90}],
-    "navigate":      [{"servo_id": 1, "angle": 60}, {"servo_id": 1, "angle": 120}],
-    "interact":      [{"servo_id": 2, "angle": 90}, {"servo_id": 6, "angle": 0}],   # reach + grip
-    "manipulate":    [{"servo_id": 2, "angle": 60}, {"servo_id": 3, "angle": 90}, {"servo_id": 6, "angle": 0}],
-    "detect":        [{"servo_id": 1, "angle": 60}, {"servo_id": 2, "angle": 30}],  # scan left
-    "move_to":       [{"servo_id": 2, "angle": 90}, {"servo_id": 3, "angle": 90}],
-    "avoid":         [{"servo_id": 2, "angle": 0}, {"servo_id": 3, "angle": 0}],    # retract
-    "stop":          "home",
-    # Pick/grab actions
-    "pick_up":       [{"servo_id": 2, "angle": 60}, {"servo_id": 3, "angle": 90}, {"servo_id": 6, "angle": 0}],
-    "grab":          [{"servo_id": 6, "angle": 0}],
-    "grasp":         [{"servo_id": 6, "angle": 0}],
-    "grip":          [{"servo_id": 6, "angle": 0}],
-    "release":       [{"servo_id": 6, "angle": 120}],
-    "drop":          [{"servo_id": 6, "angle": 120}],
-    "open_gripper":  [{"servo_id": 6, "angle": 120}],
-    "close_gripper": [{"servo_id": 6, "angle": 0}],
-    # Arm motion
-    "extend_arm":    [{"servo_id": 2, "angle": 90}, {"servo_id": 3, "angle": 90}],
-    "reach":         [{"servo_id": 2, "angle": 90}, {"servo_id": 3, "angle": 90}],
-    "reach_forward": [{"servo_id": 2, "angle": 90}, {"servo_id": 3, "angle": 90}],
-    "lift":          [{"servo_id": 2, "angle": 60}, {"servo_id": 3, "angle": 120}],
-    "raise_arm":     [{"servo_id": 3, "angle": 120}],
-    "lower_arm":     [{"servo_id": 3, "angle": 30}],
-    "lower":         [{"servo_id": 3, "angle": 30}],
-    "move_up":       [{"servo_id": 3, "angle": 120}],
-    "move_down":     [{"servo_id": 3, "angle": 30}],
-    "retract":       [{"servo_id": 2, "angle": 0}, {"servo_id": 3, "angle": 0}],
-    # Base rotation
-    "move_left":     [{"servo_id": 1, "angle": 60}],
-    "rotate_left":   [{"servo_id": 1, "angle": 60}],
-    "turn_left":     [{"servo_id": 1, "angle": 60}],
-    "move_right":    [{"servo_id": 1, "angle": 180}],
-    "rotate_right":  [{"servo_id": 1, "angle": 180}],
-    "turn_right":    [{"servo_id": 1, "angle": 180}],
-    "center":        [{"servo_id": 1, "angle": 120}],
-    # Wrist
-    "tilt_wrist":    [{"servo_id": 4, "angle": 90}],
-    "wrist_up":      [{"servo_id": 4, "angle": 120}],
-    "wrist_down":    [{"servo_id": 4, "angle": 60}],
-    # Sequences
-    "home":          "home",
-    "wave":          "wave",
-    "pick_place":    "pick",
-    "scan":          [{"servo_id": 1, "angle": 60}, {"servo_id": 1, "angle": 120},
-                      {"servo_id": 1, "angle": 180}, {"servo_id": 1, "angle": 120}],
-    "inspect":       [{"servo_id": 2, "angle": 90}, {"servo_id": 3, "angle": 60},
-                      {"servo_id": 4, "angle": 90}],
-    "point":         [{"servo_id": 2, "angle": 90}, {"servo_id": 3, "angle": 90},
-                      {"servo_id": 4, "angle": 120}],
-}
-
-
-def _normalize_action(action: str) -> str:
-    """Normalize an action string to a key in _ACTION_MAP."""
-    a = action.lower().strip().replace(" ", "_").replace("-", "_")
-    if a in _ACTION_MAP:
-        return a
-    # Fuzzy match
-    for key in _ACTION_MAP:
-        if key in a or a in key:
-            return key
-    return None
-
-
-
-
-# ── Software servo state (position tracking since HID is write-only) ──────────
-_servo_state = {i: 0.0 for i in range(1, 7)}   # servo_id -> current angle degrees
-_servo_target = {i: 0.0 for i in range(1, 7)}   # servo_id -> target angle
-_SERVO_LABELS = {1:"Base", 2:"Shoulder", 3:"Elbow", 4:"Wrist Pitch", 5:"Wrist Roll", 6:"Gripper"}
-_arm_lock = asyncio.Lock()   # Serialize all HID access to prevent EBUSY
-
-
-async def arm_move_safe(servo_id, angle: float, speed: int = 800) -> bool:
-    """Thread-safe single servo move. Opens, moves, closes HID device under lock."""
-    async with _arm_lock:
-        port = get_xarm_port()
-        if not port:
-            return False
-        try:
-            if "hidraw" in port:
-                from xarm_hid import XArmHID
-                arm = XArmHID(dev=port)
-                if not arm.connect():
-                    log.error("arm_move_safe: connect failed on %s", port)
-                    return False
-                try:
-                    if str(servo_id).lower() == "all":
-                        arm.move_all({i+1: angle for i in range(6)}, speed)
-                    else:
-                        arm.move(int(servo_id), float(angle), speed)
-                    _update_servo_state(servo_id, angle)
-                    return True
-                finally:
-                    arm.disconnect()
-            else:
-                ok, _ = xarm_do(servo_id, angle, speed)
-                if ok:
-                    _update_servo_state(servo_id, angle)
-                return ok
-        except Exception as e:
-            log.error("arm_move_safe error: %s", e)
-            return False
-
-
-async def arm_move_all_safe(angles: dict, speed: int = 800) -> bool:
-    """Thread-safe multi-servo move. Opens, moves, closes HID device under lock."""
-    async with _arm_lock:
-        port = get_xarm_port()
-        if not port:
-            return False
-        try:
-            if "hidraw" in port:
-                from xarm_hid import XArmHID
-                arm = XArmHID(dev=port)
-                if not arm.connect():
-                    log.error("arm_move_all_safe: connect failed on %s", port)
-                    return False
-                try:
-                    arm.move_all({int(k): float(v) for k, v in angles.items()}, speed)
-                    for k, v in angles.items():
-                        _update_servo_state(k, v)
-                    return True
-                finally:
-                    arm.disconnect()
-            else:
-                for sid, ang in angles.items():
-                    xarm_do(int(sid), ang, speed)
-                    _update_servo_state(sid, ang)
-                return True
-        except Exception as e:
-            log.error("arm_move_all_safe error: %s", e)
-            return False
-
-def _update_servo_state(servo_id, angle):
-    """Update software position tracker."""
-    global _servo_state, _servo_target
-    if str(servo_id).lower() == "all":
-        for i in range(1, 7):
-            _servo_state[i] = float(angle)
-            _servo_target[i] = float(angle)
-    else:
-        sid = int(servo_id)
-        _servo_state[sid] = float(angle)
-        _servo_target[sid] = float(angle)
-
-def get_servo_state() -> dict:
-    return {
-        "positions": dict(_servo_state),
-        "targets": dict(_servo_target),
-        "labels": _SERVO_LABELS,
-    }
-
-
-# ── Named presets ─────────────────────────────────────────────────────────────
-PRESETS = {
-    "home":       {1:0,   2:0,   3:0,   4:0,   5:0,   6:0},
-    "ready":      {1:120, 2:60,  3:90,  4:90,  5:120, 6:120},  # upright, ready
-    "reach":      {1:120, 2:90,  3:90,  4:90,  5:120, 6:120},  # reach straight forward
-    "reach_left": {1:60,  2:90,  3:90,  4:90,  5:120, 6:120},
-    "reach_right":{1:180, 2:90,  3:90,  4:90,  5:120, 6:120},
-    "inspect":    {1:120, 2:45,  3:60,  4:120, 5:120, 6:120},  # look at table
-    "pick_zone":  {1:120, 2:60,  3:45,  4:90,  5:120, 6:120},  # hover over pick area
-    "drop_zone":  {1:60,  2:60,  3:45,  4:90,  5:120, 6:0},    # drop on left side
-    "wave_start": {1:120, 2:120, 3:90,  4:0,   5:120, 6:60},
-    "high":       {1:120, 2:120, 3:120, 4:120, 5:120, 6:120},  # max height
-    "rest":       {1:0,   2:0,   3:0,   4:0,   5:0,   6:0},
-}
-
-
-# ── Sequence recorder ─────────────────────────────────────────────────────────
-_recording: Optional[list] = None   # None = not recording; list = recording keyframes
-_saved_seqs: dict = {}              # name -> list of {angles, speed, delay}
-
-
-def seq_record_start():
-    global _recording
-    _recording = []
-    log.info("Sequence recording started")
-
-
-def seq_record_keyframe(speed: int = 800, delay: float = 0.5):
-    """Save current servo state as a keyframe."""
-    global _recording
-    if _recording is None:
-        return False
-    _recording.append({
-        "angles": dict(_servo_state),
-        "speed": speed,
-        "delay": delay,
-    })
-    log.info("Keyframe %d recorded: %s", len(_recording), _servo_state)
-    return True
-
-
-def seq_record_stop(name: str = None) -> list:
-    global _recording, _saved_seqs
-    seq = _recording or []
-    _recording = None
-    if name and seq:
-        _saved_seqs[name] = seq
-        log.info("Sequence '%s' saved: %d keyframes", name, len(seq))
-    return seq
-
-
-async def seq_play(name_or_steps, speed_override: int = None) -> dict:
-    """Play a named sequence or a list of keyframes."""
-    if isinstance(name_or_steps, str):
-        steps = _saved_seqs.get(name_or_steps)
-        if not steps:
-            return {"ok": False, "error": f"Sequence '{name_or_steps}' not found"}
-    else:
-        steps = name_or_steps
-    
-    port = get_xarm_port()
-    if not port:
-        return {"ok": False, "error": "xArm not connected"}
-    
-    executed = []
-    for step in steps:
-        angles = step.get("angles", {})
-        spd = speed_override or step.get("speed", 800)
-        delay = step.get("delay", spd / 1000 + 0.15)
-        ok = await arm_move_all_safe(angles, spd)
-        if ok:
-            executed.append(angles)
-        await asyncio.sleep(delay)
-    
-    await bus.broadcast("hardware", {"type": "xarm", "action": "sequence_play",
-                                      "steps": len(steps), "executed": len(executed)})
-    return {"ok": True, "steps_played": len(executed), "total_steps": len(steps)}
-
-
-async def preset_move(name: str, speed: int = 900) -> dict:
-    """Move to a named kinematic preset."""
-    angles = PRESETS.get(name)
-    if not angles:
-        return {"ok": False, "error": f"Unknown preset '{name}'. Available: {list(PRESETS.keys())}"}
-    port = get_xarm_port()
-    if not port:
-        return {"ok": False, "error": "xArm not connected"}
-    ok = await arm_move_all_safe(angles, speed)
-    if not ok:
-        return {"ok": False, "error": "Move failed - check arm connection"}
-    await bus.broadcast("hardware", {"type": "xarm", "action": f"preset:{name}",
-                                      "angles": angles})
-    return {"ok": True, "preset": name, "angles": angles}
-
-async def arm_execute_action(action: str, speed: int = 800) -> dict:
-    """Execute a single Cosmos action on the xArm. Returns result dict."""
-    key = _normalize_action(action)
-    if not key:
-        return {"action": action, "executed": False, "reason": "unknown action"}
-    
-    steps = _ACTION_MAP[key]
-    port = get_xarm_port()
-    if not port:
-        return {"action": action, "executed": False, "reason": "xArm not connected"}
-    
+    """Return list of active chat sessions."""
     try:
-        if steps == "home":
-            ok, _ = xarm_do("all", 0, 1000)
-            return {"action": action, "executed": ok, "type": "home"}
-        
-        elif steps == "wave":
-            if "hidraw" in port:
-                from xarm_hid import XArmHID
-                arm = XArmHID(dev=port)
-                arm.connect(); arm.wave(); arm.disconnect()
-            return {"action": action, "executed": True, "type": "wave"}
-        
-        elif steps == "pick":
-            # Pick sequence: reach → lower → grip → lift
-            for sid, ang, spd in [(2, 60, speed), (3, 90, speed), (6, 120, 500),
-                                   (3, 45, speed), (6, 0, 500), (3, 90, speed)]:
-                xarm_do(sid, ang, spd)
-                await asyncio.sleep(spd / 1000 + 0.15)
-            return {"action": action, "executed": True, "type": "sequence"}
-        
-        else:
-            # Execute step list
-            if "hidraw" in port:
-                from xarm_hid import XArmHID
-                arm = XArmHID(dev=port)
-                arm.connect()
-                for step in steps:
-                    arm.move(step["servo_id"], step["angle"], speed)
-                    await asyncio.sleep(speed / 1000 + 0.1)
-                arm.disconnect()
-            else:
-                for step in steps:
-                    xarm_do(step["servo_id"], step["angle"], speed)
-                    await asyncio.sleep(speed / 1000 + 0.1)
-            return {"action": action, "executed": True,
-                    "servos": [s["servo_id"] for s in steps]}
+        sessions_list = session_mgr.list_sessions()
+        return {"sessions": [{"id": s["id"], "message_count": s.get("messages", 0), "lastActive": s.get("lastActive")} for s in sessions_list], "count": len(sessions_list)}
     except Exception as e:
-        log.error("arm_execute_action %s: %s", action, e)
-        return {"action": action, "executed": False, "reason": str(e)}
+        return {"sessions": [{"id": "main", "message_count": 0}], "error": str(e)}
 
-
-
-async def _ollama_plan_arm_actions(scene_desc: str, cosmos_recs: list) -> list:
-    """
-    Use local Ollama to convert a scene description into physical arm actions.
-    Returns a list of action strings from _ACTION_MAP.
-    """
-    if not scene_desc and not cosmos_recs:
-        return []
-    
-    valid_actions = list(_ACTION_MAP.keys())
-    prompt = f"""You control a 6-DOF robot arm. Given this scene, return ONLY a JSON list of 1-3 arm actions.
-
-Scene: {scene_desc or 'unknown scene'}
-Cosmos suggests: {cosmos_recs}
-
-Valid actions: {valid_actions[:20]}
-
-Return ONLY valid JSON like: ["reach", "grab", "lift"]
-Do not explain. Return only the JSON array."""
-    
-    try:
-        data = json.dumps({"model": "qwen2.5:0.5b", "prompt": prompt,
-                           "stream": False, "options": {"temperature": 0.1}}).encode()
-        req = urllib.request.Request("http://127.0.0.1:11434/api/generate",
-                                      data=data, headers={"Content-Type": "application/json"})
-        r = urllib.request.urlopen(req, timeout=12)
-        resp = json.loads(r.read())
-        text = resp.get("response", "").strip()
-        # Extract JSON array from response
-        import re
-        match = re.search(r'\[.*?\]', text, re.DOTALL)
-        if match:
-            actions = json.loads(match.group())
-            # Filter to only valid actions
-            return [a for a in actions if isinstance(a, str) and _normalize_action(a)]
-    except Exception as e:
-        log.debug("Ollama arm planner: %s", e)
-    return []
+@app.get("/skills")
+async def list_skills():
+    import re as _re
+    all_skills = skills.get_all()
+    enriched = []
+    for s in all_skills:
+        skill_dir = pathlib.Path(f"/opt/neurolinux/skills/{s['name']}")
+        skill_md = skill_dir / "SKILL.md"
+        commands = []
+        description = s.get("description", "")
+        version = s.get("version", "1.0")
+        try:
+            if skill_md.exists():
+                content = skill_md.read_text()
+                # Extract list items from "phrases:" section
+                in_phrases = False
+                for line in content.splitlines():
+                    ls = line.strip()
+                    if _re.match(r'phrases\s*:', ls, _re.IGNORECASE):
+                        in_phrases = True
+                        continue
+                    if in_phrases:
+                        if ls.startswith('-') or ls.startswith('*'):
+                            cmd = ls.lstrip('-*').strip().strip('"').strip("'")
+                            if cmd and len(cmd) < 50:
+                                commands.append(cmd)
+                        elif ls and not ls.startswith(' ') and ':' in ls:
+                            break
+                # Fallback: look for backtick items
+                if not commands:
+                    cmds = _re.findall(r'`([^`]{4,40})`', content)
+                    commands = [c for c in cmds
+                                if not c.startswith('/') and 'http' not in c
+                                and '|' not in c and '\n' not in c][:8]
+                if not description:
+                    for line in content.splitlines():
+                        line = line.strip().lstrip('#').strip()
+                        if (len(line) > 20 and
+                                not any(line.startswith(p) for p in
+                                        ('*', '-', '|', '>', 'name:', 'description:', 'version:', 'metadata:'))):
+                            description = line[:120]
+                            break
+        except Exception:
+            pass
+        enriched.append({**s, "commands": commands[:8], "description": description, "version": version})
+    return {"skills": enriched, "count": len(enriched)}
 
 
 

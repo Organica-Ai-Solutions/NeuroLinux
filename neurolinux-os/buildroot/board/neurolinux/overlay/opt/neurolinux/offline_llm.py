@@ -159,6 +159,6 @@ def get_offline_status() -> dict:
         "ollama_running": ollama_ok or ollama_installed,
         "model_ready": ollama_ok,
         "model": OLLAMA_MODEL,
-        "kb_entries": len(ROBOTICS_KB),
+        "kb_entries": len(ROBOTICS_KB), "kb_topics": list(ROBOTICS_KB.keys()),
         "pull_progress": pull_log if not ollama_ok else None,
     }
