@@ -1,0 +1,22 @@
+
+================================================================================
+                         Welcome to NeuroLinux OS
+================================================================================
+
+  System Commands:
+    neuroctl status     - View agent status
+    neuroctl agents     - List running agents  
+    neuroctl logs       - View system logs
+    neuroctl can        - CAN bus diagnostics
+
+  Quick Links:
+    Dashboard:  http://localhost:3000
+    API:        http://localhost:8000
+    Docs:       https://docs.neurolinux.ai
+
+  Hardware:
+    Camera:     rpicam-hello
+    CAN Bus:    neuroctl can status
+    GPIO:       gpioinfo
+
+================================================================================

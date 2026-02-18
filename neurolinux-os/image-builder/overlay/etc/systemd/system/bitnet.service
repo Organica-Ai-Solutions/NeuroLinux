@@ -1,0 +1,24 @@
+[Unit]
+Description=NeuroLinux BitNet Service
+Documentation=https://github.com/Organica-Ai-Solutions/NeuroLinux
+After=network.target neurolinux-core.service
+Wants=neurolinux-core.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/neurolinux
+Environment=BITNET_MODEL_PATH=/opt/neurolinux/models/bitnet
+Environment=PYTHONPATH=/opt/neurolinux
+ExecStart=/usr/bin/python3 /opt/neurolinux/bitnet_service.py
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# Resource limits for edge devices
+MemoryMax=4G
+CPUQuota=80%
+
+[Install]
+WantedBy=multi-user.target

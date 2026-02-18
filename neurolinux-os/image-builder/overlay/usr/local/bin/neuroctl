@@ -1,0 +1,1506 @@
+#!/usr/bin/env python3
+"""
+neuroctl - NeuroLinux Control CLI
+
+Unified command-line interface for managing NeuroLinux services.
+
+Usage:
+    neuroctl status              - Show all service status
+    neuroctl start <service>     - Start a service
+    neuroctl stop <service>      - Stop a service
+    neuroctl logs <service>      - View service logs
+    neuroctl llm <prompt>        - Run LLM inference
+    neuroctl voice <command>     - Send voice command
+    neuroctl vision snapshot     - Capture camera snapshot
+    neuroctl mesh nodes          - List mesh nodes
+    neuroctl mesh ping <node>    - Ping a mesh node
+"""
+
+import argparse
+import json
+import sys
+import os
+import subprocess
+from typing import Optional
+
+try:
+    import httpx
+    HTTPX_AVAILABLE = True
+except ImportError:
+    HTTPX_AVAILABLE = False
+
+# Service endpoints
+SERVICES = {
+    "bitnet": {"port": 8001, "name": "BitNet LLM"},
+    "federation": {"port": 8002, "name": "Federation"},
+    "voice": {"port": 8003, "name": "Voice"},
+    "vision": {"port": 8004, "name": "Vision"},
+    "embodiment": {"port": 8005, "name": "Embodiment"},
+    "neurostore": {"port": 8006, "name": "NeuroStore"},
+    "cognitive": {"port": 8007, "name": "Cognitive AI"},
+    "integration": {"port": 8008, "name": "Integration"},
+    "fine-tuning": {"port": 8009, "name": "Fine-Tuning"},
+    "federation-learning": {"port": 8010, "name": "Federated Learning"},
+}
+
+BASE_URL = "http://localhost"
+
+
+def colored(text: str, color: str) -> str:
+    """Add ANSI color to text"""
+    colors = {
+        "red": "\033[91m",
+        "green": "\033[92m",
+        "yellow": "\033[93m",
+        "blue": "\033[94m",
+        "cyan": "\033[96m",
+        "reset": "\033[0m",
+    }
+    return f"{colors.get(color, '')}{text}{colors['reset']}"
+
+
+def check_service(name: str, port: int) -> dict:
+    """Check if a service is running"""
+    try:
+        if HTTPX_AVAILABLE:
+            with httpx.Client(timeout=2.0) as client:
+                response = client.get(f"{BASE_URL}:{port}/health")
+                if response.status_code == 200:
+                    return {"status": "running", "data": response.json()}
+        else:
+            import urllib.request
+            req = urllib.request.urlopen(f"{BASE_URL}:{port}/health", timeout=2)
+            return {"status": "running", "data": json.loads(req.read())}
+    except:
+        pass
+    return {"status": "stopped", "data": None}
+
+
+def cmd_status(args):
+    """Show status of all services"""
+    print(colored("🧠 NeuroLinux Service Status", "cyan"))
+    print("=" * 50)
+    
+    for name, info in SERVICES.items():
+        result = check_service(name, info["port"])
+        status = result["status"]
+        
+        if status == "running":
+            status_str = colored("● Running", "green")
+        else:
+            status_str = colored("○ Stopped", "red")
+        
+        print(f"  {info['name']:20} {status_str:30} (port {info['port']})")
+    
+    print()
+
+
+def cmd_start(args):
+    """Start a service"""
+    service = args.service
+    
+    if service == "all":
+        for name in SERVICES:
+            _start_service(name)
+    elif service in SERVICES:
+        _start_service(service)
+    else:
+        print(colored(f"Unknown service: {service}", "red"))
+        print(f"Available: {', '.join(SERVICES.keys())}, all")
+        sys.exit(1)
+
+
+def _start_service(name: str):
+    """Start a single service"""
+    print(f"Starting {name}...")
+    try:
+        subprocess.run(["systemctl", "start", f"{name}.service"], check=True)
+        print(colored(f"  ✓ {name} started", "green"))
+    except subprocess.CalledProcessError:
+        print(colored(f"  ✗ Failed to start {name}", "red"))
+    except FileNotFoundError:
+        # No systemd, try direct start
+        port = SERVICES[name]["port"]
+        script = f"/opt/neurolinux/{name}_service.py"
+        if os.path.exists(script):
+            subprocess.Popen(
+                ["python3", script],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True
+            )
+            print(colored(f"  ✓ {name} started (direct)", "green"))
+        else:
+            print(colored(f"  ✗ Service script not found: {script}", "red"))
+
+
+def cmd_stop(args):
+    """Stop a service"""
+    service = args.service
+    
+    if service == "all":
+        for name in SERVICES:
+            _stop_service(name)
+    elif service in SERVICES:
+        _stop_service(service)
+    else:
+        print(colored(f"Unknown service: {service}", "red"))
+        sys.exit(1)
+
+
+def _stop_service(name: str):
+    """Stop a single service"""
+    print(f"Stopping {name}...")
+    try:
+        subprocess.run(["systemctl", "stop", f"{name}.service"], check=True)
+        print(colored(f"  ✓ {name} stopped", "green"))
+    except subprocess.CalledProcessError:
+        print(colored(f"  ✗ Failed to stop {name}", "red"))
+    except FileNotFoundError:
+        # No systemd, try pkill
+        subprocess.run(["pkill", "-f", f"{name}_service.py"], capture_output=True)
+        print(colored(f"  ✓ {name} stopped (pkill)", "green"))
+
+
+def cmd_logs(args):
+    """View service logs"""
+    service = args.service
+    
+    if service not in SERVICES:
+        print(colored(f"Unknown service: {service}", "red"))
+        sys.exit(1)
+    
+    try:
+        subprocess.run(["journalctl", "-u", f"{service}.service", "-f", "-n", "50"])
+    except FileNotFoundError:
+        print("journalctl not available. Check /tmp/{service}.log")
+
+
+def cmd_llm(args):
+    """Run LLM inference"""
+    prompt = " ".join(args.prompt)
+    max_tokens = args.max_tokens
+    
+    print(colored(f"🧠 Prompt: {prompt}", "cyan"))
+    print()
+    
+    try:
+        if HTTPX_AVAILABLE:
+            with httpx.Client(timeout=120.0) as client:
+                response = client.post(
+                    f"{BASE_URL}:8001/generate",
+                    json={"prompt": prompt, "max_tokens": max_tokens}
+                )
+                data = response.json()
+        else:
+            import urllib.request
+            req = urllib.request.Request(
+                f"{BASE_URL}:8001/generate",
+                data=json.dumps({"prompt": prompt, "max_tokens": max_tokens}).encode(),
+                headers={"Content-Type": "application/json"}
+            )
+            data = json.loads(urllib.request.urlopen(req, timeout=120).read())
+        
+        print(colored("Response:", "green"))
+        print(data.get("response", data))
+        
+    except Exception as e:
+        print(colored(f"Error: {e}", "red"))
+        print("Is the BitNet service running? Try: neuroctl start bitnet")
+        sys.exit(1)
+
+
+def cmd_voice(args):
+    """Send voice command"""
+    command = " ".join(args.command)
+    
+    print(colored(f"🎤 Command: {command}", "cyan"))
+    
+    try:
+        if HTTPX_AVAILABLE:
+            with httpx.Client(timeout=30.0) as client:
+                response = client.post(
+                    f"{BASE_URL}:8003/command",
+                    json={"text": command}
+                )
+                data = response.json()
+        else:
+            import urllib.request
+            req = urllib.request.Request(
+                f"{BASE_URL}:8003/command",
+                data=json.dumps({"text": command}).encode(),
+                headers={"Content-Type": "application/json"}
+            )
+            data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+        
+        print(colored("Response:", "green"))
+        print(data.get("response", data))
+        
+    except Exception as e:
+        print(colored(f"Error: {e}", "red"))
+        sys.exit(1)
+
+
+def cmd_vision(args):
+    """Vision commands"""
+    action = args.action
+    
+    if action == "snapshot":
+        output = args.output or "snapshot.jpg"
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8004/snapshot")
+                    with open(output, "wb") as f:
+                        f.write(response.content)
+            else:
+                import urllib.request
+                urllib.request.urlretrieve(f"{BASE_URL}:8004/snapshot", output)
+            
+            print(colored(f"✓ Snapshot saved to {output}", "green"))
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "detect":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=30.0) as client:
+                    response = client.post(f"{BASE_URL}:8004/detect")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8004/detect", method="POST")
+                data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            
+            print(colored("Detections:", "green"))
+            for det in data.get("detections", []):
+                print(f"  - {det['class_name']}: {det['confidence']:.2f}")
+            
+            if not data.get("detections"):
+                print("  (no objects detected)")
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "status":
+        result = check_service("vision", 8004)
+        if result["status"] == "running":
+            data = result["data"]
+            print(colored("Vision Service Status:", "green"))
+            print(f"  FPS: {data.get('fps', 'N/A')}")
+            print(f"  YOLO: {'Loaded' if data.get('yolo_loaded') else 'Not loaded'}")
+            print(f"  Motion: {'Enabled' if data.get('motion_enabled') else 'Disabled'}")
+        else:
+            print(colored("Vision service not running", "red"))
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: snapshot, detect, status")
+
+
+def cmd_mesh(args):
+    """Mesh network commands"""
+    action = args.action
+    
+    if action == "nodes":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8002/nodes")
+                    nodes = response.json()
+            else:
+                import urllib.request
+                nodes = json.loads(urllib.request.urlopen(f"{BASE_URL}:8002/nodes", timeout=10).read())
+            
+            print(colored("🌐 Mesh Nodes:", "cyan"))
+            if not nodes:
+                print("  (no nodes discovered)")
+            for node in nodes:
+                status = colored("●", "green") if node.get("status") == "online" else colored("○", "red")
+                print(f"  {status} {node['name']} @ {node['address']}:{node['port']}")
+                caps = ", ".join(node.get("capabilities", []))
+                if caps:
+                    print(f"      Capabilities: {caps}")
+                    
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "ping":
+        target = args.target
+        if not target:
+            print("Usage: neuroctl mesh ping <node_id>")
+            sys.exit(1)
+        
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.post(f"{BASE_URL}:8002/p2p/ping/{target}")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8002/p2p/ping/{target}", method="POST")
+                data = json.loads(urllib.request.urlopen(req, timeout=10).read())
+            
+            if data.get("status") == "success":
+                print(colored(f"✓ Ping {target}: {data['latency_ms']:.2f}ms", "green"))
+            else:
+                print(colored(f"✗ Ping failed: {data.get('message', 'unknown error')}", "red"))
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "topology":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8002/mesh/topology")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8002/mesh/topology", timeout=10).read())
+            
+            print(colored("🌐 Mesh Topology:", "cyan"))
+            print(f"  Local: {data.get('local_node', {}).get('name', 'unknown')}")
+            print(f"  Discovered: {data.get('discovered_nodes', 0)} nodes")
+            print(f"  Type: {data.get('mesh_type', 'unknown')}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: nodes, ping, topology")
+
+
+def cmd_device(args):
+    """Device embodiment commands"""
+    action = args.action
+    
+    if action == "status":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8005/status")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8005/status", timeout=10).read())
+            
+            print(colored("🤖 Device Status:", "cyan"))
+            print(f"  Device ID: {data.get('device_id', 'unknown')}")
+            print(f"  Name: {data.get('device_name', 'unknown')}")
+            print(f"  Platform: {data.get('platform', 'unknown')} ({data.get('architecture', '')})")
+            print(f"  Setup: {colored('Complete', 'green') if data.get('setup_complete') else colored('Pending', 'yellow')}")
+            print(f"  Hardware: {data.get('hardware_count', 0)} devices")
+            print(f"  Capabilities: {', '.join(data.get('capabilities', []))}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "hardware":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.post(f"{BASE_URL}:8005/hardware/detect")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8005/hardware/detect", method="POST")
+                data = json.loads(urllib.request.urlopen(req, timeout=10).read())
+            
+            print(colored(f"🔌 Detected {data.get('count', 0)} hardware devices:", "cyan"))
+            for hw in data.get("hardware", []):
+                status_color = "green" if hw.get("status") == "active" else "yellow"
+                print(f"  [{colored(hw.get('device_type', 'unknown'), 'blue')}] {hw.get('name', 'unknown')}")
+                print(f"      Path: {hw.get('device_path', 'N/A')}")
+                if hw.get('capabilities'):
+                    print(f"      Capabilities: {', '.join(hw.get('capabilities', []))}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "identity":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8005/identity")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8005/identity", timeout=10).read())
+            
+            print(colored("🆔 Device Identity:", "cyan"))
+            print(f"  ID: {data.get('device_id', 'unknown')}")
+            print(f"  Name: {data.get('device_name', 'unknown')}")
+            print(f"  Hostname: {data.get('hostname', 'unknown')}")
+            print(f"  Platform: {data.get('platform', 'unknown')}")
+            print(f"  Architecture: {data.get('architecture', 'unknown')}")
+            print(f"  Created: {data.get('created_at', 'unknown')}")
+            if data.get('location'):
+                print(f"  Location: {data.get('location')}")
+            if data.get('owner'):
+                print(f"  Owner: {data.get('owner')}")
+            if data.get('tags'):
+                print(f"  Tags: {', '.join(data.get('tags', []))}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "capabilities":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8005/capabilities")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8005/capabilities", timeout=10).read())
+            
+            print(colored("⚡ Device Capabilities:", "cyan"))
+            for cap in data.get("capabilities", []):
+                print(f"  • {cap}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "setup":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.post(f"{BASE_URL}:8005/setup/wizard")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8005/setup/wizard", method="POST")
+                data = json.loads(urllib.request.urlopen(req, timeout=10).read())
+            
+            print(colored("🧙 Setup Wizard:", "cyan"))
+            print(f"\n  Suggested name: {data.get('suggestions', {}).get('device_name', 'unknown')}")
+            print(f"  Detected capabilities: {', '.join(data.get('suggestions', {}).get('detected_capabilities', []))}")
+            print(f"  Recommended services: {', '.join(data.get('suggestions', {}).get('recommended_services', []))}")
+            print(f"\n  Hardware detected: {len(data.get('hardware', []))} devices")
+            
+            print(colored("\n  To complete setup, use the web UI or API:", "yellow"))
+            print(f"    curl -X POST http://localhost:8005/setup -d '{{\"device_name\": \"my-device\"}}'")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: status, hardware, setup, identity, capabilities")
+
+
+def cmd_cognitive(args):
+    """Cognitive AI commands - consciousness, physics, simulation, etc."""
+    action = args.action
+    
+    if action == "status":
+        result = check_service("cognitive", 8007)
+        if result["status"] == "running":
+            data = result["data"]
+            print(colored("🧠 Cognitive Service Status:", "cyan"))
+            print(f"  Version: {data.get('version', 'N/A')}")
+            print(f"  Capabilities: {', '.join(data.get('capabilities', []))}")
+        else:
+            print(colored("Cognitive service not running", "red"))
+            print("Start with: neuroctl start cognitive")
+    
+    elif action == "consciousness":
+        subaction = getattr(args, 'subaction', 'evaluate')
+        try:
+            if subaction == "evaluate":
+                context = {
+                    "knows_own_state": 0.7,
+                    "recognizes_limitations": 0.6,
+                    "monitors_performance": 0.8,
+                    "analyzes_own_thoughts": 0.65,
+                    "questions_assumptions": 0.7,
+                    "reflects_on_decisions": 0.75,
+                    "thinks_about_thinking": 0.6,
+                    "plans_cognitive_strategies": 0.55,
+                    "evaluates_reasoning": 0.7,
+                    "understands_others": 0.6,
+                    "considers_perspectives": 0.65,
+                    "empathy_level": 0.5,
+                    "past_awareness": 0.8,
+                    "present_awareness": 0.9,
+                    "future_planning": 0.7,
+                    "considers_consequences": 0.75,
+                    "applies_principles": 0.7,
+                    "weighs_values": 0.65
+                }
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(
+                            f"{BASE_URL}:8007/consciousness/evaluate",
+                            json=context
+                        )
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(
+                        f"{BASE_URL}:8007/consciousness/evaluate",
+                        data=json.dumps(context).encode(),
+                        headers={"Content-Type": "application/json"}
+                    )
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("🧠 Consciousness Evaluation:", "cyan"))
+                print(f"  Level: {colored(data['level'].upper(), 'green')}")
+                print(f"  Overall Score: {data['overall_score']}")
+                print(colored("\n  Components:", "blue"))
+                for comp, score in data['components'].items():
+                    bar = "█" * int(score * 10) + "░" * (10 - int(score * 10))
+                    print(f"    {comp:20} [{bar}] {score}")
+                
+                if data['detected_biases']:
+                    print(colored(f"\n  ⚠️  Detected Biases: {', '.join(data['detected_biases'])}", "yellow"))
+                else:
+                    print(colored("\n  ✓ No biases detected", "green"))
+                print(f"  Bias Resistance: {data['bias_resistance']}")
+                print(f"  Active Framework: {data['active_framework']}")
+                
+            elif subaction == "state":
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=10.0) as client:
+                        response = client.get(f"{BASE_URL}:8007/consciousness/state")
+                        data = response.json()
+                else:
+                    import urllib.request
+                    data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8007/consciousness/state", timeout=10).read())
+                
+                print(colored("🧠 Current Consciousness State:", "cyan"))
+                print(json.dumps(data, indent=2))
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "ethics":
+        try:
+            decision = {
+                "total_benefit": 0.8,
+                "total_harm": 0.2,
+                "people_affected": 100,
+                "duty_fulfilled": 0.7,
+                "rights_respected": 0.85,
+                "honesty": 0.9,
+                "courage": 0.7,
+                "compassion": 0.8,
+                "wisdom": 0.75,
+                "justice": 0.8,
+                "relationship_impact": 0.7,
+                "care_demonstrated": 0.75,
+                "fairness": 0.8,
+                "equality": 0.75,
+                "rights_protected": 0.85
+            }
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=30.0) as client:
+                    response = client.post(
+                        f"{BASE_URL}:8007/consciousness/ethics",
+                        json=decision
+                    )
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(
+                    f"{BASE_URL}:8007/consciousness/ethics",
+                    data=json.dumps(decision).encode(),
+                    headers={"Content-Type": "application/json"}
+                )
+                data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            
+            print(colored("⚖️  Ethical Analysis (5 Frameworks):", "cyan"))
+            for framework, analysis in data['frameworks'].items():
+                rec_color = "green" if analysis['recommendation'] == "proceed" else "yellow"
+                print(f"\n  {colored(framework.upper(), 'blue')}")
+                print(f"    {analysis['framework']}")
+                print(f"    Score: {analysis['score']:.3f}")
+                print(f"    Recommendation: {colored(analysis['recommendation'], rec_color)}")
+            
+            print(colored(f"\n  Overall Score: {data['overall_score']}", "cyan"))
+            print(f"  Consensus: {data['consensus']}")
+            rec_color = "green" if data['recommendation'] == "proceed" else "red"
+            print(f"  Final Recommendation: {colored(data['recommendation'].upper(), rec_color)}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "physics":
+        subaction = getattr(args, 'subaction', 'validate')
+        try:
+            if subaction == "validate":
+                scenario = {
+                    "domain": "classical",
+                    "initial_energy": 100.0,
+                    "final_energy": 98.0,
+                    "work_done": -2.0,
+                    "initial_momentum": [10.0, 0.0, 0.0],
+                    "final_momentum": [10.0, 0.0, 0.0],
+                    "external_impulse": [0.0, 0.0, 0.0]
+                }
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(
+                            f"{BASE_URL}:8007/physics/validate",
+                            json=scenario
+                        )
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(
+                        f"{BASE_URL}:8007/physics/validate",
+                        data=json.dumps(scenario).encode(),
+                        headers={"Content-Type": "application/json"}
+                    )
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("⚛️  Physics Validation:", "cyan"))
+                print(f"  Domain: {data['domain']}")
+                valid_color = "green" if data['is_valid'] else "red"
+                print(f"  Valid: {colored(str(data['is_valid']), valid_color)}")
+                print(f"  Confidence: {data['confidence']}")
+                print(colored("\n  Conservation Scores:", "blue"))
+                for law, score in data['conservation_scores'].items():
+                    bar = "█" * int(score * 10) + "░" * (10 - int(score * 10))
+                    print(f"    {law:15} [{bar}] {score}")
+                
+                if data['violations']:
+                    print(colored(f"\n  ⚠️  Violations: {', '.join(data['violations'])}", "yellow"))
+                    
+            elif subaction == "constants":
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=10.0) as client:
+                        response = client.get(f"{BASE_URL}:8007/physics/constants")
+                        data = response.json()
+                else:
+                    import urllib.request
+                    data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8007/physics/constants", timeout=10).read())
+                
+                print(colored("⚛️  Physics Constants:", "cyan"))
+                for const, value in data.items():
+                    print(f"  {const}: {value}")
+                    
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "simulate":
+        try:
+            params = {
+                "base_value": 100,
+                "uncertainty": 0.2,
+                "success_threshold": 0.7,
+                "risk_threshold": 80
+            }
+            iterations = getattr(args, 'iterations', 1000)
+            
+            print(colored(f"🎲 Running Monte Carlo simulation ({iterations} iterations)...", "cyan"))
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=60.0) as client:
+                    response = client.post(
+                        f"{BASE_URL}:8007/simulation/run",
+                        params={"scenario_type": "decision_making", "iterations": iterations},
+                        json=params
+                    )
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(
+                    f"{BASE_URL}:8007/simulation/run?scenario_type=decision_making&iterations={iterations}",
+                    data=json.dumps(params).encode(),
+                    headers={"Content-Type": "application/json"}
+                )
+                data = json.loads(urllib.request.urlopen(req, timeout=60).read())
+            
+            print(colored("\n📊 Simulation Results:", "cyan"))
+            print(f"  Scenario: {data['scenario_type']}")
+            print(f"  Iterations: {data['iterations']}")
+            print(f"  Success Probability: {colored(f"{data['success_probability']:.1%}", 'green' if data['success_probability'] > 0.5 else 'yellow')}")
+            
+            print(colored("\n  Outcome Statistics:", "blue"))
+            stats = data['outcome_statistics']
+            print(f"    Mean: {stats['mean']}")
+            print(f"    Std Dev: {stats['std']}")
+            print(f"    Min: {stats['min']}")
+            print(f"    Max: {stats['max']}")
+            print(f"    Median: {stats['median']}")
+            print(f"    95% CI: [{data['confidence_interval_95'][0]}, {data['confidence_interval_95'][1]}]")
+            
+            print(colored("\n  Risk Assessment:", "blue"))
+            risk = data['risk_assessment']
+            risk_color = {"low": "green", "medium": "yellow", "high": "red"}.get(risk['risk_level'], "white")
+            print(f"    Risk Level: {colored(risk['risk_level'].upper(), risk_color)}")
+            print(f"    VaR (95%): {risk['value_at_risk_95']}")
+            print(f"    CVaR (95%): {risk['conditional_var_95']}")
+            
+            print(colored("\n  Recommendations:", "blue"))
+            for rec in data['recommendations']:
+                print(f"    • {rec}")
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "executor":
+        subaction = getattr(args, 'subaction', 'create')
+        try:
+            if subaction == "create":
+                goal = getattr(args, 'goal', 'Analyze system performance and optimize')
+                strategy = getattr(args, 'strategy', 'autonomous')
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(
+                            f"{BASE_URL}:8007/executor/create",
+                            params={"goal": goal, "strategy": strategy}
+                        )
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(
+                        f"{BASE_URL}:8007/executor/create?goal={goal}&strategy={strategy}",
+                        method="POST"
+                    )
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("🤖 Autonomous Task Created:", "cyan"))
+                print(f"  Task ID: {data['task_id']}")
+                print(f"  Goal: {goal}")
+                print(f"  Strategy: {strategy}")
+                print(colored(f"\n  Run: neuroctl cognitive executor --subaction plan --task {data['task_id']}", "yellow"))
+                
+            elif subaction == "plan":
+                task_id = getattr(args, 'task', None)
+                if not task_id:
+                    print(colored("Usage: neuroctl cognitive executor --subaction plan --task <task_id>", "yellow"))
+                    return
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(f"{BASE_URL}:8007/executor/plan/{task_id}")
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(f"{BASE_URL}:8007/executor/plan/{task_id}", method="POST")
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("📋 Execution Plan:", "cyan"))
+                print(f"  Task ID: {data['task_id']}")
+                print(f"  Goal: {data['goal']}")
+                print(f"  Strategy: {data['strategy']}")
+                print(f"  Estimated Duration: {data['estimated_duration']}s")
+                print(colored("\n  Steps:", "blue"))
+                for step in data['steps']:
+                    print(f"    {step['step']}. {step['action']}: {step['description']}")
+                    
+            elif subaction == "run":
+                task_id = getattr(args, 'task', None)
+                if not task_id:
+                    print(colored("Usage: neuroctl cognitive executor --subaction run --task <task_id>", "yellow"))
+                    return
+                
+                print(colored(f"🚀 Executing task {task_id}...", "cyan"))
+                
+                for i in range(10):  # Max 10 steps
+                    if HTTPX_AVAILABLE:
+                        with httpx.Client(timeout=30.0) as client:
+                            response = client.post(f"{BASE_URL}:8007/executor/step/{task_id}")
+                            data = response.json()
+                    else:
+                        import urllib.request
+                        req = urllib.request.Request(f"{BASE_URL}:8007/executor/step/{task_id}", method="POST")
+                        data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                    
+                    if data.get('status') == 'completed':
+                        print(colored("\n✅ Task completed!", "green"))
+                        break
+                    
+                    step = data.get('step', {})
+                    print(f"  [{data['progress']}] {step.get('action', 'unknown')}: {colored('done', 'green')}")
+                    print(f"    Reflection: {data.get('reflection', '')[:80]}...")
+                    
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "safety":
+        try:
+            action_data = {
+                "harm_probability": 0.1,
+                "reversibility": 0.8,
+                "consent": True,
+                "transparency_level": 0.9,
+                "human_oversight": True
+            }
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=30.0) as client:
+                    response = client.post(
+                        f"{BASE_URL}:8007/safety/assess",
+                        json=action_data
+                    )
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(
+                    f"{BASE_URL}:8007/safety/assess",
+                    data=json.dumps(action_data).encode(),
+                    headers={"Content-Type": "application/json"}
+                )
+                data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            
+            print(colored("🛡️  Safety Assessment:", "cyan"))
+            level_colors = {"safe": "green", "caution": "yellow", "warning": "yellow", "danger": "red", "critical": "red"}
+            level_color = level_colors.get(data['safety_level'], "white")
+            print(f"  Safety Level: {colored(data['safety_level'].upper(), level_color)}")
+            print(f"  Overall Score: {data['overall_score']}")
+            print(f"  Proceed: {colored('Yes', 'green') if data['proceed'] else colored('No', 'red')}")
+            
+            print(colored("\n  Dimension Scores:", "blue"))
+            for dim, score in data['dimension_scores'].items():
+                bar = "█" * int(score * 10) + "░" * (10 - int(score * 10))
+                print(f"    {dim:20} [{bar}] {score}")
+            
+            print(colored("\n  Recommendations:", "blue"))
+            for rec in data['recommendations']:
+                print(f"    • {rec}")
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "contact":
+        subaction = getattr(args, 'subaction', 'initiate')
+        try:
+            if subaction == "initiate":
+                entity_id = f"entity_{int(time.time())}"
+                signals = {
+                    "complexity": 0.7,
+                    "intent": "peaceful",
+                    "patterns": ["mathematical", "linguistic"],
+                    "hostile_indicators": 0.1
+                }
+                
+                if HTTPX_AVAILABLE:
+                    with httpx.Client(timeout=30.0) as client:
+                        response = client.post(
+                            f"{BASE_URL}:8007/contact/initiate",
+                            params={"entity_id": entity_id, "intelligence_type": "synthetic_individual"},
+                            json=signals
+                        )
+                        data = response.json()
+                else:
+                    import urllib.request
+                    req = urllib.request.Request(
+                        f"{BASE_URL}:8007/contact/initiate?entity_id={entity_id}&intelligence_type=synthetic_individual",
+                        data=json.dumps(signals).encode(),
+                        headers={"Content-Type": "application/json"}
+                    )
+                    data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                
+                print(colored("🛸 First Contact Protocol Initiated:", "cyan"))
+                print(f"  Entity ID: {data['entity_id']}")
+                print(f"  Phase: {data['phase']}")
+                print(colored("\n  Analysis:", "blue"))
+                for key, value in data['analysis'].items():
+                    print(f"    {key}: {value}")
+                print(colored(f"\n  Recommended Approach: {data['recommended_approach']}", "green"))
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "agent":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8007/agent/skills")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8007/agent/skills", timeout=10).read())
+            
+            print(colored("🤖 Deep Agent Skills:", "cyan"))
+            for skill, info in data.items():
+                status = colored("✓", "green") if info['available'] else colored("✗", "red")
+                print(f"  {status} {skill}: {info['name']}")
+                
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: status, consciousness, ethics, physics, simulate, executor, safety, contact, agent")
+
+
+def cmd_store(args):
+    """NeuroStore package management commands"""
+    action = args.action
+    
+    if action == "list":
+        try:
+            pkg_type = getattr(args, 'type', None)
+            url = f"{BASE_URL}:8006/catalog"
+            if pkg_type:
+                url += f"?type={pkg_type}"
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=30.0) as client:
+                    response = client.get(url)
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(url, timeout=30).read())
+            
+            packages = data.get("packages", [])
+            print(colored(f"📦 NeuroStore Catalog ({len(packages)} packages):", "cyan"))
+            
+            # Group by type
+            by_type = {}
+            for pkg in packages:
+                t = pkg.get("type", "unknown")
+                if t not in by_type:
+                    by_type[t] = []
+                by_type[t].append(pkg)
+            
+            for pkg_type, pkgs in sorted(by_type.items()):
+                print(colored(f"\n  [{pkg_type.upper()}]", "blue"))
+                for pkg in pkgs:
+                    status = colored("✓", "green") if pkg.get("installed") else " "
+                    size = f"{pkg.get('size_mb', 0):.0f}MB"
+                    print(f"    {status} {pkg.get('id', 'unknown'):25} {size:>8}  {pkg.get('name', '')}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "search":
+        query = getattr(args, 'query', '')
+        if not query:
+            print(colored("Usage: neuroctl store search <query>", "yellow"))
+            return
+        
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8006/search?q={query}")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8006/search?q={query}", timeout=10).read())
+            
+            results = data.get("results", [])
+            print(colored(f"🔍 Search results for '{query}' ({len(results)} found):", "cyan"))
+            
+            for pkg in results:
+                status = colored("✓", "green") if pkg.get("installed") else " "
+                print(f"  {status} {pkg.get('id', 'unknown'):25} [{pkg.get('type', '')}] {pkg.get('name', '')}")
+                print(f"      {pkg.get('description', '')[:60]}...")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "install":
+        package_id = getattr(args, 'package', None)
+        if not package_id:
+            print(colored("Usage: neuroctl store install <package_id>", "yellow"))
+            return
+        
+        try:
+            print(colored(f"📥 Installing {package_id}...", "cyan"))
+            
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=300.0) as client:
+                    response = client.post(f"{BASE_URL}:8006/install/{package_id}")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8006/install/{package_id}", method="POST")
+                data = json.loads(urllib.request.urlopen(req, timeout=300).read())
+            
+            if data.get("status") == "success":
+                print(colored(f"✅ Installed {package_id}", "green"))
+                print(f"   Path: {data.get('install_path', 'N/A')}")
+            elif data.get("status") == "already_installed":
+                print(colored(f"ℹ️  {package_id} is already installed", "yellow"))
+            else:
+                print(colored(f"❌ Failed: {data.get('message', 'unknown error')}", "red"))
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "remove":
+        package_id = getattr(args, 'package', None)
+        if not package_id:
+            print(colored("Usage: neuroctl store remove <package_id>", "yellow"))
+            return
+        
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=30.0) as client:
+                    response = client.delete(f"{BASE_URL}:8006/uninstall/{package_id}")
+                    data = response.json()
+            else:
+                import urllib.request
+                req = urllib.request.Request(f"{BASE_URL}:8006/uninstall/{package_id}", method="DELETE")
+                data = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            
+            if data.get("status") == "success":
+                print(colored(f"🗑️  Removed {package_id}", "green"))
+            else:
+                print(colored(f"❌ Failed: {data.get('message', 'unknown error')}", "red"))
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "installed":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8006/installed")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8006/installed", timeout=10).read())
+            
+            packages = data.get("packages", [])
+            print(colored(f"📦 Installed Packages ({len(packages)}):", "cyan"))
+            
+            total_size = 0
+            for pkg in packages:
+                size = pkg.get("size_mb", 0)
+                total_size += size
+                print(f"  ✓ {pkg.get('package_id', 'unknown'):25} v{pkg.get('version', '?'):10} {size:.0f}MB")
+            
+            print(colored(f"\n  Total: {total_size:.0f}MB", "yellow"))
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "info":
+        package_id = getattr(args, 'package', None)
+        if not package_id:
+            print(colored("Usage: neuroctl store info <package_id>", "yellow"))
+            return
+        
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8006/catalog/{package_id}")
+                    if response.status_code == 404:
+                        print(colored(f"Package not found: {package_id}", "red"))
+                        return
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8006/catalog/{package_id}", timeout=10).read())
+            
+            print(colored(f"📦 {data.get('name', package_id)}", "cyan"))
+            print(f"  ID: {data.get('id', 'unknown')}")
+            print(f"  Type: {data.get('type', 'unknown')}")
+            print(f"  Version: {data.get('version', 'unknown')}")
+            print(f"  Size: {data.get('size_mb', 0):.0f}MB")
+            print(f"  License: {data.get('license', 'unknown')}")
+            print(f"  Min RAM: {data.get('min_ram_gb', 0):.1f}GB")
+            print(f"  Tags: {', '.join(data.get('tags', []))}")
+            print(f"  Description: {data.get('description', 'N/A')}")
+            
+            if data.get('installed'):
+                print(colored("  Status: INSTALLED", "green"))
+            else:
+                print(colored("  Status: Not installed", "yellow"))
+            
+            if data.get('dependencies'):
+                print(f"  Dependencies: {', '.join(data.get('dependencies', []))}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    elif action == "recommend":
+        try:
+            if HTTPX_AVAILABLE:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.get(f"{BASE_URL}:8006/recommendations?device=pi5&ram=2.0")
+                    data = response.json()
+            else:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"{BASE_URL}:8006/recommendations?device=pi5&ram=2.0", timeout=10).read())
+            
+            recs = data.get("recommendations", [])
+            print(colored(f"💡 Recommended Packages for Pi 5 ({len(recs)}):", "cyan"))
+            
+            for pkg in recs[:10]:  # Show top 10
+                status = colored("✓", "green") if pkg.get("installed") else " "
+                print(f"  {status} {pkg.get('id', 'unknown'):25} {pkg.get('name', '')}")
+            
+        except Exception as e:
+            print(colored(f"Error: {e}", "red"))
+            sys.exit(1)
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: list, search, install, remove, installed, info, recommend")
+
+
+def cmd_chat(args):
+    """Chat with LLM via integration service"""
+    message = " ".join(args.message)
+    provider = getattr(args, 'provider', None)
+    use_cognitive = getattr(args, 'cognitive', False)
+    
+    print(colored(f"💬 Message: {message}", "cyan"))
+    
+    try:
+        payload = {
+            "message": message,
+            "max_tokens": args.max_tokens,
+            "use_cognitive": use_cognitive
+        }
+        if provider:
+            payload["provider"] = provider
+        
+        if HTTPX_AVAILABLE:
+            with httpx.Client(timeout=120.0) as client:
+                response = client.post(
+                    f"{BASE_URL}:8008/chat",
+                    json=payload
+                )
+                data = response.json()
+        else:
+            import urllib.request
+            req = urllib.request.Request(
+                f"{BASE_URL}:8008/chat",
+                data=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json"}
+            )
+            data = json.loads(urllib.request.urlopen(req, timeout=120).read())
+        
+        print(colored(f"\n🤖 [{data['provider']}/{data['model']}]", "green"))
+        print("-" * 50)
+        print(data["response"])
+        print("-" * 50)
+        print(f"Tokens: {data['tokens_used']}")
+        
+        if data.get("cognitive_analysis"):
+            ca = data["cognitive_analysis"]
+            print(colored(f"\n🧠 Cognitive Analysis:", "blue"))
+            print(f"  Consciousness: {ca.get('consciousness_level', 'N/A')}")
+            print(f"  Safety: {ca.get('safety_level', 'N/A')}")
+        
+    except Exception as e:
+        print(colored(f"Error: {e}", "red"))
+        print("Is the integration service running? Try: neuroctl start integration")
+        sys.exit(1)
+
+
+def cmd_keys(args):
+    """LLM API key management"""
+    action = args.action
+    
+    # Import key manager
+    try:
+        sys.path.insert(0, "/opt/neurolinux")
+        from key_manager import LLMKeyManager, LLMProvider, KeySource
+        manager = LLMKeyManager()
+    except ImportError as e:
+        print(colored(f"Key manager not available: {e}", "red"))
+        sys.exit(1)
+    
+    if action == "list":
+        keys = manager.list_keys()
+        print(colored("🔐 LLM Key Configuration", "cyan"))
+        print("=" * 50)
+        print(f"  Subscription Tier: {colored(keys['config']['tier'].upper(), 'green')}")
+        print(f"  Hub Integration: {'Enabled' if keys['config']['hub_enabled'] else 'Disabled'}")
+        print(f"  Preferred Provider: {keys['config']['preferred_provider']}")
+        
+        print(colored("\n  Local Keys (Your Own):", "blue"))
+        if keys["local_keys"]:
+            for provider, info in keys["local_keys"].items():
+                status = colored("✓", "green") if info["is_valid"] else colored("✗", "red")
+                print(f"    {status} {provider:12} {info['masked_key']:20} (used {info['usage_count']}x, {info['tokens_used']} tokens)")
+        else:
+            print("    (none configured)")
+        
+        print(colored("\n  Hub Keys (Organica Pooled):", "blue"))
+        if keys["hub_keys"]:
+            for provider, info in keys["hub_keys"].items():
+                status = colored("✓", "green") if info["is_valid"] else colored("✗", "red")
+                print(f"    {status} {provider:12} {info['masked_key']}")
+        else:
+            print("    (none - upgrade to Pro for pooled access)")
+        
+        print(colored("\n  Local Providers (No Key Needed):", "blue"))
+        if keys["local_providers"]:
+            for provider in keys["local_providers"]:
+                print(f"    ✓ {provider}")
+        else:
+            print("    (none available)")
+    
+    elif action == "add":
+        provider = getattr(args, 'provider', None)
+        key = getattr(args, 'key', None)
+        
+        if not provider or not key:
+            print(colored("Usage: neuroctl keys add <provider> <key>", "yellow"))
+            print(f"Providers: {', '.join([p.value for p in LLMProvider])}")
+            return
+        
+        try:
+            provider_enum = LLMProvider(provider)
+            manager.add_key(provider_enum, key, KeySource.LOCAL)
+            print(colored(f"✓ Added key for {provider}", "green"))
+        except ValueError:
+            print(colored(f"Unknown provider: {provider}", "red"))
+            print(f"Available: {', '.join([p.value for p in LLMProvider])}")
+    
+    elif action == "remove":
+        provider = getattr(args, 'provider', None)
+        
+        if not provider:
+            print(colored("Usage: neuroctl keys remove <provider>", "yellow"))
+            return
+        
+        try:
+            provider_enum = LLMProvider(provider)
+            if manager.remove_key(provider_enum):
+                print(colored(f"✓ Removed key for {provider}", "green"))
+            else:
+                print(colored(f"No key found for {provider}", "yellow"))
+        except ValueError:
+            print(colored(f"Unknown provider: {provider}", "red"))
+    
+    elif action == "best":
+        provider, key = manager.get_best_provider()
+        print(colored("🎯 Best Available Provider:", "cyan"))
+        print(f"  Provider: {colored(provider.value, 'green')}")
+        if key:
+            print(f"  Key: {manager._mask_key(key)}")
+        else:
+            print(f"  Key: (local model, no key needed)")
+    
+    elif action == "usage":
+        stats = manager.get_usage_stats()
+        print(colored("📊 Token Usage Statistics", "cyan"))
+        print("=" * 50)
+        print(f"  Total Tokens: {stats['total_tokens']:,}")
+        print(colored("\n  By Provider:", "blue"))
+        for provider, tokens in stats["by_provider"].items():
+            print(f"    {provider:12} {tokens:,} tokens")
+        print(colored("\n  By Source:", "blue"))
+        print(f"    Local Keys: {stats['by_source']['local']:,}")
+        print(f"    Hub Keys:   {stats['by_source']['hub']:,}")
+    
+    elif action == "hub":
+        subaction = getattr(args, 'subaction', 'status')
+        
+        if subaction == "register":
+            token = getattr(args, 'token', None)
+            if not token:
+                print(colored("Usage: neuroctl keys hub --subaction register --token <hub_token>", "yellow"))
+                print("\nGet your token at: https://hub.neurolinux.ai/settings/api")
+                return
+            
+            import asyncio
+            result = asyncio.run(manager.register_with_hub(token))
+            if result["status"] == "success":
+                print(colored(f"✓ Device registered with NIS Hub", "green"))
+                print(f"  Device ID: {result['device_id']}")
+            else:
+                print(colored(f"✗ Registration failed: {result['message']}", "red"))
+        
+        elif subaction == "sync":
+            import asyncio
+            print("Syncing with NIS Hub...")
+            result = asyncio.run(manager.sync_with_hub())
+            if result["status"] == "success":
+                print(colored(f"✓ Synced successfully", "green"))
+                print(f"  Tier: {result['tier']}")
+                print(f"  Keys synced: {result['keys_synced']}")
+            elif result["status"] == "disabled":
+                print(colored("Hub sync not enabled. Register first:", "yellow"))
+                print("  neuroctl keys hub --subaction register --token <token>")
+            else:
+                print(colored(f"✗ Sync failed: {result['message']}", "red"))
+        
+        else:  # status
+            config = manager.get_config()
+            print(colored("🌐 NIS Hub Status", "cyan"))
+            print("=" * 50)
+            print(f"  Enabled: {'Yes' if config['hub_enabled'] else 'No'}")
+            print(f"  URL: {config['hub_url']}")
+            print(f"  Tier: {config['subscription_tier']}")
+            print(f"  Auto-sync: {'Yes' if config['auto_sync'] else 'No'}")
+    
+    elif action == "config":
+        subaction = getattr(args, 'subaction', 'show')
+        
+        if subaction == "show":
+            config = manager.get_config()
+            print(colored("⚙️  Key Manager Configuration", "cyan"))
+            print("=" * 50)
+            print(f"  Preferred Provider: {config['preferred_provider']}")
+            print(f"  Fallback Order: {' → '.join(config['fallback_order'])}")
+            print(f"  Hub Enabled: {config['hub_enabled']}")
+            print(f"  Subscription Tier: {config['subscription_tier']}")
+        
+        elif subaction == "prefer":
+            provider = getattr(args, 'provider', None)
+            if not provider:
+                print(colored("Usage: neuroctl keys config --subaction prefer --provider <provider>", "yellow"))
+                return
+            try:
+                provider_enum = LLMProvider(provider)
+                manager.set_preferred_provider(provider_enum)
+                print(colored(f"✓ Preferred provider set to {provider}", "green"))
+            except ValueError:
+                print(colored(f"Unknown provider: {provider}", "red"))
+    
+    else:
+        print(f"Unknown action: {action}")
+        print("Available: list, add, remove, best, usage, hub, config")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="NeuroLinux Control CLI",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  neuroctl status                    Show all service status
+  neuroctl start all                 Start all services
+  neuroctl llm "Hello, world"        Run LLM inference
+  neuroctl voice "what time is it"   Send voice command
+  neuroctl vision snapshot           Capture camera image
+  neuroctl mesh nodes                List mesh nodes
+  neuroctl keys list                 List configured API keys
+  neuroctl keys add openai sk-xxx    Add OpenAI API key
+        """
+    )
+    
+    subparsers = parser.add_subparsers(dest="command", help="Command")
+    
+    # status
+    subparsers.add_parser("status", help="Show service status")
+    
+    # start
+    start_parser = subparsers.add_parser("start", help="Start a service")
+    start_parser.add_argument("service", help="Service name or 'all'")
+    
+    # stop
+    stop_parser = subparsers.add_parser("stop", help="Stop a service")
+    stop_parser.add_argument("service", help="Service name or 'all'")
+    
+    # logs
+    logs_parser = subparsers.add_parser("logs", help="View service logs")
+    logs_parser.add_argument("service", help="Service name")
+    
+    # llm
+    llm_parser = subparsers.add_parser("llm", help="Run LLM inference")
+    llm_parser.add_argument("prompt", nargs="+", help="Prompt text")
+    llm_parser.add_argument("-n", "--max-tokens", type=int, default=100, help="Max tokens")
+    
+    # voice
+    voice_parser = subparsers.add_parser("voice", help="Send voice command")
+    voice_parser.add_argument("command", nargs="+", help="Command text")
+    
+    # vision
+    vision_parser = subparsers.add_parser("vision", help="Vision commands")
+    vision_parser.add_argument("action", choices=["snapshot", "detect", "status"], help="Action")
+    vision_parser.add_argument("-o", "--output", help="Output file for snapshot")
+    
+    # mesh
+    mesh_parser = subparsers.add_parser("mesh", help="Mesh network commands")
+    mesh_parser.add_argument("action", choices=["nodes", "ping", "topology"], help="Action")
+    mesh_parser.add_argument("target", nargs="?", help="Target node for ping")
+    
+    # device (embodiment)
+    device_parser = subparsers.add_parser("device", help="Device embodiment commands")
+    device_parser.add_argument("action", choices=["status", "hardware", "setup", "identity", "capabilities"], help="Action")
+    
+    # store (neurostore)
+    store_parser = subparsers.add_parser("store", help="NeuroStore package management")
+    store_parser.add_argument("action", choices=["list", "search", "install", "remove", "installed", "info", "recommend"], help="Action")
+    store_parser.add_argument("package", nargs="?", help="Package ID for install/remove/info")
+    store_parser.add_argument("--query", "-q", help="Search query")
+    store_parser.add_argument("--type", "-t", choices=["model", "agent", "tool", "extension"], help="Filter by type")
+    
+    # cognitive (AI capabilities)
+    cognitive_parser = subparsers.add_parser("cognitive", help="Cognitive AI capabilities")
+    cognitive_parser.add_argument("action", choices=["status", "consciousness", "ethics", "physics", "simulate", "executor", "safety", "contact", "agent"], help="Action")
+    cognitive_parser.add_argument("--subaction", "-s", help="Sub-action (evaluate/state for consciousness, validate/constants for physics, create/plan/run for executor)")
+    cognitive_parser.add_argument("--task", help="Task ID for executor")
+    cognitive_parser.add_argument("--goal", help="Goal for executor")
+    cognitive_parser.add_argument("--strategy", choices=["autonomous", "guided", "collaborative", "supervised"], default="autonomous", help="Execution strategy")
+    cognitive_parser.add_argument("--iterations", type=int, default=1000, help="Simulation iterations")
+    
+    # keys (LLM API key management)
+    keys_parser = subparsers.add_parser("keys", help="LLM API key management")
+    keys_parser.add_argument("action", choices=["list", "add", "remove", "best", "usage", "hub", "config"], help="Action")
+    keys_parser.add_argument("provider", nargs="?", help="Provider name (openai, anthropic, google, mistral, groq)")
+    keys_parser.add_argument("key", nargs="?", help="API key (for add action)")
+    keys_parser.add_argument("--subaction", "-s", help="Sub-action (register/sync/status for hub, show/prefer for config)")
+    keys_parser.add_argument("--token", help="Hub token for registration")
+    
+    # chat (unified LLM chat via integration service)
+    chat_parser = subparsers.add_parser("chat", help="Chat with LLM (uses integration service)")
+    chat_parser.add_argument("message", nargs="+", help="Message to send")
+    chat_parser.add_argument("-p", "--provider", help="LLM provider (openai, anthropic, etc.)")
+    chat_parser.add_argument("-n", "--max-tokens", type=int, default=500, help="Max tokens")
+    chat_parser.add_argument("-c", "--cognitive", action="store_true", help="Enable cognitive processing")
+    
+    args = parser.parse_args()
+    
+    if not args.command:
+        parser.print_help()
+        sys.exit(0)
+    
+    commands = {
+        "status": cmd_status,
+        "start": cmd_start,
+        "stop": cmd_stop,
+        "logs": cmd_logs,
+        "llm": cmd_llm,
+        "voice": cmd_voice,
+        "vision": cmd_vision,
+        "mesh": cmd_mesh,
+        "device": cmd_device,
+        "store": cmd_store,
+        "cognitive": cmd_cognitive,
+        "keys": cmd_keys,
+        "chat": cmd_chat,
+    }
+    
+    if args.command in commands:
+        commands[args.command](args)
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

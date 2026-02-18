@@ -1,0 +1,16 @@
+[Unit]
+Description=NeuroLinux Core Service
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/neurolinux
+ExecStart=/usr/bin/python3 /opt/neurolinux/neurolinux_core.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

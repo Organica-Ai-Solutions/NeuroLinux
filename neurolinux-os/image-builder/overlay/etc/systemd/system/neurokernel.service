@@ -1,0 +1,29 @@
+[Unit]
+Description=NeuroLinux Kernel - AI Agent Runtime
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=neuro
+Group=neuro
+WorkingDirectory=/opt/neurolinux
+Environment=PYTHONPATH=/opt/neurolinux
+Environment=NEUROLINUX_HOME=/opt/neurolinux
+Environment=NEUROLINUX_DATA=/var/lib/neurolinux
+ExecStart=/usr/bin/python3 -m neurokernel.main
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/neurolinux /tmp
+
+[Install]
+WantedBy=multi-user.target

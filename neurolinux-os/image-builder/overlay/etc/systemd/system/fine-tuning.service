@@ -1,0 +1,20 @@
+[Unit]
+Description=NeuroLinux Fine-Tuning Service
+After=network.target cognitive.service
+Wants=cognitive.service
+
+[Service]
+Type=simple
+User=neuro
+WorkingDirectory=/opt/neurolinux
+Environment=PYTHONPATH=/opt/neurolinux
+Environment=COGNITIVE_SERVICE_URL=http://localhost:8007
+Environment=OLLAMA_URL=http://localhost:11434
+Environment=NEUROLINUX_DATA_DIR=/opt/neurolinux/data
+Environment=NEUROLINUX_MODELS_DIR=/opt/neurolinux/models
+ExecStart=/usr/bin/python3 /opt/neurolinux/fine_tuning_service.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

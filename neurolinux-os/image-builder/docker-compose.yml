@@ -1,0 +1,68 @@
+# NeuroLinux Image Builder — Docker Compose  (v0.7.0 Full Desktop)
+# ================================================================
+# Builds a FULL DESKTOP Raspberry Pi OS image with NeuroLinux stack.
+# Stage 1: Builds NeuroHub UI (Next.js 16) on x86_64 (fast, native)
+# Stage 2: Builds the Pi OS .img.xz using QEMU arm64 chroot
+#
+# USAGE:
+#   cd NeuroLinux/neurolinux-os/image-builder
+#   bash prepare-overlay.sh        # sync latest files first
+#   docker compose up --build      # build image (~20-40 min on H100)
+#
+# OUTPUT:
+#   ./output/neurolinux-pi5-v0.7.0-YYYYMMDD.img.xz  (~3-4 GB)
+#   ./output/neurolinux-pi5-v0.7.0-YYYYMMDD.img.xz.sha256
+#
+# FLASH:
+#   scp output/*.img.xz yourpc:~/Desktop/
+#   Open Raspberry Pi Imager → Use Custom → select .img.xz → Write
+#
+# REQUIREMENTS:
+#   - Linux host (H100, Ubuntu 22.04+)
+#   - Docker with --privileged support
+#   - ~25 GB free disk (Desktop base is larger)
+#   - 8+ GB RAM recommended
+#   - Internet connection (downloads Pi OS Desktop ~1.2 GB)
+
+services:
+
+  neurolinux-builder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: neurolinux/image-builder:0.7.0
+
+    # REQUIRED: loop devices + binfmt + kpartx need privileged
+    privileged: true
+
+    environment:
+      - NEUROLINUX_VERSION=0.7.0
+
+      # ── NIS Protocol URL baked into Pi .env ──────────────────────────
+      # Change this to your PC's IP (where NIS Protocol server runs)
+      - NIS_PROTOCOL_URL=${NIS_PROTOCOL_URL:-http://192.168.1.160:8000}
+
+      # ── Cosmos / H100 URL baked into Pi .env ─────────────────────────
+      - COSMOS_REASON_URL=${COSMOS_REASON_URL:-http://192.168.1.200:8100}
+
+      # ── Optional: Override Pi OS Desktop URL (e.g. cached local copy) ─
+      # - PI_OS_URL=http://192.168.1.10:8080/raspios-desktop.img.xz
+
+    volumes:
+      # Output directory — the final .img.xz lands here
+      - ./output:/output
+      # Cache the downloaded Pi OS image between builds (saves ~1.2 GB re-download)
+      - ./cache:/tmp/neurolinux-build
+
+    # Large tmpfs — Desktop image operations need ~20 GB working space
+    tmpfs:
+      - /tmp:size=20g
+
+    # Give plenty of time (Desktop builds take 30-60 min)
+    stop_grace_period: 10m
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "5"

@@ -1,0 +1,20 @@
+[Unit]
+Description=NeuroLinux Embodiment Service
+Documentation=https://github.com/Organica-Ai-Solutions/NeuroLinux
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/neurolinux
+ExecStart=/usr/bin/python3 /opt/neurolinux/embodiment_service.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=EMBODIMENT_SERVICE_PORT=8005
+Environment=NEUROLINUX_CONFIG_DIR=/etc/neurolinux
+Environment=NEUROLINUX_DATA_DIR=/var/lib/neurolinux
+
+[Install]
+WantedBy=multi-user.target

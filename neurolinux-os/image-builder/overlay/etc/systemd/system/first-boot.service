@@ -1,0 +1,16 @@
+[Unit]
+Description=NeuroLinux First Boot Setup
+After=multi-user.target
+ConditionPathExists=/etc/neurolinux/.first-boot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/neurolinux-first-boot
+ExecStartPost=/bin/rm -f /etc/neurolinux/.first-boot
+RemainAfterExit=yes
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/tty1
+
+[Install]
+WantedBy=multi-user.target

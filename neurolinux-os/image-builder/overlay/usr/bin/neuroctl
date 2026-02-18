@@ -1,0 +1,299 @@
+#!/bin/bash
+# neuroctl - NeuroLinux Control CLI
+# Main command-line interface for NeuroLinux
+
+set -e
+
+VERSION="1.0.0"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+usage() {
+    echo -e "${CYAN}neuroctl${NC} - NeuroLinux Control CLI v${VERSION}"
+    echo ""
+    echo "Usage: neuroctl <command> [options]"
+    echo ""
+    echo "Commands:"
+    echo "  status      Show system status"
+    echo "  agents      List running agents"
+    echo "  logs        View system logs"
+    echo "  can         CAN bus management"
+    echo "  camera      Camera controls"
+    echo "  services    Manage services"
+    echo "  config      View/edit configuration"
+    echo "  setup       Run setup wizard"
+    echo "  version     Show version info"
+    echo "  help        Show this help"
+    echo ""
+    echo "Examples:"
+    echo "  neuroctl status"
+    echo "  neuroctl can setup"
+    echo "  neuroctl logs -f"
+    echo "  neuroctl agents list"
+}
+
+cmd_status() {
+    echo -e "${CYAN}=== NeuroLinux Status ===${NC}"
+    echo ""
+    
+    # System info
+    echo -e "${BLUE}System:${NC}"
+    echo "  Hostname:    $(hostname)"
+    echo "  Kernel:      $(uname -r)"
+    echo "  Uptime:      $(uptime -p 2>/dev/null || uptime)"
+    echo "  Memory:      $(free -h 2>/dev/null | awk '/^Mem:/ {print $3 "/" $2}' || echo 'N/A')"
+    echo "  Disk:        $(df -h / 2>/dev/null | awk 'NR==2 {print $3 "/" $2}' || echo 'N/A')"
+    echo "  IP:          $(hostname -I 2>/dev/null | awk '{print $1}' || echo 'N/A')"
+    echo ""
+    
+    # Services
+    echo -e "${BLUE}Services:${NC}"
+    for svc in neurokernel nis-protocol neurohub-ui can-bridge; do
+        status=$(systemctl is-active ${svc}.service 2>/dev/null || echo "inactive")
+        if [ "$status" = "active" ]; then
+            echo -e "  ${svc}:$(printf '%*s' $((20-${#svc})) '')${GREEN}running${NC}"
+        else
+            echo -e "  ${svc}:$(printf '%*s' $((20-${#svc})) '')${YELLOW}stopped${NC}"
+        fi
+    done
+    echo ""
+    
+    # Hardware
+    echo -e "${BLUE}Hardware:${NC}"
+    
+    # Camera
+    if ls /dev/video* &>/dev/null; then
+        echo -e "  Camera:           ${GREEN}detected${NC}"
+    else
+        echo -e "  Camera:           ${YELLOW}not found${NC}"
+    fi
+    
+    # CAN
+    can_type=$(grep '"interface_type"' /etc/neurolinux/can.conf 2>/dev/null | cut -d'"' -f4 || echo "none")
+    echo "  CAN Interface:    $can_type"
+    
+    # xArm (Hiwonder 1S/1.6)
+    if ls /dev/ttyUSB* &>/dev/null 2>/dev/null; then
+        echo -e "  xArm (USB):       ${GREEN}$(ls /dev/ttyUSB* 2>/dev/null | head -1)${NC}"
+    fi
+    # Arduino
+    if ls /dev/ttyACM* &>/dev/null; then
+        echo -e "  Arduino:          ${GREEN}$(ls /dev/ttyACM* | head -1)${NC}"
+    fi
+    
+    # UART
+    if [ -e /dev/serial0 ]; then
+        echo -e "  UART:             ${GREEN}/dev/serial0${NC}"
+    fi
+}
+
+cmd_agents() {
+    case "${1:-list}" in
+        list)
+            echo -e "${CYAN}=== Running Agents ===${NC}"
+            echo ""
+            # Query neurokernel for agents
+            curl -s http://localhost:8000/agents 2>/dev/null | python3 -m json.tool 2>/dev/null || \
+                echo "Neurokernel not responding. Is it running?"
+            ;;
+        start)
+            echo "Starting agent: $2"
+            curl -X POST "http://localhost:8000/agents/$2/start" 2>/dev/null || echo "Failed"
+            ;;
+        stop)
+            echo "Stopping agent: $2"
+            curl -X POST "http://localhost:8000/agents/$2/stop" 2>/dev/null || echo "Failed"
+            ;;
+        *)
+            echo "Usage: neuroctl agents [list|start|stop] [agent_name]"
+            ;;
+    esac
+}
+
+cmd_logs() {
+    local follow=""
+    local lines="50"
+    local service="neurokernel"
+    
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            -f|--follow)
+                follow="-f"
+                shift
+                ;;
+            -n|--lines)
+                lines="$2"
+                shift 2
+                ;;
+            *)
+                service="$1"
+                shift
+                ;;
+        esac
+    done
+    
+    journalctl -u "${service}.service" -n "$lines" $follow
+}
+
+cmd_services() {
+    case "${1:-status}" in
+        status)
+            systemctl status neurokernel nis-protocol neurohub-ui can-bridge 2>/dev/null || true
+            ;;
+        start)
+            sudo systemctl start "${2}.service"
+            ;;
+        stop)
+            sudo systemctl stop "${2}.service"
+            ;;
+        restart)
+            sudo systemctl restart "${2}.service"
+            ;;
+        enable)
+            sudo systemctl enable "${2}.service"
+            ;;
+        disable)
+            sudo systemctl disable "${2}.service"
+            ;;
+        *)
+            echo "Usage: neuroctl services [status|start|stop|restart|enable|disable] [service]"
+            echo "Services: neurokernel, nis-protocol, neurohub-ui, can-bridge"
+            ;;
+    esac
+}
+
+cmd_config() {
+    case "${1:-show}" in
+        show)
+            echo -e "${CYAN}=== NeuroLinux Configuration ===${NC}"
+            echo ""
+            echo -e "${BLUE}/etc/neurolinux/neurolinux.conf:${NC}"
+            cat /etc/neurolinux/neurolinux.conf 2>/dev/null || echo "Not found"
+            echo ""
+            echo -e "${BLUE}/etc/neurolinux/can.conf:${NC}"
+            cat /etc/neurolinux/can.conf 2>/dev/null || echo "Not found"
+            ;;
+        edit)
+            ${EDITOR:-nano} /etc/neurolinux/neurolinux.conf
+            ;;
+        *)
+            echo "Usage: neuroctl config [show|edit]"
+            ;;
+    esac
+}
+
+cmd_camera() {
+    case "${1:-status}" in
+        status)
+            echo -e "${CYAN}=== Camera Status ===${NC}"
+            if ls /dev/video* &>/dev/null; then
+                echo -e "Status: ${GREEN}detected${NC}"
+                ls -l /dev/video*
+                echo ""
+                v4l2-ctl --list-devices 2>/dev/null || true
+            else
+                echo -e "Status: ${YELLOW}not detected${NC}"
+            fi
+            ;;
+        test)
+            echo "Testing camera (3 seconds)..."
+            if command -v rpicam-hello &>/dev/null; then
+                rpicam-hello -t 3000
+            elif command -v libcamera-hello &>/dev/null; then
+                libcamera-hello -t 3000
+            else
+                echo "Camera tools not installed"
+            fi
+            ;;
+        snapshot)
+            local output="${2:-/tmp/snapshot.jpg}"
+            echo "Taking snapshot: $output"
+            if command -v rpicam-still &>/dev/null; then
+                rpicam-still -o "$output"
+            elif command -v libcamera-still &>/dev/null; then
+                libcamera-still -o "$output"
+            else
+                echo "Camera tools not installed"
+            fi
+            ;;
+        *)
+            echo "Usage: neuroctl camera [status|test|snapshot] [output_file]"
+            ;;
+    esac
+}
+
+cmd_version() {
+    echo -e "${CYAN}NeuroLinux${NC} v${VERSION}"
+    echo ""
+    echo "Components:"
+    echo "  neuroctl:      ${VERSION}"
+    echo "  Kernel:        $(uname -r)"
+    
+    # NIS Protocol version
+    nis_ver=$(curl -s http://localhost:8000/version 2>/dev/null | grep -o '"version":"[^"]*"' | cut -d'"' -f4 || echo "N/A")
+    echo "  NIS Protocol:  ${nis_ver}"
+    
+    echo ""
+    echo "Build: $(cat /etc/neurolinux/build-info 2>/dev/null || echo 'development')"
+}
+
+# Main dispatcher
+case "${1:-}" in
+    status)
+        cmd_status
+        ;;
+    agents)
+        shift
+        cmd_agents "$@"
+        ;;
+    logs)
+        shift
+        cmd_logs "$@"
+        ;;
+    can)
+        shift
+        # Delegate to neuroctl-can
+        if [ -x /usr/bin/neuroctl-can ]; then
+            /usr/bin/neuroctl-can "$@"
+        else
+            echo "CAN module not installed"
+        fi
+        ;;
+    camera)
+        shift
+        cmd_camera "$@"
+        ;;
+    services)
+        shift
+        cmd_services "$@"
+        ;;
+    config)
+        shift
+        cmd_config "$@"
+        ;;
+    setup)
+        if [ -x /usr/bin/neurolinux-setup ]; then
+            /usr/bin/neurolinux-setup
+        else
+            echo "Setup wizard not installed"
+        fi
+        ;;
+    version|--version|-v)
+        cmd_version
+        ;;
+    help|--help|-h|"")
+        usage
+        ;;
+    *)
+        echo -e "${RED}Unknown command: $1${NC}"
+        echo ""
+        usage
+        exit 1
+        ;;
+esac

@@ -1,0 +1,18 @@
+[Unit]
+Description=NeuroLinux Federation Service
+Documentation=https://github.com/Organica-Ai-Solutions/NeuroLinux
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/neurolinux
+ExecStart=/usr/bin/python3 /opt/neurolinux/federation_service.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=NEUROLINUX_FEDERATION_PORT=8002
+
+[Install]
+WantedBy=multi-user.target

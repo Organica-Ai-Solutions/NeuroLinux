@@ -1,0 +1,26 @@
+[Unit]
+Description=NeuroLinux Vision Service
+Documentation=https://github.com/Organica-Ai-Solutions/NeuroLinux
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/neurolinux
+ExecStart=/usr/bin/python3 /opt/neurolinux/vision_service.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Environment
+Environment=PYTHONUNBUFFERED=1
+Environment=NEUROLINUX_VISION_PORT=8004
+
+# Resource limits
+MemoryMax=512M
+CPUQuota=80%
+
+[Install]
+WantedBy=multi-user.target
