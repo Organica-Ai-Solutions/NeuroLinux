@@ -1447,7 +1447,10 @@ async def xarm_gripper(request: Request):
     body = await request.json()
     action = body.get("action", "open")
     angle = 120 if action == "open" else 0
-    ok = await arm_move_safe(6, angle, 600)
+    try:
+        ok = await asyncio.wait_for(arm_move_safe(6, angle, 600), timeout=5.0)
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=503, detail="Arm busy — try again")
     if not ok:
         raise HTTPException(status_code=500, detail="Gripper failed")
     await bus.broadcast("hardware", {"type": "xarm", "action": f"gripper_{action}"})
@@ -1465,7 +1468,6 @@ async def ep_xarm_status():
         return JSONResponse({"connected": True, "device": port, "interface": "serial"})
     return JSONResponse({"connected": False, "device": None})
 
-
 @app.post("/xarm/home")
 async def ep_xarm_home(req: Request):
     """Move arm to home position."""
@@ -1474,7 +1476,6 @@ async def ep_xarm_home(req: Request):
         await bus.broadcast("hardware", {"type": "xarm", "action": "home"})
         return JSONResponse({"ok": True, "status": "ok", "device": get_xarm_port()})
     return JSONResponse({"status": "error", "message": result.get("error", "Move failed")})
-
 
 @app.post("/xarm/stop")
 async def ep_xarm_stop(req: Request):
@@ -1498,7 +1499,6 @@ async def ep_xarm_stop(req: Request):
     except Exception as e:
         log.error("xarm_stop error: %s", e)
         return JSONResponse({"ok": True, "status": "stopped", "error": str(e)})
-
 
 @app.post("/xarm/sequence")
 async def xarm_sequence(request: Request):
@@ -1537,7 +1537,13 @@ async def offline_chat_endpoint(request: Request):
         return {"response": f"Offline model not ready. Ollama: {'installed' if status.get('ollama_installed') else 'installing'}. Try again in a few minutes.",
                 "offline": False, "status": status}
     
-    resp = await offline_chat(message, body.get("system"))
+    try:
+        resp = await asyncio.wait_for(
+            offline_chat(message, body.get("system")), timeout=60.0
+        )
+    except asyncio.TimeoutError:
+        return {"response": "Offline model timed out (60s). Try a shorter message.",
+                "offline": True, "model": status.get("model"), "timeout": True}
     return {"response": resp or "No response from offline model.", "offline": True,
             "model": status.get("model")}
 
