@@ -1892,6 +1892,86 @@ async def cookoff_cosmos_plan(request: Request):
     result = await cosmos_cookoff.cosmos.autonomous_plan(goal, observations)
     return JSONResponse({"ok": not result.get("error"), **result})
 
+
+# ── System management endpoints ───────────────────────────────────────────────
+@app.get("/system")
+async def system_info_endpoint():
+    """Full system info on-demand."""
+    return JSONResponse(sysinfo())
+
+
+@app.post("/system/docker/install")
+async def system_docker_install():
+    """Install Docker CE on the Pi via apt (runs in background)."""
+    async def _install():
+        cmds = [
+            "apt-get update -qq",
+            "apt-get install -y ca-certificates curl gnupg lsb-release",
+            "install -m 0755 -d /etc/apt/keyrings",
+            "curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg",
+            "chmod a+r /etc/apt/keyrings/docker.gpg",
+            'echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list',
+            "apt-get update -qq",
+            "apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin",
+            "systemctl enable docker",
+            "systemctl start docker",
+            "usermod -aG docker neurolinux 2>/dev/null || true",
+        ]
+        for cmd in cmds:
+            out = sh(f"sudo {cmd} 2>&1")
+            log.info(f"docker-install: {cmd[:60]} -> {out[:80]}")
+        ver = sh("docker --version 2>/dev/null") or "installed"
+        await bus.broadcast("hardware", {"type": "system", "action": "docker_installed", "status": ver})
+    asyncio.create_task(_install())
+    return JSONResponse({"ok": True, "status": "installing",
+                         "message": "Docker installation started. Check Services panel in ~60s."})
+
+
+@app.post("/system/service/start")
+async def system_service_start(request: Request):
+    """Start, restart, stop, or enable a systemd service."""
+    body = await request.json()
+    svc = body.get("service", "")
+    action = body.get("action", "start")
+    if not svc or "/" in svc or ";" in svc or "&" in svc:
+        raise HTTPException(status_code=400, detail="Invalid service name")
+    allowed = {"neurolinux-agent", "neurolinux-camera", "neurolinux-core",
+               "docker", "ollama", "redis-server", "neurohub-ui"}
+    if svc not in allowed:
+        raise HTTPException(status_code=403, detail=f"Service '{svc}' not in allowed list")
+    out = sh(f"sudo systemctl {action} {svc} 2>&1")
+    status = sh(f"systemctl is-active {svc}")
+    await bus.broadcast("hardware", {"type": "system", "action": f"service_{action}",
+                                      "service": svc, "status": status})
+    return JSONResponse({"ok": True, "service": svc, "action": action,
+                         "status": status, "output": out[:200]})
+
+
+@app.get("/system/nis/probe")
+async def system_nis_probe():
+    """Probe NIS Protocol: health, version, route count, cookoff routes."""
+    import urllib.request as _ur, json as _json
+    result: dict = {"url": NIS_URL, "reachable": False}
+    try:
+        r = _ur.urlopen(f"{NIS_URL}/health", timeout=4)
+        health = _json.loads(r.read())
+        result.update({"reachable": True, "status": health.get("status"),
+                        "version": health.get("version"),
+                        "modular_routes": health.get("modular_routes")})
+        try:
+            r2 = _ur.urlopen(f"{NIS_URL}/openapi.json", timeout=5)
+            spec = _json.loads(r2.read())
+            paths = list(spec.get("paths", {}).keys())
+            cookoff = [p for p in paths if any(k in p for k in ["cookoff", "cosmos", "vision", "robot"])]
+            result["total_routes"] = len(paths)
+            result["cookoff_routes"] = cookoff[:20]
+        except Exception:
+            pass
+    except Exception as e:
+        result["error"] = str(e)
+    return JSONResponse(result)
+
+
 # ── Dashboard UI ──────────────────────────────────────────────────────────────
 @app.get("/", response_class=HTMLResponse)
 async def dashboard_ui():

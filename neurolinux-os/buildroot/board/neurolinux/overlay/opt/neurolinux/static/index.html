@@ -380,6 +380,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
         <button class="btn" onclick="showPanel('camera');camStartStream()">📷 Start Camera</button>
         <button class="btn" onclick="showPanel('camera');runCosmosArm()">🧠 Cosmos Auto</button>
         <button class="btn btn-red btn-sm" onclick="armSendCmd({servo_id:'all',angle:0,speed:1000})">⛔ Arm Home</button>
+        <div style="border-top:1px solid var(--border);margin:2px 0"></div>
+        <button class="btn" id="dockerInstallBtn" onclick="dashDockerInstall()" style="display:none">🐳 Install Docker</button>
+        <button class="btn" id="dockerStartBtn" onclick="dashServiceAction('docker','start')" style="display:none">▶ Start Docker</button>
+        <button class="btn" onclick="dashNisProbe()">📡 Probe NIS Protocol</button>
+        <button class="btn" onclick="dashRefreshSystem()">↺ Refresh System</button>
       </div>
     </div>
 
@@ -394,24 +399,30 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
         </div>
         <div class="svc-row">
           <div class="svc-dot" id="hwCamDot" style="background:var(--muted)"></div>
-          <span class="svc-name">Pi Camera 3 (IMX708)</span>
+          <span class="svc-name">Pi Camera 3</span>
           <span class="svc-status" id="hwCamSvc">—</span>
         </div>
         <div class="svc-row">
           <div class="svc-dot" id="hwOllamaDot" style="background:var(--muted)"></div>
-          <span class="svc-name">Ollama qwen2.5:0.5b</span>
+          <span class="svc-name">Ollama</span>
           <span class="svc-status" id="hwOllamaSvc">—</span>
         </div>
+        <!-- NIS Protocol row -->
         <div class="svc-row">
           <div class="svc-dot" id="hwNisDot" style="background:var(--muted)"></div>
           <span class="svc-name">NIS Protocol</span>
-          <span class="svc-status" id="hwNisSvc">—</span>
+          <span class="svc-status" id="hwNisSvc" style="flex:1">—</span>
+          <button class="btn btn-sm" id="hwNisProbeBtn" onclick="dashNisProbe()" style="padding:1px 6px;font-size:.58rem">Probe</button>
         </div>
+        <div id="hwNisDetail" style="font-size:.6rem;color:var(--muted2);padding-left:18px;display:none"></div>
+        <!-- Docker row -->
         <div class="svc-row">
           <div class="svc-dot" id="hwDockerDot" style="background:var(--muted)"></div>
           <span class="svc-name">Docker</span>
-          <span class="svc-status" id="hwDockerSvc">—</span>
+          <span class="svc-status" id="hwDockerSvc" style="flex:1">—</span>
+          <button class="btn btn-sm" id="hwDockerActionBtn" onclick="dashDockerAction()" style="padding:1px 6px;font-size:.58rem;display:none">—</button>
         </div>
+        <div id="hwDockerMsg" style="font-size:.6rem;color:var(--muted2);padding-left:18px;display:none"></div>
       </div>
     </div>
 
@@ -1093,17 +1104,25 @@ function drawSparkline(id, data, color){
   try{ ctx.fill(); }catch(e){}
 }
 
+// Track last known docker/nis state for action buttons
+let _lastDockerSvc = '';
+
 function updateDashServices(sys){
   const el = document.getElementById('dServices');
   if(!el||!sys) return;
   const services = sys.services || {};
+  const restartable = new Set(['neurolinux-camera','neurolinux-core','docker','ollama','redis-server']);
   el.innerHTML = Object.entries(services).map(([n,s])=>{
     const color = s==='active'?'var(--green)':s==='not-installed'?'var(--muted2)':s==='inactive'?'var(--muted)':'var(--red)';
     const label = s==='not-installed'?'not installed':s;
+    const btn = restartable.has(n) && s!=='not-installed'
+      ? `<button class="btn btn-sm" onclick="dashServiceAction('${n}','${s==='active'?'restart':'start'}')" style="padding:1px 6px;font-size:.58rem;margin-left:4px">${s==='active'?'↺':'▶'}</button>`
+      : '';
     return `<div class="svc-row">
       <div class="svc-dot" style="background:${color}"></div>
       <span class="svc-name">${n}</span>
-      <span class="svc-status" style="color:${color}">${label}</span>
+      <span class="svc-status" style="color:${color};flex:1">${label}</span>
+      ${btn}
     </div>`;
   }).join('');
 
@@ -1111,7 +1130,7 @@ function updateDashServices(sys){
   const xarm = sys.xarm || {};
   const cam = sys.camera || {};
   const ollama = sys.offline_llm || {};
-  setPill('hPillXarm', xarm.detected, 'xArm '+( xarm.port||''));
+  setPill('hPillXarm', xarm.detected, 'xArm '+(xarm.port||''));
   setPill('hPillCam', cam.detected, 'Camera');
   setPill('hPillOllama', ollama.model_ready, 'Ollama');
   setPill('hPillNis', sys.nis_reachable, sys.nis_reachable?'NIS ✓':'NIS ✗');
@@ -1119,17 +1138,37 @@ function updateDashServices(sys){
   setHwRow('hwXarmDot','hwXarmSvc', xarm.detected, xarm.port||'—');
   setHwRow('hwCamDot','hwCamSvc', cam.detected, cam.type||'—');
   setHwRow('hwOllamaDot','hwOllamaSvc', ollama.model_ready, ollama.model||'—');
+
+  // NIS Protocol row
   const nisReach = sys.nis_reachable;
   const nisDot = document.getElementById('hwNisDot');
+  const nisSvc = document.getElementById('hwNisSvc');
   if(nisDot) nisDot.style.background = nisReach?'var(--green)':'var(--red)';
-  document.getElementById('hwNisSvc').textContent = nisReach ? (sys.nis_url||'—') : 'unreachable';
-  // Docker: show not-installed differently
+  if(nisSvc) nisSvc.textContent = nisReach ? (sys.nis_url||'reachable') : 'unreachable';
+
+  // Docker row
   const dockerSvc = sys.services?.docker||'';
-  const dockerOk = dockerSvc === 'active';
+  _lastDockerSvc = dockerSvc;
+  const dockerOk = dockerSvc==='active';
   const dockerEl = document.getElementById('hwDockerSvc');
   const dockerDot = document.getElementById('hwDockerDot');
-  if(dockerEl) dockerEl.textContent = dockerSvc==='not-installed'?'not installed':dockerSvc;
+  const dockerBtn = document.getElementById('hwDockerActionBtn');
+  const dockerInstallBtn = document.getElementById('dockerInstallBtn');
+  const dockerStartBtn = document.getElementById('dockerStartBtn');
+  if(dockerEl) dockerEl.textContent = dockerSvc==='not-installed'?'not installed':dockerSvc||'—';
   if(dockerDot) dockerDot.style.background = dockerOk?'var(--green)':dockerSvc==='not-installed'?'var(--muted2)':'var(--muted)';
+  if(dockerBtn){
+    if(dockerSvc==='not-installed'){
+      dockerBtn.textContent='Install'; dockerBtn.style.display='';
+    } else if(dockerSvc==='inactive'||dockerSvc==='failed'){
+      dockerBtn.textContent='Start'; dockerBtn.style.display='';
+    } else if(dockerOk){
+      dockerBtn.textContent='↺'; dockerBtn.style.display='';
+    } else { dockerBtn.style.display='none'; }
+  }
+  // Quick action buttons
+  if(dockerInstallBtn) dockerInstallBtn.style.display = dockerSvc==='not-installed'?'':'none';
+  if(dockerStartBtn)   dockerStartBtn.style.display   = (dockerSvc==='inactive'||dockerSvc==='failed')?'':'none';
 
   document.getElementById('dDisk').textContent = sys.disk?.split(' ')[2]||'—';
   document.getElementById('dDiskStr').textContent = sys.disk||'—';
@@ -1153,6 +1192,93 @@ function setHwRow(dotId, svcId, ok, label){
   const svc = document.getElementById(svcId);
   if(dot) dot.style.background = ok?'var(--green)':'var(--muted)';
   if(svc) svc.textContent = label;
+}
+
+// ── Dashboard system actions ──────────────────────────────────────────────────
+async function dashNisProbe(){
+  const nisSvc  = document.getElementById('hwNisSvc');
+  const nisDot  = document.getElementById('hwNisDot');
+  const nisDetail = document.getElementById('hwNisDetail');
+  const nisPill = document.getElementById('hPillNis');
+  if(nisSvc) nisSvc.textContent = 'probing…';
+  try{
+    const r = await fetch(BASE+'/system/nis/probe',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
+    const ok = r.reachable;
+    if(nisDot) nisDot.style.background = ok?'var(--green)':'var(--red)';
+    if(nisSvc) nisSvc.textContent = ok ? `v${r.version||'?'} · ${r.modular_routes||'?'} routes` : `unreachable`;
+    if(nisPill){ nisPill.className='pill '+(ok?'pill-green':'pill-yellow'); nisPill.querySelector('span').textContent=ok?'NIS ✓':'NIS ✗'; }
+    if(nisDetail){
+      if(ok && r.cookoff_routes?.length){
+        nisDetail.style.display='block';
+        nisDetail.innerHTML = `<b>Cookoff routes (${r.cookoff_routes.length}):</b> ${r.cookoff_routes.slice(0,6).join(', ')}${r.cookoff_routes.length>6?'…':''}`;
+      } else if(!ok){
+        nisDetail.style.display='block';
+        nisDetail.innerHTML = `<span style="color:var(--red)">${r.error||'Connection refused'}</span> — is NIS running on ${r.url}?`;
+      } else { nisDetail.style.display='none'; }
+    }
+    // Also update cookoff panel NIS dots
+    ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=ok?'var(--green)':'var(--red)';});
+    const nu=document.getElementById('nisUrlCk'); if(nu) nu.textContent=ok?`NIS v${r.version||'?'}`:'NIS ✗';
+    const st=document.getElementById('nisStatusText'); if(st) st.textContent=ok?`v${r.version} · ${r.modular_routes} routes`:'Unreachable';
+    addRecentEvent('system','📡',`NIS probe: ${ok?'healthy v'+r.version+' ('+r.modular_routes+' routes)':'unreachable — '+r.url}`,null);
+  }catch(e){
+    if(nisDot) nisDot.style.background='var(--red)';
+    if(nisSvc) nisSvc.textContent='error: '+e.message;
+    if(nisDetail){ nisDetail.style.display='block'; nisDetail.innerHTML=`<span style="color:var(--red)">${e.message}</span>`; }
+  }
+}
+
+async function dashDockerInstall(){
+  const btn = document.getElementById('dockerInstallBtn');
+  const msg = document.getElementById('hwDockerMsg');
+  if(btn){ btn.disabled=true; btn.textContent='Installing…'; }
+  if(msg){ msg.style.display='block'; msg.textContent='Installing Docker CE… this takes ~60s. Watch Services panel.'; }
+  try{
+    const r = await fetch(BASE+'/system/docker/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(10000)}).then(r=>r.json());
+    if(msg) msg.textContent = r.message||'Installation started in background.';
+    addRecentEvent('system','🐳','Docker install started — check Services in ~60s',null);
+    setTimeout(dashRefreshSystem, 65000);
+  }catch(e){
+    if(msg){ msg.style.display='block'; msg.textContent='Error: '+e.message; }
+  }finally{
+    if(btn){ btn.disabled=false; btn.textContent='🐳 Install Docker'; }
+  }
+}
+
+async function dashDockerAction(){
+  const svc = _lastDockerSvc;
+  if(svc==='not-installed'){ dashDockerInstall(); return; }
+  const action = svc==='active'?'restart':'start';
+  await dashServiceAction('docker', action);
+}
+
+async function dashServiceAction(svc, action){
+  const msg = document.getElementById('hwDockerMsg');
+  try{
+    const r = await fetch(BASE+'/system/service/start',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({service:svc, action}),
+      signal: AbortSignal.timeout(15000)
+    }).then(r=>r.json());
+    const statusColor = r.status==='active'?'var(--green)':'var(--muted)';
+    addRecentEvent('system','⚙️',`${svc} ${action}: ${r.status}`,null);
+    if(svc==='docker' && msg){
+      msg.style.display='block';
+      msg.textContent = `Docker ${action}: ${r.status}. ${r.output?.slice(0,80)||''}`;
+    }
+    // Refresh system info after 2s
+    setTimeout(dashRefreshSystem, 2000);
+  }catch(e){
+    addRecentEvent('system','❌',`${svc} ${action} failed: ${e.message}`,null);
+  }
+}
+
+async function dashRefreshSystem(){
+  try{
+    const r = await fetch(BASE+'/system',{signal:AbortSignal.timeout(6000)}).then(r=>r.json());
+    updateDashServices(r);
+    updateHeartbeat(r);
+  }catch(e){}
 }
 
 function addRecentEvent(type, icon, msg, ts){
