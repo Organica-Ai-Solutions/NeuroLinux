@@ -50,11 +50,37 @@ def close_camera():
 
 _consecutive_failures = 0
 
+_picam = None  # Direct picamera2 fallback instance
+
+
+def _try_direct_picam() -> bool:
+    """Open picamera2 directly as fallback when proxy is unavailable."""
+    global _picam, _cam_type
+    if _picam is not None:
+        return True
+    try:
+        from picamera2 import Picamera2
+        cam = Picamera2()
+        config = cam.create_still_configuration(
+            main={"size": (1280, 720), "format": "RGB888"}
+        )
+        cam.configure(config)
+        cam.start()
+        time.sleep(0.5)
+        _picam = cam
+        _cam_type = "picamera2:direct"
+        log.info("Camera: direct picamera2 fallback active")
+        return True
+    except Exception as e:
+        log.debug(f"Direct picamera2 unavailable: {e}")
+        return False
+
+
 def capture_jpeg(quality: int = 80) -> Optional[bytes]:
-    """Fetch a JPEG frame from the camera service."""
+    """Fetch a JPEG frame from the camera service, with direct picamera2 fallback."""
     global _last_frame, _cam_available, _consecutive_failures
     try:
-        r = urllib.request.urlopen(f"{CAMERA_SVC}/snapshot", timeout=10)
+        r = urllib.request.urlopen(f"{CAMERA_SVC}/snapshot", timeout=5)
         data = r.read()
         if data and len(data) > 100:
             _last_frame = data
@@ -64,22 +90,26 @@ def capture_jpeg(quality: int = 80) -> Optional[bytes]:
     except Exception as e:
         log.debug(f"Camera proxy error: {e}")
         _consecutive_failures += 1
-        # Only mark unavailable after several failures in a row
         if _consecutive_failures >= 3:
             _cam_available = False
-    
-    # Attempt service restart after sustained failures
-    if _consecutive_failures >= 5:
-        import subprocess
+
+    # Direct picamera2 fallback — NO service restart (avoids restart loop)
+    if _consecutive_failures >= 2:
         try:
-            subprocess.run(["sudo", "systemctl", "restart", "neurolinux-camera"],
-                          timeout=8, capture_output=True)
-            time.sleep(3)
-            log.info("Restarted neurolinux-camera service")
-            _consecutive_failures = 0
-            _cam_available = None
-        except Exception:
-            pass
+            import io as _io
+            if _try_direct_picam() and _picam is not None:
+                from PIL import Image
+                arr = _picam.capture_array()
+                img = Image.fromarray(arr)
+                buf = _io.BytesIO()
+                img.save(buf, format="JPEG", quality=quality)
+                data = buf.getvalue()
+                if data and len(data) > 100:
+                    _last_frame = data
+                    _consecutive_failures = 0
+                    return data
+        except Exception as e:
+            log.debug(f"Direct picamera2 capture error: {e}")
     
     # Return last good frame rather than None - camera might just be slow
     return _last_frame
