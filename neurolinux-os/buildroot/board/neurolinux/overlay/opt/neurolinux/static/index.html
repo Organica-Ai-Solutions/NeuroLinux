@@ -2517,38 +2517,44 @@ async function cookoffCosmosStatus(){
   const rl=document.getElementById('nisRouteList'); const rf=document.getElementById('nisRateFill');
   const rll=document.getElementById('nisRateLbl');
   try{
-    // Probe agent cookoff status
-    const r=await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
-    if(el) el.innerHTML=`Mode: <b>${r.mode}</b> · Frames: ${r.total_frames_analyzed} · Reasoning: ${r.total_reasoning_calls} · Actions: ${r.total_actions_executed}`;
-    // Update stats
-    const sf=document.getElementById('statFrames'); if(sf) sf.textContent=r.total_frames_analyzed||0;
-    const sr=document.getElementById('statReason'); if(sr) sr.textContent=r.total_reasoning_calls||0;
-    const sa=document.getElementById('statActions'); if(sa) sa.textContent=r.total_actions_executed||0;
-    const sv=document.getElementById('statVideoFrames'); if(sv) sv.textContent=r.video_frames||0;
-    // Probe NIS directly
-    const nis=await fetch('http://192.168.1.160:8000/health',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).catch(()=>null);
-    if(nis){
-      const nisOk=nis.status==='healthy';
-      ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=nisOk?'var(--green)':'var(--red)';});
-      if(st) st.textContent=`v${nis.version} — ${nis.modular_routes||0} routes`;
-      const nu=document.getElementById('nisUrlCk'); if(nu) nu.textContent=`NIS v${nis.version}`;
-      // Load routes from OpenAPI
-      const spec=await fetch('http://192.168.1.160:8000/openapi.json',{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>null);
-      if(spec&&rl){
-        const paths=Object.entries(spec.paths||{}).filter(([p])=>p.includes('cookoff')||p.includes('cosmos')||p.includes('vision'));
-        rl.innerHTML=paths.map(([p,v])=>{
-          const methods=Object.keys(v).filter(m=>['get','post','put','delete'].includes(m));
-          return methods.map(m=>`<div class="nis-route"><span class="nis-method">${m.toUpperCase()}</span><span>${p}</span></div>`).join('');
-        }).join('')||'<div style="color:var(--muted2)">No Cosmos routes found</div>';
-      }
-      // Rate limit indicator (estimate from last 429s)
+    // Probe cookoff pipeline status
+    const r=await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>({}));
+    if(r.mode !== undefined){
+      if(el) el.innerHTML=`Mode: <b>${r.mode}</b> · Frames: ${r.total_frames_analyzed||0} · Reasoning: ${r.total_reasoning_calls||0} · Actions: ${r.total_actions_executed||0}`;
+      const sf=document.getElementById('statFrames'); if(sf) sf.textContent=r.total_frames_analyzed||0;
+      const sr=document.getElementById('statReason'); if(sr) sr.textContent=r.total_reasoning_calls||0;
+      const sa=document.getElementById('statActions'); if(sa) sa.textContent=r.total_actions_executed||0;
+      const sv=document.getElementById('statVideoFrames'); if(sv) sv.textContent=r.video_frames||0;
       const rateOk=!r.rate_limited;
       if(rf){ rf.style.width=rateOk?'100%':'20%'; rf.className='rate-fill'+(rateOk?'':' danger'); }
       if(rll) rll.textContent=rateOk?'OK':'Limited';
+    }
+    // Probe NIS via agent (avoids CORS, uses Pi as proxy)
+    const nis=await fetch(BASE+'/system/nis/probe',{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null);
+    if(nis?.reachable){
+      const col='var(--green)';
+      ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=col;});
+      if(st) st.textContent=`v${nis.version||'?'} — ${nis.modular_routes||0} modular · ${nis.total_routes||'?'} total routes`;
+      const nu=document.getElementById('nisUrlCk'); if(nu) nu.textContent=`NIS v${nis.version||'?'}`;
+      // Populate route list from probe cookoff_routes
+      if(rl){
+        if(nis.cookoff_routes?.length){
+          rl.innerHTML=nis.cookoff_routes.map(p=>`<div class="nis-route"><span class="nis-method">GET</span><span>${p}</span></div>`).join('');
+        } else {
+          rl.innerHTML='<div style="color:var(--muted2)">No cookoff routes found — try Probe NIS</div>';
+        }
+      }
+      // Also update overview NIS card
+      const nd=document.getElementById('nisDotDash'); if(nd) nd.style.background=col;
+      const nv=document.getElementById('nisVersionDash'); if(nv) nv.textContent=`v${nis.version||'?'}`;
+      const ns2=document.getElementById('nisStatusDash'); if(ns2) ns2.textContent=`${nis.status||'healthy'}`;
+      const nr=document.getElementById('nisRoutesDash'); if(nr) nr.textContent=`${nis.total_routes||'?'} total · ${nis.modular_routes||'?'} modular`;
     } else {
-      if(st) st.textContent='NIS unreachable';
-      ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background='var(--red)';});
-      if(rl) rl.innerHTML='<div style="color:var(--red);font-size:.6rem">❌ NIS Protocol unreachable</div>';
+      const col='var(--red)';
+      ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=col;});
+      if(st) st.textContent=nis?.error?`unreachable — ${nis.error.slice(0,50)}`:'NIS unreachable';
+      if(rl) rl.innerHTML=`<div style="color:var(--red);font-size:.6rem">❌ NIS unreachable — start NIS Protocol on Windows machine (${nis?.url||'192.168.1.160:8000'})</div>`;
+      const nd=document.getElementById('nisDotDash'); if(nd) nd.style.background=col;
     }
   }catch(e){ if(el) el.textContent='Error: '+e.message; }
 }
