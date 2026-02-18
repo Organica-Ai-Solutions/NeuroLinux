@@ -234,6 +234,14 @@ class _NISChatInterfaceState extends State<NISChatInterface> {
                 label: 'Take photo',
                 onTap: () => widget.onMessage?.call('Take photo'),
               ),
+              _SuggestionChip(
+                label: 'Pick up red cube',
+                onTap: () => widget.onMessage?.call('Pick up the red cube'),
+              ),
+              _SuggestionChip(
+                label: 'Wave hello',
+                onTap: () => widget.onMessage?.call('Wave hello'),
+              ),
             ],
           ),
         ],

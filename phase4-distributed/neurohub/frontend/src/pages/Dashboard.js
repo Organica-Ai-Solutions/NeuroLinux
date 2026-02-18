@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
 import { 
   Box, 
   Grid, 
@@ -25,7 +26,9 @@ import {
   Router as RouterIcon,
   Check as CheckIcon,
   Warning as WarningIcon,
-  Error as ErrorIcon
+  Error as ErrorIcon,
+  Psychology as PsychologyIcon,
+  Devices as DevicesIcon
 } from '@mui/icons-material';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
@@ -69,10 +72,17 @@ function Dashboard() {
   const { devices } = useSelector((state) => state.devices);
   const { systemMetrics } = useSelector((state) => state.telemetry);
   const [chartData, setChartData] = useState(generateMockData(30));
+  const [cosmosStatus, setCosmosStatus] = useState({ mode: 'unknown', reason: false });
   
   useEffect(() => {
     dispatch(fetchDevices());
     dispatch(fetchSystemMetrics());
+    
+    // Fetch Cosmos stack status
+    const host = window.location.hostname || 'localhost';
+    fetch(`http://${host}:8009/status`).then(r => r.ok ? r.json() : {}).then(d => {
+      setCosmosStatus({ mode: d.mode || 'offline', reason: d.cosmos_stack?.reason?.available || false });
+    }).catch(() => setCosmosStatus({ mode: 'offline', reason: false }));
     
     // Simulate real-time data updates
     const interval = setInterval(() => {
@@ -143,6 +153,40 @@ function Dashboard() {
             icon={<RouterIcon />} 
             color="info.main" 
           />
+        </Grid>
+        
+        {/* Cosmos Cookoff Card */}
+        <Grid item xs={12} md={6}>
+          <Card sx={{ height: '100%' }}>
+            <CardHeader 
+              title="Cosmos Cookoff" 
+              subheader="Reason 2 • Predict 2.5 • Transfer 2.5"
+              avatar={
+                <Avatar sx={{ bgcolor: cosmosStatus.reason ? 'success.main' : 'grey.500' }}>
+                  <PsychologyIcon />
+                </Avatar>
+              }
+              action={
+                <Button size="small" color="primary" component={Link} to="/cosmos">
+                  Open
+                </Button>
+              }
+            />
+            <Divider />
+            <CardContent>
+              <Typography variant="body2" color="text.secondary">
+                Natural language → Cosmos Reason 2 → NIS PINN → xArm
+              </Typography>
+              <Box sx={{ mt: 2, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="caption" color={cosmosStatus.reason ? 'success.main' : 'text.secondary'}>
+                  Reason: {cosmosStatus.reason ? 'Online' : 'Offline'}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Mode: {cosmosStatus.mode}
+                </Typography>
+              </Box>
+            </CardContent>
+          </Card>
         </Grid>
         
         {/* System Performance Chart */}

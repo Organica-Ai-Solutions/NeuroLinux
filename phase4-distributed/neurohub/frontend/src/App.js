@@ -3,6 +3,7 @@ import { Routes, Route } from 'react-router-dom';
 import { Box } from '@mui/material';
 
 import Dashboard from './pages/Dashboard';
+import Cosmos from './pages/Cosmos';
 import Devices from './pages/Devices';
 import DeviceDetail from './pages/DeviceDetail';
 import Telemetry from './pages/Telemetry';
@@ -17,6 +18,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Layout />}>
           <Route index element={<Dashboard />} />
+          <Route path="cosmos" element={<Cosmos />} />
           <Route path="devices" element={<Devices />} />
           <Route path="devices/:id" element={<DeviceDetail />} />
           <Route path="telemetry" element={<Telemetry />} />

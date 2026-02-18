@@ -4,6 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../theme/neurolinux_theme.dart';
 import '../models/robot_model.dart';
 import '../widgets/nis_status_indicator.dart';
+import 'add_device_wizard.dart';
 
 class RobotSelectScreen extends StatefulWidget {
   const RobotSelectScreen({super.key});
@@ -13,7 +14,7 @@ class RobotSelectScreen extends StatefulWidget {
 }
 
 class _RobotSelectScreenState extends State<RobotSelectScreen> {
-  final List<RobotModel> _robots = RobotModel.demoRobots;
+  List<RobotModel> _robots = List.from(RobotModel.demoRobots);
   RobotModel? _selectedRobot;
   String _searchQuery = '';
 
@@ -50,7 +51,35 @@ class _RobotSelectScreenState extends State<RobotSelectScreen> {
           ),
         ),
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openAddDeviceWizard,
+        backgroundColor: NeuroLinuxTheme.primaryColor,
+        foregroundColor: Colors.black,
+        icon: const Icon(Icons.add),
+        label: const Text('Add Device'),
+      ).animate().fadeIn(delay: 600.ms).scale(begin: const Offset(0.8, 0.8)),
     );
+  }
+
+  void _openAddDeviceWizard() async {
+    final result = await Navigator.push<RobotModel>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddDeviceWizard(
+          onDeviceAdded: (device) {
+            setState(() => _robots = [..._robots, device]);
+          },
+        ),
+        fullscreenDialog: true,
+      ),
+    );
+    if (result != null && mounted) {
+      setState(() {
+        if (!_robots.any((r) => r.id == result.id)) {
+          _robots = [..._robots, result];
+        }
+      });
+    }
   }
 
   Widget _buildHeader() {
@@ -140,9 +169,18 @@ class _RobotSelectScreenState extends State<RobotSelectScreen> {
         crossAxisSpacing: 16,
         mainAxisSpacing: 16,
       ),
-      itemCount: _filteredRobots.length,
+      itemCount: _filteredRobots.length + 1,
       itemBuilder: (context, index) {
-        final robot = _filteredRobots[index];
+        if (index == 0) {
+          return _CosmosDemoCard(
+            onTap: () {
+              Navigator.pushNamed(context, '/cosmos-demo');
+            },
+          ).animate(delay: Duration(milliseconds: 100 * index))
+              .fadeIn()
+              .scale(begin: const Offset(0.9, 0.9));
+        }
+        final robot = _filteredRobots[index - 1];
         final isSelected = _selectedRobot?.id == robot.id;
         
         return _RobotCard(
@@ -198,6 +236,89 @@ class _RobotSelectScreenState extends State<RobotSelectScreen> {
         ),
       ),
     ).animate().fadeIn().slideY(begin: 0.2);
+  }
+}
+
+class _CosmosDemoCard extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _CosmosDemoCard({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              NeuroLinuxTheme.primaryColor.withOpacity(0.15),
+              NeuroLinuxTheme.secondaryColor.withOpacity(0.1),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: NeuroLinuxTheme.primaryColor.withOpacity(0.5),
+            width: 2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: NeuroLinuxTheme.primaryColor.withOpacity(0.15),
+              blurRadius: 16,
+              spreadRadius: 0,
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: NeuroLinuxTheme.primaryColor.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.psychology,
+                    color: NeuroLinuxTheme.primaryColor,
+                    size: 24,
+                  ),
+                ),
+                const Spacer(),
+                Icon(
+                  Icons.arrow_forward,
+                  color: NeuroLinuxTheme.primaryColor,
+                  size: 20,
+                ),
+              ],
+            ),
+            const Spacer(),
+            Text(
+              'Cosmos Cookoff',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: NeuroLinuxTheme.primaryColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Reason 2 • Predict • Transfer',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: NeuroLinuxTheme.textMuted,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

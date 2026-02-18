@@ -29,7 +29,8 @@ import {
   Settings as SettingsIcon,
   AccountCircle,
   Notifications as NotificationsIcon,
-  ChevronLeft as ChevronLeftIcon
+  ChevronLeft as ChevronLeftIcon,
+  Psychology as PsychologyIcon
 } from '@mui/icons-material';
 
 import { logout } from '../store/slices/authSlice';
@@ -38,6 +39,7 @@ const drawerWidth = 240;
 
 const menuItems = [
   { text: 'Dashboard', icon: <DashboardIcon />, path: '/' },
+  { text: 'Cosmos Cookoff', icon: <PsychologyIcon />, path: '/cosmos' },
   { text: 'Devices', icon: <DevicesIcon />, path: '/devices' },
   { text: 'Telemetry', icon: <TimelineIcon />, path: '/telemetry' },
   { text: 'Updates', icon: <SystemUpdateIcon />, path: '/updates' },

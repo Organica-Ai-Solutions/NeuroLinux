@@ -1,37 +1,46 @@
 # NeuroLinux Python Requirements
-# Core AI/ML packages for edge deployment
+# Pi 5 / Edge AI Embodiment Stack
+# Copyright 2025 Organica AI Solutions
 
-# Core
+# ── Core ──────────────────────────────────────────────────
 numpy>=1.24.0
 pillow>=10.0.0
+pyyaml>=6.0
 
-# Serial/Hardware
-pyserial>=3.5
+# ── Serial / Hardware ─────────────────────────────────────
+pyserial>=3.5           # xArm serial bus (LX-16A protocol)
 
-# Web/API
+# ── Web / API ─────────────────────────────────────────────
 fastapi>=0.100.0
-uvicorn>=0.23.0
+uvicorn[standard]>=0.23.0
 httpx>=0.24.0
+python-multipart>=0.0.6  # file uploads (camera snapshots)
 
-# Async
+# ── Async / Files ─────────────────────────────────────────
 aiofiles>=23.0.0
 
-# Configuration
+# ── Configuration / Validation ────────────────────────────
 pydantic>=2.0.0
 python-dotenv>=1.0.0
 toml>=0.10.0
 
-# Logging
+# ── Logging ───────────────────────────────────────────────
 structlog>=23.0.0
 
-# Optional: Vision (install separately due to size)
-# opencv-python-headless>=4.8.0
-# ultralytics>=8.0.0
+# ── Pi Camera (Raspberry Pi only) ─────────────────────────
+# Install via: pip install picamera2
+# Or: sudo apt install python3-picamera2
+picamera2>=0.3.12        # Pi Camera 2/3 native support
 
-# Optional: Audio
-# librosa>=0.10.0
-# soundfile>=0.12.0
+# ── Vision / Camera ───────────────────────────────────────
+opencv-python-headless>=4.8.0   # Frame processing, MJPEG, resize
 
-# Optional: LLM
+# ── Skills / OpenClaw ─────────────────────────────────────
+# pyyaml already included above (SKILL.md frontmatter)
+
+# ── Optional: Object Detection (YOLO) ────────────────────
+# ultralytics>=8.0.0     # uncomment for YOLO overlay (uses ~400MB)
+
+# ── Optional: LLM (not recommended on Pi, use NIS Protocol on PC) ─
 # transformers>=4.30.0
 # torch>=2.0.0

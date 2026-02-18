@@ -162,6 +162,15 @@ class RobotModel {
       capabilities: ['multi_dof_arm', 'gripper', 'camera', 'depth_camera', 'force_torque', 'vla'],
     ),
     const RobotModel(
+      id: 'xarm-1.6',
+      name: 'Hiwonder xArm 1.6',
+      type: RobotType.arm,
+      status: RobotStatus.disconnected,
+      ipAddress: 'localhost',
+      batteryLevel: 100.0,
+      capabilities: ['multi_dof_arm', 'gripper', 'vla', 'cosmos_cookoff', 'serial_usb'],
+    ),
+    const RobotModel(
       id: 'quad-001',
       name: 'Unitree Go2',
       type: RobotType.quadruped,

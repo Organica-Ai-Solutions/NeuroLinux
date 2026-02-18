@@ -214,31 +214,69 @@ def sh(cmd: str) -> str:
         return ""
 
 def get_xarm_port() -> Optional[str]:
+    """Detect xArm - supports both HID (hidraw) and serial (ttyUSB) interfaces."""
+    # HID mode: Hiwonder xArm 1S/1.6 (VID:0483 PID:5750)
+    import glob
+    for hidraw_sys in sorted(glob.glob('/sys/class/hidraw/hidraw*')):
+        try:
+            with open(os.path.join(hidraw_sys, 'device', 'uevent')) as f:
+                evt = f.read()
+            if '00000483' in evt and '00005750' in evt:
+                dev = '/dev/' + os.path.basename(hidraw_sys)
+                if os.path.exists(dev):
+                    return dev   # Return hidraw path as "port"
+        except Exception:
+            continue
+    # Serial/TTY fallback (USB-to-serial xArm models)
     devs = ["/dev/" + x for x in os.listdir("/dev")
-            if x.startswith("ttyUSB") or x.startswith("ttyACM") or x == "ttyXARM"]
+            if x.startswith("ttyUSB") or x.startswith("ttyACM")]
     return devs[0] if devs else None
 
+
 def xarm_do(servo_id, angle: float, speed: int = 500):
+    """Move xArm servo. Works with both HID and serial interfaces."""
     port = get_xarm_port()
     if not port:
-        return False, "xArm not found - plug in USB cable"
+        return False, "xArm not found - connect the USB cable"
     try:
-        from hiwonder_xarm import HiwonderXArm
-        arm = HiwonderXArm(port=port)
-        arm.connect()
-        if str(servo_id) == "all":
-            for sid in range(1, 7):
-                arm.move_servo(sid, angle, speed)
+        if "hidraw" in port:
+            # HID interface (Hiwonder xArm 1S/1.6 native mode)
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if not arm.connect():
+                return False, f"Cannot open {port}"
+            try:
+                if str(servo_id).lower() == "all":
+                    arm.move_all({i+1: angle for i in range(6)}, speed)
+                else:
+                    arm.move(int(servo_id), float(angle), speed)
+            finally:
+                arm.disconnect()
         else:
-            arm.move_servo(int(servo_id), angle, speed)
-        arm.disconnect()
+            # Serial interface (older models / USB-to-TTL adapters)
+            from hiwonder_xarm import HiwonderXArm
+            arm = HiwonderXArm(port=port)
+            arm.connect()
+            if str(servo_id).lower() == "all":
+                for sid in range(1, 7):
+                    arm.move_servo(sid, angle, speed)
+            else:
+                arm.move_servo(int(servo_id), float(angle), speed)
+            arm.disconnect()
         return True, port
     except Exception as e:
+        log.warning("xarm_do error: %s", e)
         return False, str(e)
 
 def sysinfo() -> dict:
-    usb = ["/dev/" + x for x in os.listdir("/dev")
-           if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+    import glob as _glob
+    usb = [x for x in _glob.glob('/sys/class/hidraw/hidraw*')
+           if '00000483' in open(x+'/device/uevent','r').read() if True
+           ]
+    usb = ['/dev/hidraw' + os.path.basename(x).replace('hidraw','') for x in usb]
+    if not usb:
+        usb = ["/dev/" + x for x in os.listdir("/dev")
+               if x.startswith("ttyUSB") or x.startswith("ttyACM")]
     cams = ["/dev/" + x for x in os.listdir("/dev") if x.startswith("video")]
     svcs = {}
     for s in ["neurolinux-agent", "neurolinux-core", "neurolinux-camera",
@@ -357,17 +395,24 @@ async def handle_chat(message: str, session_id: str = "main",
     if any(x in ml for x in ["wave", "hello arm", "say hi"]):
         port = get_xarm_port()
         if not port:
-            return {"response": "xArm not found — plug in USB.", "action": "xarm_wave", "ok": False}
+            return {"response": "xArm not found - connect USB cable.", "action": "xarm_wave", "ok": False}
         try:
-            from hiwonder_xarm import HiwonderXArm
-            arm = HiwonderXArm(port=port)
-            arm.connect()
-            for a in [0, 90, 30, 90, 30, 90, 0]:
-                arm.move_servo(2, a, 800)
-                time.sleep(0.4)
-            arm.disconnect()
-            await bus.broadcast("hardware", {"type": "xarm", "action": "wave"})
-            return {"response": "xArm waved hello!", "action": "xarm_wave", "ok": True, "skill": "xarm-control"}
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                arm.connect()
+                arm.wave()
+                arm.disconnect()
+            else:
+                from hiwonder_xarm import HiwonderXArm
+                arm = HiwonderXArm(port=port)
+                arm.connect()
+                for a in [0, 90, 30, 90, 30, 90, 0]:
+                    arm.move_servo(2, a, 800)
+                    time.sleep(0.4)
+                arm.disconnect()
+            await bus.broadcast("hardware", {"type": "xarm", "action": "wave", "device": port})
+            return {"response": "xArm waved hello!", "action": "xarm_wave", "ok": True, "skill": "xarm-control", "device": port}
         except Exception as e:
             return {"response": f"Wave error: {e}", "action": "xarm_wave", "ok": False}
 
@@ -417,7 +462,18 @@ async def handle_chat(message: str, session_id: str = "main",
         return {"response": msg, "action": "status", "data": d, "skill": "system-monitor"}
 
     if any(x in ml for x in ["devices", "hardware", "list"]):
-        usb = ["/dev/" + x for x in os.listdir("/dev") if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+        usb = []
+    try:
+        import glob as _g2
+        for _hr in _g2.glob('/sys/class/hidraw/hidraw*'):
+            try:
+                if '00000483' in open(_hr+'/device/uevent').read() and '00005750' in open(_hr+'/device/uevent').read():
+                    usb.append('/dev/'+os.path.basename(_hr))
+            except Exception: pass
+        if not usb:
+            usb = ["/dev/"+x for x in os.listdir("/dev") if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+    except Exception:
+        pass
         cam = get_camera_info()
         parts = (["xArm: " + usb[0]] if usb else []) + ([f"Camera: {cam['type']}"] if cam.get("available") else [])
         return {"response": "Hardware: " + (", ".join(parts) or "None detected"),
@@ -524,7 +580,18 @@ async def handle_chat(message: str, session_id: str = "main",
 # ── HTTP Routes ───────────────────────────────────────────────────────────────
 @app.get("/health")
 async def health():
-    usb = ["/dev/" + x for x in os.listdir("/dev") if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+    usb = []
+    try:
+        import glob as _g2
+        for _hr in _g2.glob('/sys/class/hidraw/hidraw*'):
+            try:
+                if '00000483' in open(_hr+'/device/uevent').read() and '00005750' in open(_hr+'/device/uevent').read():
+                    usb.append('/dev/'+os.path.basename(_hr))
+            except Exception: pass
+        if not usb:
+            usb = ["/dev/"+x for x in os.listdir("/dev") if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+    except Exception:
+        pass
     cam = get_camera_info()
     offline = get_offline_status() if OFFLINE_LLM_OK else {}
     return {
@@ -651,6 +718,62 @@ async def xarm_gripper(request: Request):
         raise HTTPException(status_code=500, detail=res)
     await bus.broadcast("hardware", {"type": "xarm", "action": f"gripper_{action}"})
     return {"status": "ok", "action": action}
+
+@app.get("/xarm/status")
+async def ep_xarm_status():
+    """Return xArm connection status."""
+    port = get_xarm_port()
+    if port and "hidraw" in port:
+        return JSONResponse({"connected": True, "device": port, "interface": "USB HID",
+                "model": "Hiwonder xArm 1.6", "vid": "0x0483", "pid": "0x5750"})
+    elif port:
+        return JSONResponse({"connected": True, "device": port, "interface": "serial"})
+    return JSONResponse({"connected": False, "device": None})
+
+
+@app.post("/xarm/home")
+async def ep_xarm_home(req: Request):
+    """Move arm to home position."""
+    port = get_xarm_port()
+    if not port:
+        return JSONResponse({"status": "error", "message": "xArm not found"})
+    try:
+        if "hidraw" in port:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            arm.connect(); arm.home(1200); arm.disconnect()
+        else:
+            ok, msg = xarm_do("all", 0, 800)
+            if not ok:
+                return JSONResponse({"status": "error", "message": msg})
+        await bus.broadcast("hardware", {"type": "xarm", "action": "home", "device": port})
+        return JSONResponse({"status": "ok", "device": port})
+    except Exception as e:
+        return JSONResponse({"status": "error", "message": str(e)})
+
+
+@app.post("/xarm/stop")
+async def ep_xarm_stop(req: Request):
+    """Stop all servos."""
+    port = get_xarm_port()
+    if not port:
+        return JSONResponse({"status": "error", "message": "xArm not found"})
+    try:
+        if "hidraw" in port:
+            import os as _os
+            fd = _os.open(port, _os.O_RDWR | _os.O_NONBLOCK)
+            for sid in range(1, 7):
+                cmd = bytes([0x55, 0x55, sid, 3, 0x09])
+                ck = (~sum(cmd[2:])) & 0xFF
+                pkt = cmd + bytes([ck]) + bytes(58)
+                _os.write(fd, pkt)
+            _os.close(fd)
+        await bus.broadcast("hardware", {"type": "xarm", "action": "stop"})
+        return JSONResponse({"status": "ok"})
+    except Exception as e:
+        return JSONResponse({"status": "error", "message": str(e)})
+
+
 
 @app.post("/xarm/sequence")
 async def xarm_sequence(request: Request):

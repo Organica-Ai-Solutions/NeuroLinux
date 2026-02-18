@@ -19,9 +19,15 @@ const getHostname = () => {
 export const API_CONFIG = {
   // Hardware APIs (neurolinux-core)
   HARDWARE_API: `http://${getHostname()}:8080`,
+
+  // Agent API (OpenClaw-style agentic microservice — primary interface)
+  AGENT_API: `http://${getHostname()}:8085`,
   
-  // AI/ML APIs (NIS Protocol Docker)
+  // AI/ML APIs (NIS Protocol Docker on PC at 192.168.1.160)
   AI_API: `http://${getHostname()}:8000`,
+  
+  // Cosmos Full Stack (Reason 2, Predict 2.5, Transfer 2.5)
+  COSMOS_API: `http://${getHostname()}:8009`,
   
   // MCP Server
   MCP_API: `http://${getHostname()}:8090`,
@@ -59,6 +65,8 @@ export const ENDPOINT_ROUTING = {
     '/research/*',
     '/reasoning/*',
     '/unified/*',
+    '/cosmos/*',
+    '/cookoff/*',
   ],
 };
 

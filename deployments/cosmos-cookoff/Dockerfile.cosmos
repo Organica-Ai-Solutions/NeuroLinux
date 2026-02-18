@@ -19,28 +19,27 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 # Copy requirements first for caching
-COPY requirements.txt /app/
+COPY deployments/cosmos-cookoff/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install Cosmos dependencies
+# Install Cosmos dependencies (optional - for GPU/Jetson)
 RUN pip install --no-cache-dir \
-    transformers>=4.36.0 \
-    accelerate>=0.20.0 \
-    torch>=2.0.0 \
-    pillow>=10.0.0 \
-    aiohttp>=3.9.0 \
-    opencv-python-headless>=4.8.0
+    aiohttp>=3.9.0
 
-# Optional: Install quantization support (for GPU)
+# Optional: Full Cosmos (uncomment for Jetson/GPU)
+# RUN pip install --no-cache-dir transformers>=4.36.0 accelerate>=0.20.0 torch>=2.0.0 pillow>=10.0.0 opencv-python-headless>=4.8.0
 # RUN pip install --no-cache-dir bitsandbytes>=0.41.0
 
-# Copy source code
+# Copy Cosmos agent source
 COPY src/agents/cosmos_agent.py /app/cosmos_agent.py
 
-# Environment variables
+# Environment variables — Full Cosmos Stack (H100)
 ENV COSMOS_AGENT_PORT=8009
 ENV PRELOAD_COSMOS=false
 ENV NIS_PROTOCOL_URL=http://localhost:8000
+ENV COSMOS_REASON_URL=http://localhost:8100
+ENV COSMOS_PREDICT_URL=http://localhost:8200
+ENV COSMOS_TRANSFER_URL=http://localhost:8300
 ENV COSMOS_QUANTIZATION=4bit
 ENV PYTHONUNBUFFERED=1
 

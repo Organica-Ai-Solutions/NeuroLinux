@@ -1,33 +1,68 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Slider } from "@/components/ui/slider"
-import { 
-  ArrowUp, ArrowDown, ArrowLeft, ArrowRight, 
-  Square, AlertTriangle, Grip, Hand,
-  Gauge, RotateCcw, Target, Zap
+import {
+  Hand, AlertTriangle, Grip, Gauge, RotateCcw,
+  Zap, ChevronUp, ChevronDown, Home, Waves,
+  Wifi, WifiOff
 } from "lucide-react"
-import { API_BASE_URL } from "@/config/api"
+
+const getAgentBase = () => {
+  if (typeof window !== "undefined") {
+    return `http://${window.location.hostname}:8085`
+  }
+  return "http://localhost:8085"
+}
+
+interface ArmStatus {
+  detected: boolean
+  port: string | null
+}
 
 export default function RoboticsPage() {
-  const [speed, setSpeed] = useState(50)
+  const [speed, setSpeed] = useState(500)
   const [status, setStatus] = useState<string>("")
-  const [canConnected, setCanConnected] = useState(false)
   const [loading, setLoading] = useState<string | null>(null)
+  const [armStatus, setArmStatus] = useState<ArmStatus>({ detected: false, port: null })
+  const [servoAngles, setServoAngles] = useState<number[]>([0, 0, 0, 0, 0, 0])
+  const [agentBase, setAgentBase] = useState("http://localhost:8085")
 
-  const sendCommand = async (message: string) => {
-    setLoading(message)
+  useEffect(() => {
+    setAgentBase(getAgentBase())
+    checkStatus()
+  }, [])
+
+  const checkStatus = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/v4/agentic/command?message=${encodeURIComponent(message)}`, {
-        method: "POST"
+      const base = getAgentBase()
+      const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout(5000) })
+      if (r.ok) {
+        const d = await r.json()
+        setArmStatus({ detected: !!d.xarm, port: d.xarm })
+      }
+    } catch {
+      setArmStatus({ detected: false, port: null })
+    }
+  }
+
+  const chatCmd = async (message: string, label: string) => {
+    setLoading(label)
+    setStatus("")
+    try {
+      const r = await fetch(`${agentBase}/agent/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+        signal: AbortSignal.timeout(15000),
       })
-      const data = await res.json()
-      setStatus(data.response || data.message || JSON.stringify(data))
-      if (message.includes("can")) {
-        setCanConnected(data.success && data.connected !== false)
+      const d = await r.json()
+      setStatus(d.response ?? JSON.stringify(d))
+      if (d.action?.includes("xarm") || d.action?.includes("gripper")) {
+        setArmStatus((prev) => ({ ...prev, detected: d.ok !== false }))
       }
     } catch (e) {
       setStatus(`Error: ${e}`)
@@ -36,80 +71,152 @@ export default function RoboticsPage() {
     }
   }
 
+  const moveServo = async (servoId: number, angle: number) => {
+    const label = `servo${servoId}`
+    setLoading(label)
+    try {
+      const r = await fetch(`${agentBase}/xarm/move`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ servo_id: servoId, angle, speed }),
+        signal: AbortSignal.timeout(10000),
+      })
+      const d = await r.json()
+      if (d.status === "ok") {
+        const newAngles = [...servoAngles]
+        newAngles[servoId - 1] = angle
+        setServoAngles(newAngles)
+        setStatus(`Servo ${servoId} moved to ${angle}° at speed ${speed}`)
+      } else {
+        setStatus(`Error: ${d.detail ?? JSON.stringify(d)}`)
+      }
+    } catch (e) {
+      setStatus(`Connection error: ${e}`)
+    } finally {
+      setLoading(null)
+    }
+  }
+
+  const runSequence = async (steps: { servo: number; angle: number; delay?: number }[]) => {
+    setLoading("sequence")
+    try {
+      const r = await fetch(`${agentBase}/xarm/sequence`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ steps: steps.map((s) => ({ ...s, speed })) }),
+        signal: AbortSignal.timeout(20000),
+      })
+      const d = await r.json()
+      setStatus(`Sequence: ${d.steps_executed ?? 0} steps executed.`)
+    } catch (e) {
+      setStatus(`Sequence error: ${e}`)
+    } finally {
+      setLoading(null)
+    }
+  }
+
+  const isLoading = loading !== null
+
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Robotics Control</h2>
-          <p className="text-muted-foreground">Control motors, arm, and gripper</p>
+          <p className="text-muted-foreground">
+            Direct xArm control via NeuroLinux Agent API (port 8085)
+          </p>
         </div>
-        <Badge variant={canConnected ? "default" : "secondary"}>
-          {canConnected ? "CAN Connected" : "CAN Disconnected"}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge
+            variant={armStatus.detected ? "default" : "secondary"}
+            className="flex items-center gap-1"
+          >
+            {armStatus.detected ? (
+              <><Wifi className="h-3 w-3" /> xArm: {armStatus.port}</>
+            ) : (
+              <><WifiOff className="h-3 w-3" /> xArm: Not detected</>
+            )}
+          </Badge>
+          <Button variant="outline" size="sm" onClick={checkStatus}>
+            <RotateCcw className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
-      {/* Status Display */}
+      {/* Status */}
       {status && (
         <Card>
           <CardContent className="pt-4">
-            <pre className="text-sm whitespace-pre-wrap">{status}</pre>
+            <p className="text-sm whitespace-pre-wrap font-mono">{status}</p>
           </CardContent>
         </Card>
       )}
 
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* Movement Control */}
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {/* Quick Actions */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Target className="h-5 w-5" />
-              Movement Control
+              <Zap className="h-5 w-5" />
+              Quick Actions
             </CardTitle>
-            <CardDescription>Control robot movement direction</CardDescription>
+            <CardDescription>One-tap arm commands</CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-3 gap-2 max-w-[200px] mx-auto">
-              <div />
-              <Button 
-                size="lg" 
-                onClick={() => sendCommand("move forward")}
-                disabled={loading !== null}
-              >
-                <ArrowUp className="h-6 w-6" />
-              </Button>
-              <div />
-              <Button 
-                size="lg" 
-                onClick={() => sendCommand("turn left")}
-                disabled={loading !== null}
-              >
-                <ArrowLeft className="h-6 w-6" />
-              </Button>
-              <Button 
-                size="lg" 
-                variant="destructive"
-                onClick={() => sendCommand("motor stop")}
-                disabled={loading !== null}
-              >
-                <Square className="h-6 w-6" />
-              </Button>
-              <Button 
-                size="lg" 
-                onClick={() => sendCommand("turn right")}
-                disabled={loading !== null}
-              >
-                <ArrowRight className="h-6 w-6" />
-              </Button>
-              <div />
-              <Button 
-                size="lg" 
-                onClick={() => sendCommand("move backward")}
-                disabled={loading !== null}
-              >
-                <ArrowDown className="h-6 w-6" />
-              </Button>
-              <div />
-            </div>
+          <CardContent className="grid grid-cols-2 gap-2">
+            <Button
+              onClick={() => chatCmd("xarm home", "home")}
+              disabled={isLoading}
+              variant="outline"
+              className="flex items-center gap-1"
+            >
+              <Home className="h-4 w-4" />
+              Home
+            </Button>
+            <Button
+              onClick={() => chatCmd("wave", "wave")}
+              disabled={isLoading}
+              variant="outline"
+              className="flex items-center gap-1"
+            >
+              <Waves className="h-4 w-4" />
+              Wave
+            </Button>
+            <Button
+              onClick={() => chatCmd("open gripper", "open")}
+              disabled={isLoading}
+              variant="outline"
+              className="flex items-center gap-1"
+            >
+              <Grip className="h-4 w-4" />
+              Open
+            </Button>
+            <Button
+              onClick={() => chatCmd("close gripper", "close")}
+              disabled={isLoading}
+              className="flex items-center gap-1"
+            >
+              <Hand className="h-4 w-4" />
+              Grab
+            </Button>
+            <Button
+              onClick={() => chatCmd("lift", "lift")}
+              disabled={isLoading}
+              variant="outline"
+              className="flex items-center gap-1"
+            >
+              <ChevronUp className="h-4 w-4" />
+              Lift
+            </Button>
+            <Button
+              onClick={() => chatCmd("lower", "lower")}
+              disabled={isLoading}
+              variant="outline"
+              className="flex items-center gap-1"
+            >
+              <ChevronDown className="h-4 w-4" />
+              Lower
+            </Button>
           </CardContent>
         </Card>
 
@@ -120,101 +227,154 @@ export default function RoboticsPage() {
               <Gauge className="h-5 w-5" />
               Speed Control
             </CardTitle>
-            <CardDescription>Adjust motor speed (0-255)</CardDescription>
+            <CardDescription>Servo speed (100–1000ms)</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center gap-4">
               <Slider
                 value={[speed]}
                 onValueChange={(v) => setSpeed(v[0])}
-                max={255}
-                step={1}
+                min={100}
+                max={1000}
+                step={50}
                 className="flex-1"
               />
-              <span className="w-12 text-right font-mono">{speed}</span>
+              <span className="w-14 text-right font-mono text-sm">{speed}ms</span>
             </div>
-            <Button 
-              className="w-full"
-              onClick={() => sendCommand(`set speed ${speed}`)}
-              disabled={loading !== null}
-            >
-              Set Speed
-            </Button>
+            <div className="flex gap-2">
+              {[200, 500, 800].map((s) => (
+                <Button
+                  key={s}
+                  size="sm"
+                  variant={speed === s ? "default" : "outline"}
+                  onClick={() => setSpeed(s)}
+                  className="flex-1 text-xs"
+                >
+                  {s === 200 ? "Fast" : s === 500 ? "Normal" : "Slow"}
+                </Button>
+              ))}
+            </div>
           </CardContent>
         </Card>
 
-        {/* Gripper Control */}
+        {/* Sequences */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Hand className="h-5 w-5" />
-              Gripper Control
+              <Waves className="h-5 w-5" />
+              Sequences
             </CardTitle>
-            <CardDescription>Open and close the gripper</CardDescription>
+            <CardDescription>Multi-step arm routines</CardDescription>
           </CardHeader>
-          <CardContent className="flex gap-4">
-            <Button 
-              className="flex-1"
+          <CardContent className="space-y-2">
+            <Button
+              className="w-full"
               variant="outline"
-              onClick={() => sendCommand("open gripper")}
-              disabled={loading !== null}
+              disabled={isLoading}
+              onClick={() =>
+                runSequence([
+                  { servo: 1, angle: 45 },
+                  { servo: 2, angle: 90 },
+                  { servo: 3, angle: 45 },
+                  { servo: 4, angle: 0 },
+                  { servo: 5, angle: 0 },
+                  { servo: 6, angle: 90 },
+                ])
+              }
             >
-              <Grip className="h-4 w-4 mr-2" />
-              Open
+              Pick Position
             </Button>
-            <Button 
-              className="flex-1"
-              onClick={() => sendCommand("close gripper")}
-              disabled={loading !== null}
-            >
-              <Hand className="h-4 w-4 mr-2" />
-              Close
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* Emergency & CAN */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Zap className="h-5 w-5" />
-              System Control
-            </CardTitle>
-            <CardDescription>CAN bus and emergency controls</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex gap-4">
-              <Button 
-                variant="outline"
-                className="flex-1"
-                onClick={() => sendCommand("connect can")}
-                disabled={loading !== null}
-              >
-                <RotateCcw className="h-4 w-4 mr-2" />
-                Connect CAN
-              </Button>
-              <Button 
-                variant="outline"
-                className="flex-1"
-                onClick={() => sendCommand("can status")}
-                disabled={loading !== null}
-              >
-                CAN Status
-              </Button>
-            </div>
-            <Button 
-              variant="destructive"
+            <Button
               className="w-full"
-              size="lg"
-              onClick={() => sendCommand("emergency stop")}
-              disabled={loading !== null}
+              variant="outline"
+              disabled={isLoading}
+              onClick={() =>
+                runSequence([
+                  { servo: 6, angle: 0 },
+                  { servo: 3, angle: 90, delay: 0.5 },
+                  { servo: 1, angle: 90, delay: 0.5 },
+                  { servo: 6, angle: 90, delay: 0.5 },
+                ])
+              }
             >
-              <AlertTriangle className="h-5 w-5 mr-2" />
-              EMERGENCY STOP
+              Grab and Lift
+            </Button>
+            <Button
+              className="w-full"
+              variant="outline"
+              disabled={isLoading}
+              onClick={() =>
+                runSequence([
+                  { servo: 2, angle: 90, delay: 0.4 },
+                  { servo: 2, angle: 30, delay: 0.4 },
+                  { servo: 2, angle: 90, delay: 0.4 },
+                  { servo: 2, angle: 30, delay: 0.4 },
+                  { servo: 2, angle: 0, delay: 0.4 },
+                ])
+              }
+            >
+              Wave Sequence
             </Button>
           </CardContent>
         </Card>
       </div>
+
+      {/* Individual Servo Control */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Individual Servo Control</CardTitle>
+          <CardDescription>
+            Fine-tune each of the 6 servos (0°–180°)
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map((id) => {
+              const labels = ["Base Rotate", "Shoulder", "Elbow", "Wrist Pitch", "Wrist Roll", "Gripper"]
+              return (
+                <div key={id} className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium">Servo {id} — {labels[id - 1]}</span>
+                    <span className="font-mono text-muted-foreground">{servoAngles[id - 1]}°</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <Slider
+                      value={[servoAngles[id - 1]]}
+                      onValueChange={(v) => {
+                        const a = [...servoAngles]; a[id - 1] = v[0]; setServoAngles(a)
+                      }}
+                      max={180}
+                      step={5}
+                      className="flex-1"
+                      disabled={isLoading}
+                    />
+                    <Button
+                      size="sm"
+                      disabled={isLoading}
+                      onClick={() => moveServo(id, servoAngles[id - 1])}
+                      className="w-12 text-xs"
+                    >
+                      {loading === `servo${id}` ? "..." : "Go"}
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Emergency Stop */}
+      <Button
+        variant="destructive"
+        size="lg"
+        className="w-full"
+        onClick={() => chatCmd("xarm home", "emergency")}
+        disabled={isLoading}
+      >
+        <AlertTriangle className="h-5 w-5 mr-2" />
+        EMERGENCY STOP (Return to Home)
+      </Button>
     </div>
   )
 }

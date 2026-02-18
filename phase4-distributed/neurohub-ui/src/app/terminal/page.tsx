@@ -30,9 +30,9 @@ export default function TerminalPage() {
   const [command, setCommand] = useState("")
   const [loading, setLoading] = useState(false)
   const [history, setHistory] = useState([
-    { type: 'system', text: 'NeuroLinux Terminal v0.5.1' },
+    { type: 'system', text: 'NeuroLinux Terminal v0.5.2' },
     { type: 'system', text: 'Connected to Agentic AI OS with Audit Logging' },
-    { type: 'system', text: 'Type commands or natural language. Try: "help", "system status", "list agents"' },
+    { type: 'system', text: 'Type commands or natural language. Try: "help", "system status", "Pick up the red cube"' },
   ])
   const [commandHistory, setCommandHistory] = useState<string[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
@@ -206,6 +206,9 @@ export default function TerminalPage() {
                 'system status',
                 'list services',
                 'list agents',
+                'Pick up the red cube',
+                'Wave hello',
+                'Return home',
                 'temperature',
                 'cpu usage',
                 'memory usage',

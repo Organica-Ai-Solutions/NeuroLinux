@@ -78,6 +78,10 @@ cmd_status() {
     can_type=$(grep '"interface_type"' /etc/neurolinux/can.conf 2>/dev/null | cut -d'"' -f4 || echo "none")
     echo "  CAN Interface:    $can_type"
     
+    # xArm (Hiwonder 1S/1.6)
+    if ls /dev/ttyUSB* &>/dev/null 2>/dev/null; then
+        echo -e "  xArm (USB):       ${GREEN}$(ls /dev/ttyUSB* 2>/dev/null | head -1)${NC}"
+    fi
     # Arduino
     if ls /dev/ttyACM* &>/dev/null; then
         echo -e "  Arduino:          ${GREEN}$(ls /dev/ttyACM* | head -1)${NC}"

@@ -710,6 +710,34 @@ class NeuroLinuxCore:
                 pass
                 
         return status
+
+    def _detect_serial_robot_ports(self) -> List[str]:
+        """Detect USB serial ports that may be Hiwonder xArm (ttyUSB*) or similar."""
+        ports = []
+        for i in range(4):
+            p = f"/dev/ttyUSB{i}"
+            if os.path.exists(p):
+                ports.append(p)
+        # Also check ttyACM for some USB-serial adapters
+        for i in range(4):
+            p = f"/dev/ttyACM{i}"
+            if os.path.exists(p) and p not in ports:
+                ports.append(p)
+        return sorted(ports)
+
+    def get_xarm_status(self) -> dict:
+        """Get Hiwonder xArm (1S / 1.6) status - detects USB serial ports."""
+        ports = self._detect_serial_robot_ports()
+        primary = ports[0] if ports else None
+        return {
+            "detected": len(ports) > 0,
+            "connected": primary is not None,
+            "port": primary,
+            "ports": ports,
+            "model": "xArm 1.6" if primary else None,
+            "supported_models": ["xArm 1S", "xArm 1.6"],
+            "protocol": "LX-16A serial bus",
+        }
         
     async def shutdown(self):
         """Shutdown all subsystems"""
@@ -803,6 +831,85 @@ async def can_disconnect():
         await core.can_manager.disconnect()
         core.can_connected = False
     return {"connected": False}
+
+
+@app.get("/v4/xarm/status")
+async def xarm_status():
+    """Hiwonder xArm (1S / 1.6) status - USB serial detection"""
+    return core.get_xarm_status()
+
+
+@app.get("/v4/xarm/ports")
+async def xarm_ports():
+    """List serial ports that may be xArm (for connection)"""
+    return {"ports": core._detect_serial_robot_ports()}
+
+
+@app.post("/v4/xarm/move")
+async def xarm_move(request: Request):
+    """Move xArm servo(s). Body: {servo_id, angle, speed, port (optional)}"""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+
+    servo_id = body.get("servo_id", "all")
+    angle    = float(body.get("angle", 0))
+    speed    = int(body.get("speed", 500))
+    port     = body.get("port")
+
+    # Try to find xArm port if not provided
+    if not port:
+        xarm_status = core.get_xarm_status()
+        port = xarm_status.get("port")
+        if not port:
+            raise HTTPException(status_code=404, detail="xArm not detected — plug in USB")
+
+    try:
+        import sys, os
+        sys.path.insert(0, "/opt/neurolinux/drivers")
+        from hiwonder_xarm import HiwonderXArm
+        arm = HiwonderXArm(port=port)
+        arm.connect()
+        if servo_id == "all":
+            for sid in range(1, 7):
+                arm.move_servo(sid, angle, speed)
+        else:
+            arm.move_servo(int(servo_id), angle, speed)
+        arm.disconnect()
+        return {"status": "ok", "servo_id": servo_id, "angle": angle, "speed": speed, "port": port}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"xArm move failed: {e}")
+
+
+@app.post("/v4/xarm/gripper")
+async def xarm_gripper(request: Request):
+    """Open or close gripper. Body: {action: 'open'|'close', port (optional)}"""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+
+    action = body.get("action", "open")
+    port   = body.get("port")
+    angle  = 90 if action == "open" else 0
+
+    if not port:
+        port = core.get_xarm_status().get("port")
+        if not port:
+            raise HTTPException(status_code=404, detail="xArm not detected")
+
+    try:
+        import sys
+        sys.path.insert(0, "/opt/neurolinux/drivers")
+        from hiwonder_xarm import HiwonderXArm
+        arm = HiwonderXArm(port=port)
+        arm.connect()
+        arm.move_servo(6, angle, 500)
+        arm.disconnect()
+        return {"status": "ok", "action": action, "angle": angle}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Gripper failed: {e}")
 
 
 @app.get("/v4/camera/status")
@@ -914,13 +1021,14 @@ async def get_agents():
 
 @app.get("/v4/devices")
 async def get_devices():
-    """Get connected devices"""
+    """Get connected devices including local host and attached robots (xArm)"""
     hostname = subprocess.getoutput("hostname")
     ip = subprocess.getoutput("hostname -I | awk '{print $1}'").strip()
     
     metrics = core.get_system_metrics()
+    xarm = core.get_xarm_status()
     
-    return [{
+    devices = [{
         "id": "local-1",
         "name": hostname,
         "platform": "raspberrypi5",
@@ -934,6 +1042,22 @@ async def get_devices():
             "temperature": metrics["temperature"]
         }
     }]
+    
+    # Add Hiwonder xArm if detected on USB serial
+    if xarm["detected"]:
+        devices.append({
+            "id": "xarm-1",
+            "name": "Hiwonder xArm 1.6",
+            "platform": "robot_arm",
+            "status": "online" if xarm["port"] else "detected",
+            "ip": ip,
+            "port": xarm["port"],
+            "model": "xArm 1.6",
+            "capabilities": ["6dof", "gripper", "serial_bus"],
+            "lastSeen": datetime.now().isoformat(),
+        })
+    
+    return devices
 
 
 @app.get("/v4/dashboard/complete")

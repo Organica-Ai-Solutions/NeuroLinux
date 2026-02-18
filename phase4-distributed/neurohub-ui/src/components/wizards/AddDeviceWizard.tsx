@@ -34,6 +34,7 @@ interface DiscoveredDevice {
 const deviceTypes = [
   { id: 'raspberrypi', name: 'Raspberry Pi', icon: '🍓', description: 'Pi 4, Pi 5, Zero 2W' },
   { id: 'jetson', name: 'NVIDIA Jetson', icon: '🟢', description: 'Orin Nano, Xavier NX' },
+  { id: 'xarm', name: 'Hiwonder xArm', icon: '🤖', description: 'xArm 1S, xArm 1.6 (USB serial)' },
   { id: 'x86', name: 'x86-64 PC', icon: '🖥️', description: 'Intel/AMD systems' },
   { id: 'custom', name: 'Custom Device', icon: '⚙️', description: 'Other Linux devices' }
 ]

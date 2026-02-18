@@ -378,4 +378,101 @@ class NISProtocolService {
       ],
     );
   }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  //  OpenClaw Bridge Methods
+  // ──────────────────────────────────────────────────────────────────────────
+
+  /// Invoke any NIS Protocol tool via the OpenClaw bridge.
+  Future<Map<String, dynamic>> callOpenClawTool(
+    String tool,
+    Map<String, dynamic> args,
+  ) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/openclaw/invoke'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'tool': tool, 'args': args}),
+      );
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+      return {'status': 'error', 'detail': 'HTTP ${response.statusCode}'};
+    } catch (e) {
+      return {'status': 'error', 'detail': e.toString()};
+    }
+  }
+
+  /// Get a Cosmos robot action plan for a natural language query.
+  Future<Map<String, dynamic>> cosmosRobotPlan(
+    String query, {
+    Map<String, dynamic>? robotState,
+    String? imageBase64,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        'query': query,
+        if (robotState != null) 'robot_state': robotState,
+        if (imageBase64 != null) 'image_base64': imageBase64,
+      };
+      final response = await http.post(
+        Uri.parse('$baseUrl/cookoff/robot-plan'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(body),
+      );
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+      return {'error': 'HTTP ${response.statusCode}'};
+    } catch (e) {
+      return {'error': e.toString()};
+    }
+  }
+
+  /// Send a chat message to NIS Protocol LLM.
+  Future<String> chat(String message, {String userId = 'flutter'}) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/chat/simple'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'message': message, 'user_id': userId}),
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        return data['response'] as String? ??
+            data['message'] as String? ??
+            'No response';
+      }
+      return 'Error ${response.statusCode}';
+    } catch (e) {
+      return 'NIS Protocol offline: $e';
+    }
+  }
+
+  /// Get OpenClaw bridge status (which capabilities are live).
+  Future<Map<String, dynamic>> getOpenClawStatus() async {
+    try {
+      final response = await http.get(Uri.parse('$baseUrl/openclaw/status'));
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+      return {'status': 'error'};
+    } catch (e) {
+      return {'status': 'offline', 'error': e.toString()};
+    }
+  }
+
+  /// List available OpenClaw-compatible skills.
+  Future<List<Map<String, dynamic>>> getSkills() async {
+    try {
+      final response = await http.get(Uri.parse('$baseUrl/v4/skills'));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        return List<Map<String, dynamic>>.from(data['skills'] ?? []);
+      }
+      return [];
+    } catch (e) {
+      return [];
+    }
+  }
 }

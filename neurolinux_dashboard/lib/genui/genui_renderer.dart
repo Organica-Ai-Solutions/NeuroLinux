@@ -72,6 +72,8 @@ class GenUIRenderer extends StatelessWidget {
         return NISStatusIndicator(robot: robot);
       case 'chat_interface':
         return NISChatInterface(messages: chatMessages, onMessage: onChatMessage);
+      case 'cosmos_demo':
+        return CosmosDemoInterface(onExecuteCommand: onChatMessage);
       case 'slider':
         return _GenUISlider(
           label: component.label,

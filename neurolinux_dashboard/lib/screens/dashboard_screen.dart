@@ -76,15 +76,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ));
     });
 
-    // Simulate NIS Protocol response
-    Future.delayed(const Duration(milliseconds: 500), () {
-      final response = _processCommand(message);
+    // Route cosmos/pick/place commands to NIS Protocol Cosmos plan
+    final lower = message.toLowerCase();
+    final isCosmosCommand = _robot.capabilities.contains('cosmos_cookoff') &&
+        (lower.contains('pick') ||
+            lower.contains('place') ||
+            lower.contains('grab') ||
+            lower.contains('move arm') ||
+            lower.contains('stack') ||
+            lower.contains('sort'));
+
+    if (isCosmosCommand) {
+      _nisService.cosmosRobotPlan(message).then((result) {
+        if (mounted) {
+          final actions = result['action_recommendations'] as List? ?? [];
+          final plan = actions.isNotEmpty
+              ? actions.map((a) => '• $a').join('\n')
+              : 'No plan generated.';
+          setState(() {
+            _chatMessages.add(ChatMessage(
+              content: '**Cosmos Plan:**\n$plan',
+              isUser: false,
+              timestamp: DateTime.now(),
+              action: 'cosmos.plan',
+            ));
+          });
+        }
+      });
+      return;
+    }
+
+    // For other commands try NIS Protocol chat, then local fallback
+    _nisService.chat(message).then((nisResponse) {
+      if (!mounted) return;
+      final isOffline = nisResponse.startsWith('NIS Protocol offline');
+      final fallbackResult = _processCommand(message);
       setState(() {
         _chatMessages.add(ChatMessage(
-          content: response['message'] as String,
+          content: isOffline ? fallbackResult['message'] as String : nisResponse,
           isUser: false,
           timestamp: DateTime.now(),
-          action: response['action'] as String?,
+          action: isOffline ? fallbackResult['action'] as String? : null,
         ));
       });
     });
@@ -174,6 +206,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
       actions: [
+        if (_robot.type == RobotType.arm)
+          IconButton(
+            icon: const Icon(Icons.psychology),
+            tooltip: 'Cosmos Cookoff',
+            onPressed: () => Navigator.pushNamed(context, '/cosmos-demo'),
+            color: NeuroLinuxTheme.primaryColor,
+          ),
         IconButton(
           icon: const Icon(Icons.settings),
           onPressed: () {

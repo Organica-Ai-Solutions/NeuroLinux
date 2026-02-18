@@ -1,11 +1,7 @@
-# NeuroLinux Agents Package
 """
-Modular AI agents for NeuroLinux edge runtime.
-
-Each agent can be deployed independently:
-- vision_agent: Object detection with YOLO
-- voice_agent: Speech recognition with Whisper
-- reasoning_agent: LLM inference with Transformers
+NeuroLinux Agents — Cosmos Cookoff and Edge AI
 """
 
-__version__ = "0.5.0"
+from .cosmos_agent import app as cosmos_app
+
+__all__ = ["cosmos_app"]

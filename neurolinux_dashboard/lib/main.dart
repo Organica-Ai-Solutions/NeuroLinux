@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'screens/dashboard_screen.dart';
 import 'screens/robot_select_screen.dart';
+import 'screens/cosmos_demo_screen.dart';
+import 'screens/add_device_wizard.dart';
 import 'theme/neurolinux_theme.dart';
 
 void main() {
@@ -27,6 +29,8 @@ class NeuroLinuxApp extends StatelessWidget {
       routes: {
         '/': (context) => const RobotSelectScreen(),
         '/dashboard': (context) => const DashboardScreen(),
+        '/cosmos-demo': (context) => const CosmosDemoScreen(),
+        '/add-device': (context) => const AddDeviceWizard(),
       },
     );
   }

@@ -217,21 +217,35 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,
       </div>
     </div>
     <!-- xArm -->
-    <div id="panelArm" style="display:none;flex:1;overflow:hidden">
-      <div class="arm-panel">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-          <button class="btn primary" onclick="armAll(0)">🏠 Home All</button>
-          <button class="btn" onclick="armSeq('wave')">👋 Wave</button>
-          <button class="btn" onclick="armSeq('pick')">📦 Pick Pos</button>
-          <button class="btn" onclick="armSeq('grab')">🤏 Grab+Lift</button>
-          <button class="btn danger" onclick="armAll(0,200)">⛔ STOP</button>
+    <div id="panelArm" style="display:none;flex:1;overflow:hidden;flex-direction:column">
+      <div class="arm-panel" style="flex:1;overflow-y:auto;padding:12px">
+        <!-- Status bar -->
+        <div id="armStatusBar" style="display:flex;align-items:center;gap:8px;margin-bottom:12px;padding:8px 12px;background:var(--surface2);border-radius:6px;border:1px solid var(--border)">
+          <div id="armDot" style="width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0"></div>
+          <span id="armStatusText" style="font-size:.75rem;color:var(--muted)">Checking xArm...</span>
+          <button onclick="refreshArmStatus()" style="margin-left:auto;font-size:.65rem;padding:3px 8px;background:none;border:1px solid var(--border);border-radius:4px;color:var(--muted);cursor:pointer">↺</button>
         </div>
-        <div style="margin-bottom:12px;display:flex;align-items:center;gap:10px">
-          <span style="font-size:.75rem;color:var(--muted)">Speed:</span>
-          <input type="range" min="100" max="1000" step="50" value="500" id="armSpeed" style="flex:1;accent-color:var(--accent)">
-          <span id="armSpeedLbl" style="font-size:.75rem;width:50px;font-family:monospace">500ms</span>
+        <!-- Quick actions -->
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+          <button class="btn primary" onclick="armHome()">🏠 Home</button>
+          <button class="btn" onclick="armChat('wave')">👋 Wave</button>
+          <button class="btn" onclick="armGrip('open')">✋ Open</button>
+          <button class="btn" onclick="armGrip('close')">✊ Close</button>
+          <button class="btn" onclick="armPickSeq()">📦 Pick</button>
+          <button class="btn danger" onclick="armStop()">⛔ Stop</button>
         </div>
-        <div id="servoCtrl"></div>
+        <!-- Speed + Servo sliders -->
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <span style="font-size:.72rem;color:var(--muted);white-space:nowrap">⚡ Speed</span>
+          <input type="range" min="100" max="2000" step="50" value="800" id="armSpeed"
+            style="flex:1;accent-color:var(--accent)"
+            oninput="document.getElementById('armSpeedLbl').textContent=this.value+'ms'">
+          <span id="armSpeedLbl" style="font-size:.72rem;width:55px;font-family:monospace;text-align:right">800ms</span>
+        </div>
+        <!-- Per-servo sliders (built by JS) -->
+        <div id="servoCtrl" style="display:flex;flex-direction:column;gap:8px"></div>
+        <!-- Arm log -->
+        <div id="armLog" style="margin-top:12px;font-family:monospace;font-size:.7rem;color:var(--muted);min-height:40px;max-height:120px;overflow-y:auto;padding:6px;background:var(--surface2);border-radius:4px;border:1px solid var(--border)">Ready</div>
       </div>
     </div>
     <!-- Events -->
@@ -597,20 +611,166 @@ async function armMove(sid,angle){
     body:JSON.stringify({servo_id:sid,angle,speed:spd}),signal:AbortSignal.timeout(10000)});}
   catch(e){console.error('xArm:',e);}
 }
-async function armAll(angle,speed=500){
-  try{await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({servo_id:'all',angle,speed}),signal:AbortSignal.timeout(10000)});}
-  catch(e){console.error(e);}
+async // ── xArm HID Control ────────────────────────────────────────────────────────
+const SERVO_LABELS = ['Base','Shoulder','Elbow','Wrist Pitch','Wrist Roll','Gripper'];
+const servoAngles  = [0, 0, 0, 0, 0, 0];
+let _armConnected  = false;
+
+function armLog(msg){
+  const el = document.getElementById('armLog');
+  if(!el) return;
+  el.textContent = new Date().toLocaleTimeString() + ' ' + msg;
 }
+
+function buildServoSliders(){
+  const ctrl = document.getElementById('servoCtrl');
+  if(!ctrl || ctrl.children.length > 0) return;
+  SERVO_LABELS.forEach((label, i) => {
+    const sid = i + 1;
+    const isGrip = sid === 6;
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)';
+    row.innerHTML = `
+      <span style="font-size:.68rem;width:80px;color:var(--muted);flex-shrink:0">${sid}. ${label}</span>
+      <input type="range" min="0" max="240" step="1" value="${servoAngles[i]}" id="s${sid}"
+        style="flex:1;accent-color:${isGrip ? '#f59e0b' : 'var(--accent)'}"
+        oninput="servoSliderMove(${sid}, this.value)">
+      <span id="slbl${sid}" style="font-size:.7rem;width:38px;font-family:monospace;text-align:right">${servoAngles[i]}°</span>
+      <button onclick="armSendServo(${sid})" style="font-size:.65rem;padding:3px 8px;background:var(--accent);border:none;border-radius:4px;color:#fff;cursor:pointer">Go</button>`;
+    ctrl.appendChild(row);
+  });
+}
+
+function servoSliderMove(sid, val){
+  servoAngles[sid-1] = +val;
+  const lbl = document.getElementById('slbl'+sid);
+  if(lbl) lbl.textContent = val + '°';
+}
+
+async function armSendServo(sid){
+  const angle = servoAngles[sid-1];
+  const speed = +document.getElementById('armSpeed').value;
+  armLog(`Moving servo ${sid} → ${angle}°`);
+  try{
+    const r = await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({servo_id:sid, angle, speed}), signal:AbortSignal.timeout(8000)});
+    const d = await r.json();
+    armLog(`Servo ${sid} → ${angle}° ${d.status==='ok'?'✓':'✗ '+JSON.stringify(d)}`);
+  } catch(e){ armLog('Error: '+e.message); }
+}
+
+async function armHome(){
+  armLog('Moving to home...');
+  try{
+    const r = await fetch(BASE+'/xarm/home',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:'{}', signal:AbortSignal.timeout(10000)});
+    const d = await r.json();
+    // Reset sliders
+    for(let i=0;i<6;i++){
+      servoAngles[i]=0;
+      const sl=document.getElementById('s'+(i+1)); if(sl) sl.value=0;
+      const lb=document.getElementById('slbl'+(i+1)); if(lb) lb.textContent='0°';
+    }
+    armLog('Home ✓ ' + (d.device||''));
+  } catch(e){ armLog('Home error: '+e.message); }
+}
+
+async function armGrip(action){
+  armLog(`Gripper → ${action}`);
+  try{
+    const r = await fetch(BASE+'/xarm/gripper',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action}), signal:AbortSignal.timeout(6000)});
+    const d = await r.json();
+    // Update gripper slider
+    const gripAngle = action==='close' ? 0 : 120;
+    servoAngles[5] = gripAngle;
+    const sl = document.getElementById('s6'); if(sl) sl.value = gripAngle;
+    const lb = document.getElementById('slbl6'); if(lb) lb.textContent = gripAngle+'°';
+    armLog(`Gripper ${action} ✓`);
+  } catch(e){ armLog('Gripper error: '+e.message); }
+}
+
+async function armStop(){
+  armLog('STOP');
+  try{
+    await fetch(BASE+'/xarm/stop',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:'{}', signal:AbortSignal.timeout(5000)});
+    armLog('Stopped ✓');
+  } catch(e){ armLog('Stop error: '+e.message); }
+}
+
+async function armChat(cmd){
+  armLog(`Sending: "${cmd}"...`);
+  try{
+    const r = await fetch(BASE+'/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:cmd}), signal:AbortSignal.timeout(30000)});
+    const d = await r.json();
+    armLog(d.response||JSON.stringify(d));
+  } catch(e){ armLog('Chat error: '+e.message); }
+}
+
+async function armPickSeq(){
+  armLog('Running pick sequence...');
+  await armHome();
+  await new Promise(r=>setTimeout(r,1200));
+  // Reach forward
+  const spd = +document.getElementById('armSpeed').value;
+  try{
+    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({servo_id:2, angle:60, speed:spd})});
+    await new Promise(r=>setTimeout(r,spd+200));
+    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({servo_id:3, angle:90, speed:spd})});
+    await new Promise(r=>setTimeout(r,spd+200));
+    await armGrip('open');
+    await new Promise(r=>setTimeout(r,700));
+    // Lower
+    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({servo_id:3, angle:45, speed:spd})});
+    await new Promise(r=>setTimeout(r,spd+200));
+    await armGrip('close');
+    await new Promise(r=>setTimeout(r,700));
+    // Lift
+    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({servo_id:3, angle:90, speed:spd})});
+    armLog('Pick sequence done ✓');
+  } catch(e){ armLog('Pick error: '+e.message); }
+}
+
+async function refreshArmStatus(){
+  try{
+    const r = await fetch(BASE+'/xarm/status', {signal:AbortSignal.timeout(5000)});
+    const d = await r.json();
+    const dot = document.getElementById('armDot');
+    const txt = document.getElementById('armStatusText');
+    _armConnected = d.connected;
+    if(dot){
+      dot.style.background = d.connected ? '#22c55e' : '#ef4444';
+    }
+    if(txt){
+      txt.textContent = d.connected
+        ? `Connected: ${d.device || '/dev/hidraw3'} — ${d.model||'Hiwonder xArm'}`
+        : 'xArm not detected — check USB cable';
+    }
+  } catch(e){
+    const txt = document.getElementById('armStatusText');
+    if(txt) txt.textContent = 'Status check failed: ' + e.message;
+  }
+}
+
+// Legacy shim
+async function armAll(angle, speed=500){
+  if(angle === 0){ await armHome(); return; }
+  const spd = +document.getElementById('armSpeed').value || speed;
+  try{
+    await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({servo_id:'all', angle, speed:spd}), signal:AbortSignal.timeout(10000)});
+  } catch(e){ armLog('armAll error: '+e.message); }
+}
+
 async function armSeq(type){
-  const seqs={wave:[{servo:2,angle:0},{servo:2,angle:90,delay:.4},{servo:2,angle:30,delay:.4},{servo:2,angle:90,delay:.4},{servo:2,angle:0,delay:.4}],
-    pick:[{servo:1,angle:45},{servo:2,angle:90},{servo:3,angle:45},{servo:4,angle:0},{servo:5,angle:0},{servo:6,angle:90}],
-    grab:[{servo:6,angle:0},{servo:3,angle:90,delay:.5},{servo:1,angle:90,delay:.5},{servo:6,angle:90,delay:.5}]};
-  const spd=+document.getElementById('armSpeed').value;
-  const steps=(seqs[type]||[]).map(s=>({...s,speed:spd}));
-  try{await fetch(BASE+'/xarm/sequence',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({steps}),signal:AbortSignal.timeout(20000)});}
-  catch(e){console.error(e);}
+  if(type==='wave'){ await armChat('wave'); return; }
+  if(type==='pick'){ await armPickSeq(); return; }
 }
 
 // ── Events feed ───────────────────────────────────────────────────────────
@@ -643,8 +803,8 @@ function switchTab(tab){
   if(tabEl) tabEl.className='tab active';
   // Auto-start stream when camera tab opened
   if(tab==='camera' && !_streamActive) camStartStream();
-  // Check offline status when offline tab opened
   if(tab==='offline' && typeof checkOfflineStatus==='function') checkOfflineStatus();
+  if(tab==='arm'){ buildServoSliders(); refreshArmStatus(); }
 }
 
 // Handle camera_frame WS events (live push from heartbeat)
