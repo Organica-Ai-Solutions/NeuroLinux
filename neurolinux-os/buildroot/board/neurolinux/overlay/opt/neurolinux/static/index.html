@@ -1009,12 +1009,13 @@ function showPanel(name){
   if(panel) panel.classList.add('visible');
   if(nav) nav.classList.add('active');
 
-  if(name === 'camera'){ camLoadInfo(); if(!_streamActive) camStartStream(); }
-  if(name === 'arm'){ buildServoSliders(); buildPresetGrid(); refreshArmStatus(); startPosPoll(); }
+  if(name === 'dash')   { dashRefreshSystem(); setTimeout(dashNisProbe, 800); }
+  if(name === 'camera') { camLoadInfo(); if(!_streamActive) camStartStream(); }
+  if(name === 'arm')    { buildServoSliders(); buildPresetGrid(); refreshArmStatus(); startPosPoll(); }
   if(name === 'skills') loadSkills();
   if(name === 'offline') checkOffline();
   if(name === 'events') rebuildEventsFeed();
-  if(name === 'chat') loadSessions();
+  if(name === 'chat')   loadSessions();
   if(name === 'cookoff') cookoffRefresh();
 }
 
@@ -2486,12 +2487,8 @@ async function systemRestart(){
 function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 // ── Startup ───────────────────────────────────────────────────────────────────
-// Poll /system every 8s for dashboard stats
 async function pollSystem(){
-  try{
-    const r = await fetch(BASE+'/system',{signal:AbortSignal.timeout(6000)}).then(r=>r.json());
-    updateDashServices(r);
-  }catch(e){}
+  await dashRefreshSystem();
 }
 
 connectWS();
@@ -2499,6 +2496,9 @@ buildPresetGrid();
 showPanel('dash');
 pollSystem();
 setInterval(pollSystem, 8000);
+// NIS probe on load + every 30s
+setTimeout(dashNisProbe, 1500);
+setInterval(dashNisProbe, 30000);
 refreshSeqList();
 addChatBubble('system','NeuroLinux Agent · OpenClaw Gateway · xArm + Camera + Cosmos',{});
 </script>
