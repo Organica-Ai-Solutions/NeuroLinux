@@ -1459,22 +1459,16 @@ function dashToggleLogAuto(){
 async function dashSysCmd(cmd){
   const res = document.getElementById('sysCmdResult');
   if(!confirm(`Run on Pi: ${cmd}?`)) return;
-  if(res){ res.style.display='block'; res.textContent='Sending command…'; }
+  if(res){ res.style.display='block'; res.textContent='Sending…'; }
   try{
-    const r = await fetch(BASE+'/system/service/start',{
+    const r = await fetch(BASE+'/system/exec',{
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({service:'neurolinux-agent', action:'status'}),
-      signal: AbortSignal.timeout(5000)
-    }).then(r=>r.json()).catch(()=>null);
-    // Fire-and-forget the actual sys command via a dedicated endpoint
-    await fetch(BASE+'/system/exec',{
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({cmd}), signal: AbortSignal.timeout(5000)
-    }).catch(()=>{});
-    if(res) res.textContent = `Sent: ${cmd}`;
-    addRecentEvent('system', cmd.includes('reboot')?'🔄':'⏻', cmd, null);
+      body: JSON.stringify({cmd}), signal: AbortSignal.timeout(6000)
+    }).then(r=>r.json()).catch(()=>({ok:false,message:'no response (Pi may be rebooting)'}));
+    if(res) res.textContent = r.ok ? `✅ ${r.message||cmd}` : `❌ ${r.detail||r.message||'failed'}`;
+    addRecentEvent('system', cmd.includes('reboot')?'🔄':'⏻', `${cmd} → ${r.ok?'sent':'failed'}`, null);
   }catch(e){
-    if(res) res.textContent = 'Error: '+e.message;
+    if(res) res.textContent = 'Sent (Pi may be rebooting)';
   }
 }
 
