@@ -1972,6 +1972,24 @@ async def system_nis_probe():
     return JSONResponse(result)
 
 
+@app.post("/system/exec")
+async def system_exec(request: Request):
+    """Execute a safe system command (reboot/shutdown only)."""
+    body = await request.json()
+    cmd = body.get("cmd", "").strip()
+    allowed = {"sudo reboot", "sudo shutdown -h now", "sudo shutdown -r now"}
+    if cmd not in allowed:
+        raise HTTPException(status_code=403, detail=f"Command not allowed: {cmd}")
+    log.info(f"system/exec: {cmd}")
+    await bus.broadcast("hardware", {"type": "system", "action": cmd})
+    # Run async so response can be sent before the Pi goes down
+    async def _run():
+        await asyncio.sleep(1)
+        sh(cmd)
+    asyncio.create_task(_run())
+    return JSONResponse({"ok": True, "cmd": cmd, "message": "Command scheduled"})
+
+
 # ── Dashboard UI ──────────────────────────────────────────────────────────────
 @app.get("/", response_class=HTMLResponse)
 async def dashboard_ui():

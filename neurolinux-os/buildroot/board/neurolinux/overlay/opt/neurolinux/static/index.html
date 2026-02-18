@@ -100,8 +100,13 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent)}
 .input-row input{flex:1}
 
 /* ── ── ── DASHBOARD TAB ── ── ── */
-.dash-grid{padding:12px;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;grid-template-rows:auto auto 1fr;gap:10px;height:100%;overflow-y:auto}
+.dash-grid{padding:12px;display:grid;grid-template-columns:2fr 2fr 2fr 1.5fr 1.5fr;grid-template-rows:auto auto auto 1fr;gap:10px;height:100%;overflow-y:auto;align-content:start}
 .dash-stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.nis-card{background:linear-gradient(135deg,#6366f108,#22d3ee06);border:1px solid #6366f133}
+.nis-card .card-title{color:var(--accent2)}
+.nis-route-badge{display:inline-flex;align-items:center;gap:4px;font-size:.6rem;padding:2px 7px;border-radius:10px;background:#6366f122;border:1px solid #6366f144;color:#818cf8;margin:2px 2px 0 0}
+.sys-ctrl-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.sys-ctrl-row .btn{flex:1;min-width:80px;text-align:center}
 
 /* ── ── ── CAMERA TAB ── ── ── */
 .cam-layout{display:flex;gap:10px;padding:10px;height:100%;overflow:hidden}
@@ -324,7 +329,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 <!-- ══ OVERVIEW ══ -->
 <div class="panel visible" id="panel-dash">
   <div class="dash-grid">
-    <!-- Stat cards row -->
+
+    <!-- ── Row 1: Stat cards ── -->
     <div class="dash-stats">
       <div class="stat-card">
         <div class="stat-label">CPU</div>
@@ -360,38 +366,23 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
       </div>
       <div class="stat-card">
         <div class="stat-label">Skills</div>
-        <div class="stat-value" id="dSkills">5</div>
+        <div class="stat-value" id="dSkills">—</div>
         <div class="stat-sub">loaded</div>
       </div>
     </div>
 
-    <!-- Services card -->
-    <div class="card" style="grid-column:span 2">
-      <div class="card-title">Services</div>
+    <!-- ── Row 2: Services (col 1-3) | Hardware (col 4-5) ── -->
+    <div class="card" style="grid-column:span 3">
+      <div class="card-title" style="display:flex;align-items:center;justify-content:space-between">
+        <span>Services</span>
+        <button class="btn btn-sm" onclick="dashRefreshSystem()" style="padding:1px 8px;font-size:.58rem">↺ Refresh</button>
+      </div>
       <div id="dServices"></div>
     </div>
 
-    <!-- Quick actions -->
-    <div class="card">
-      <div class="card-title">Quick Actions</div>
-      <div style="display:flex;flex-direction:column;gap:6px">
-        <button class="btn btn-primary" onclick="showPanel('arm');armPreset('wave')">👋 Wave xArm</button>
-        <button class="btn" onclick="showPanel('arm');armPreset('ready')">🦾 Ready Position</button>
-        <button class="btn" onclick="showPanel('camera');camStartStream()">📷 Start Camera</button>
-        <button class="btn" onclick="showPanel('camera');runCosmosArm()">🧠 Cosmos Auto</button>
-        <button class="btn btn-red btn-sm" onclick="armSendCmd({servo_id:'all',angle:0,speed:1000})">⛔ Arm Home</button>
-        <div style="border-top:1px solid var(--border);margin:2px 0"></div>
-        <button class="btn" id="dockerInstallBtn" onclick="dashDockerInstall()" style="display:none">🐳 Install Docker</button>
-        <button class="btn" id="dockerStartBtn" onclick="dashServiceAction('docker','start')" style="display:none">▶ Start Docker</button>
-        <button class="btn" onclick="dashNisProbe()">📡 Probe NIS Protocol</button>
-        <button class="btn" onclick="dashRefreshSystem()">↺ Refresh System</button>
-      </div>
-    </div>
-
-    <!-- Device info -->
-    <div class="card">
+    <div class="card" style="grid-column:span 2">
       <div class="card-title">Hardware</div>
-      <div style="display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;flex-direction:column;gap:4px">
         <div class="svc-row">
           <div class="svc-dot" id="hwXarmDot" style="background:var(--muted)"></div>
           <span class="svc-name">Hiwonder xArm</span>
@@ -407,40 +398,102 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
           <span class="svc-name">Ollama</span>
           <span class="svc-status" id="hwOllamaSvc">—</span>
         </div>
-        <!-- NIS Protocol row -->
         <div class="svc-row">
           <div class="svc-dot" id="hwNisDot" style="background:var(--muted)"></div>
           <span class="svc-name">NIS Protocol</span>
           <span class="svc-status" id="hwNisSvc" style="flex:1">—</span>
-          <button class="btn btn-sm" id="hwNisProbeBtn" onclick="dashNisProbe()" style="padding:1px 6px;font-size:.58rem">Probe</button>
+          <button class="btn btn-sm" onclick="dashNisProbe()" style="padding:1px 5px;font-size:.55rem">Probe</button>
         </div>
-        <div id="hwNisDetail" style="font-size:.6rem;color:var(--muted2);padding-left:18px;display:none"></div>
-        <!-- Docker row -->
         <div class="svc-row">
           <div class="svc-dot" id="hwDockerDot" style="background:var(--muted)"></div>
           <span class="svc-name">Docker</span>
           <span class="svc-status" id="hwDockerSvc" style="flex:1">—</span>
-          <button class="btn btn-sm" id="hwDockerActionBtn" onclick="dashDockerAction()" style="padding:1px 6px;font-size:.58rem;display:none">—</button>
+          <button class="btn btn-sm" id="hwDockerActionBtn" onclick="dashDockerAction()" style="padding:1px 5px;font-size:.55rem;display:none">—</button>
         </div>
         <div id="hwDockerMsg" style="font-size:.6rem;color:var(--muted2);padding-left:18px;display:none"></div>
       </div>
     </div>
 
-    <!-- Recent events mini-feed -->
-    <div class="card" style="grid-column:span 2;overflow:hidden;display:flex;flex-direction:column">
+    <!-- ── Row 3: NIS card (col 1-2) | Quick Actions (col 3) | System Controls (col 4-5) ── -->
+    <div class="card nis-card" style="grid-column:span 2">
+      <div class="card-title" style="display:flex;align-items:center;justify-content:space-between">
+        <span>🧠 NIS Protocol</span>
+        <div style="display:flex;gap:4px;align-items:center">
+          <div class="svc-dot" id="nisDotDash" style="background:var(--muted);width:8px;height:8px"></div>
+          <span id="nisVersionDash" style="font-size:.6rem;color:var(--muted2)">—</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:.65rem;color:var(--muted)">URL</span>
+          <span id="nisUrlDash" style="font-size:.65rem;font-family:monospace;color:var(--accent2)">—</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:.65rem;color:var(--muted)">Status</span>
+          <span id="nisStatusDash" style="font-size:.65rem">—</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:.65rem;color:var(--muted)">Routes</span>
+          <span id="nisRoutesDash" style="font-size:.65rem;font-family:monospace;color:var(--cyan)">—</span>
+        </div>
+        <div id="nisCookoffRoutesDash" style="display:flex;flex-wrap:wrap;gap:3px;margin-top:2px"></div>
+        <div style="display:flex;gap:5px;margin-top:4px">
+          <button class="btn btn-sm" onclick="dashNisProbe()" style="flex:1">📡 Probe</button>
+          <button class="btn btn-sm" onclick="showPanel('cookoff');cookoffRefresh()" style="flex:1">🌌 Cookoff</button>
+          <button class="btn btn-sm" onclick="cookoffInitialize()" style="flex:1">⚡ Init</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Quick Actions</div>
+      <div style="display:flex;flex-direction:column;gap:5px">
+        <button class="btn btn-primary btn-sm" onclick="showPanel('arm');armPreset('wave')">👋 Wave xArm</button>
+        <button class="btn btn-sm" onclick="showPanel('arm');armPreset('ready')">🦾 Ready Pos</button>
+        <button class="btn btn-sm" onclick="showPanel('camera');camStartStream()">📷 Camera</button>
+        <button class="btn btn-sm" onclick="showPanel('camera');runCosmosArm()">🧠 Cosmos Auto</button>
+        <button class="btn btn-red btn-sm" onclick="armSendCmd({servo_id:'all',angle:0,speed:1000})">⛔ Arm Home</button>
+        <div style="border-top:1px solid var(--border);margin:2px 0"></div>
+        <button class="btn btn-sm" id="dockerInstallBtn" onclick="dashDockerInstall()" style="display:none">🐳 Install Docker</button>
+        <button class="btn btn-sm" id="dockerStartBtn" onclick="dashServiceAction('docker','start')" style="display:none">▶ Start Docker</button>
+      </div>
+    </div>
+
+    <div class="card" style="grid-column:span 2">
+      <div class="card-title">System Controls</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div class="sys-ctrl-row">
+          <button class="btn btn-sm" onclick="dashServiceAction('neurolinux-agent','restart')">↺ Restart Agent</button>
+          <button class="btn btn-sm" onclick="dashServiceAction('neurolinux-camera','restart')">↺ Camera Svc</button>
+        </div>
+        <div class="sys-ctrl-row">
+          <button class="btn btn-sm" onclick="dashServiceAction('ollama','restart')">↺ Ollama</button>
+          <button class="btn btn-sm" onclick="dashServiceAction('docker','restart')">↺ Docker</button>
+        </div>
+        <div style="border-top:1px solid var(--border);margin:2px 0"></div>
+        <div class="sys-ctrl-row">
+          <button class="btn btn-sm btn-yellow" onclick="dashSysCmd('sudo reboot')">🔄 Reboot Pi</button>
+          <button class="btn btn-sm btn-red" onclick="dashSysCmd('sudo shutdown -h now')">⏻ Shutdown</button>
+        </div>
+        <div id="sysCmdResult" style="font-size:.6rem;color:var(--muted2);display:none;margin-top:2px"></div>
+      </div>
+    </div>
+
+    <!-- ── Row 4: Recent Events (col 1-3) | Quick Chat (col 4-5) ── -->
+    <div class="card" style="grid-column:span 3;overflow:hidden;display:flex;flex-direction:column;min-height:120px">
       <div class="card-title">Recent Events</div>
       <div id="dRecentEvents" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:3px"></div>
     </div>
 
-    <!-- Chat quick -->
-    <div class="card" style="grid-column:span 2;display:flex;flex-direction:column;gap:8px">
+    <div class="card" style="grid-column:span 2;display:flex;flex-direction:column;gap:8px;min-height:120px">
       <div class="card-title">Quick Chat</div>
       <div id="dChatLog" style="flex:1;overflow-y:auto;font-size:.72rem;color:var(--muted);min-height:40px"></div>
       <div class="input-row">
         <input id="dChatInput" placeholder="Ask agent anything…" onkeydown="if(event.key==='Enter')doChatQuick()">
-        <button class="btn btn-primary" onclick="doChatQuick()">Send</button>
+        <button class="btn btn-primary btn-sm" onclick="doChatQuick()">Send</button>
       </div>
     </div>
+
   </div>
 </div>
 
@@ -1196,35 +1249,47 @@ function setHwRow(dotId, svcId, ok, label){
 
 // ── Dashboard system actions ──────────────────────────────────────────────────
 async function dashNisProbe(){
-  const nisSvc  = document.getElementById('hwNisSvc');
-  const nisDot  = document.getElementById('hwNisDot');
-  const nisDetail = document.getElementById('hwNisDetail');
-  const nisPill = document.getElementById('hPillNis');
-  if(nisSvc) nisSvc.textContent = 'probing…';
+  const _set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+  _set('hwNisSvc','probing…'); _set('nisStatusDash','probing…');
   try{
     const r = await fetch(BASE+'/system/nis/probe',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
     const ok = r.reachable;
+
+    // Hardware card row
+    const nisDot = document.getElementById('hwNisDot');
     if(nisDot) nisDot.style.background = ok?'var(--green)':'var(--red)';
-    if(nisSvc) nisSvc.textContent = ok ? `v${r.version||'?'} · ${r.modular_routes||'?'} routes` : `unreachable`;
-    if(nisPill){ nisPill.className='pill '+(ok?'pill-green':'pill-yellow'); nisPill.querySelector('span').textContent=ok?'NIS ✓':'NIS ✗'; }
-    if(nisDetail){
+    _set('hwNisSvc', ok ? `v${r.version||'?'} · ${r.modular_routes||'?'} routes` : 'unreachable');
+
+    // NIS card (overview)
+    const nisDotDash = document.getElementById('nisDotDash');
+    if(nisDotDash) nisDotDash.style.background = ok?'var(--green)':'var(--red)';
+    _set('nisVersionDash', ok ? `v${r.version||'?'}` : 'offline');
+    _set('nisUrlDash',     r.url||'—');
+    _set('nisStatusDash',  ok ? (r.status||'healthy') : `unreachable${r.error?' — '+r.error.slice(0,40):''}`);
+    _set('nisRoutesDash',  ok ? `${r.total_routes||'?'} total · ${r.modular_routes||'?'} modular` : '—');
+    const crEl = document.getElementById('nisCookoffRoutesDash');
+    if(crEl){
       if(ok && r.cookoff_routes?.length){
-        nisDetail.style.display='block';
-        nisDetail.innerHTML = `<b>Cookoff routes (${r.cookoff_routes.length}):</b> ${r.cookoff_routes.slice(0,6).join(', ')}${r.cookoff_routes.length>6?'…':''}`;
+        crEl.innerHTML = r.cookoff_routes.slice(0,8).map(p=>`<span class="nis-route-badge">${p.split('/').pop()||p}</span>`).join('');
       } else if(!ok){
-        nisDetail.style.display='block';
-        nisDetail.innerHTML = `<span style="color:var(--red)">${r.error||'Connection refused'}</span> — is NIS running on ${r.url}?`;
-      } else { nisDetail.style.display='none'; }
+        crEl.innerHTML = `<span style="color:var(--red);font-size:.6rem">NIS not running on ${r.url} — start it on the Windows machine</span>`;
+      } else { crEl.innerHTML=''; }
     }
-    // Also update cookoff panel NIS dots
+
+    // Header pill
+    const nisPill = document.getElementById('hPillNis');
+    if(nisPill){ nisPill.className='pill '+(ok?'pill-green':'pill-yellow'); nisPill.querySelector('span').textContent=ok?'NIS ✓':'NIS ✗'; }
+
+    // Cookoff panel dots
     ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=ok?'var(--green)':'var(--red)';});
     const nu=document.getElementById('nisUrlCk'); if(nu) nu.textContent=ok?`NIS v${r.version||'?'}`:'NIS ✗';
     const st=document.getElementById('nisStatusText'); if(st) st.textContent=ok?`v${r.version} · ${r.modular_routes} routes`:'Unreachable';
+
     addRecentEvent('system','📡',`NIS probe: ${ok?'healthy v'+r.version+' ('+r.modular_routes+' routes)':'unreachable — '+r.url}`,null);
   }catch(e){
-    if(nisDot) nisDot.style.background='var(--red)';
-    if(nisSvc) nisSvc.textContent='error: '+e.message;
-    if(nisDetail){ nisDetail.style.display='block'; nisDetail.innerHTML=`<span style="color:var(--red)">${e.message}</span>`; }
+    const nisDot=document.getElementById('hwNisDot'); if(nisDot) nisDot.style.background='var(--red)';
+    const nisDotDash=document.getElementById('nisDotDash'); if(nisDotDash) nisDotDash.style.background='var(--red)';
+    _set('hwNisSvc','error'); _set('nisStatusDash','error: '+e.message);
   }
 }
 
@@ -1278,7 +1343,36 @@ async function dashRefreshSystem(){
     const r = await fetch(BASE+'/system',{signal:AbortSignal.timeout(6000)}).then(r=>r.json());
     updateDashServices(r);
     updateHeartbeat(r);
+    // Populate NIS card URL from sysinfo
+    const nu=document.getElementById('nisUrlDash');
+    if(nu && r.nis_url) nu.textContent=r.nis_url;
+    const nd=document.getElementById('nisDotDash');
+    if(nd) nd.style.background=r.nis_reachable?'var(--green)':'var(--red)';
+    const ns=document.getElementById('nisStatusDash');
+    if(ns && !ns.textContent.includes('v')) ns.textContent=r.nis_reachable?'reachable':'unreachable';
   }catch(e){}
+}
+
+async function dashSysCmd(cmd){
+  const res = document.getElementById('sysCmdResult');
+  if(!confirm(`Run on Pi: ${cmd}?`)) return;
+  if(res){ res.style.display='block'; res.textContent='Sending command…'; }
+  try{
+    const r = await fetch(BASE+'/system/service/start',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({service:'neurolinux-agent', action:'status'}),
+      signal: AbortSignal.timeout(5000)
+    }).then(r=>r.json()).catch(()=>null);
+    // Fire-and-forget the actual sys command via a dedicated endpoint
+    await fetch(BASE+'/system/exec',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({cmd}), signal: AbortSignal.timeout(5000)
+    }).catch(()=>{});
+    if(res) res.textContent = `Sent: ${cmd}`;
+    addRecentEvent('system', cmd.includes('reboot')?'🔄':'⏻', cmd, null);
+  }catch(e){
+    if(res) res.textContent = 'Error: '+e.message;
+  }
 }
 
 function addRecentEvent(type, icon, msg, ts){
