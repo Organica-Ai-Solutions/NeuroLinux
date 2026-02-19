@@ -1144,6 +1144,10 @@ function updateHeartbeat(p){
   _s('hCpu',  cpu+'%'); _s('hMem', mem+'%'); _s('hTemp', temp.toFixed(1)+'°');
   // Stat cards
   _s('dCpu',  cpu+'%'); _s('dMem', mem+'%'); _s('dTemp', temp.toFixed(1));
+  if(p.mem_str)     _s('dMemStr', p.mem_str);
+  if(p.uptime)      _s('dUptime', p.uptime);
+  if(p.hostname)    _s('dHost',   p.hostname);
+  if(p.skills_loaded !== undefined) _s('dSkills', p.skills_loaded);
 
   // Disk (comes from /system, not heartbeat — update if present)
   if(p.disk){

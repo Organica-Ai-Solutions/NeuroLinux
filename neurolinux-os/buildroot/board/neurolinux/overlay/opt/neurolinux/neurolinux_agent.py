@@ -1656,6 +1656,9 @@ async def heartbeat_task():
                 "disk": d.get("disk", ""),
                 "ip": d.get("ip", ""),
                 "mem_str": d.get("mem_str", ""),
+                "uptime": d.get("uptime", ""),
+                "hostname": d.get("hostname", ""),
+                "skills_loaded": d.get("skills_loaded", 0),
             })
         except Exception as e:
             log.debug(f"Heartbeat error: {e}")
