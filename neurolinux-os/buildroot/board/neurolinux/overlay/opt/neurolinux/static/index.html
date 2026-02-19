@@ -1145,7 +1145,10 @@ function updateHeartbeat(p){
   // Stat cards
   _s('dCpu',  cpu+'%'); _s('dMem', mem+'%'); _s('dTemp', temp.toFixed(1));
   if(p.mem_str)     _s('dMemStr', p.mem_str);
-  if(p.uptime)      _s('dUptime', p.uptime);
+  if(p.uptime){
+    const ut = p.uptime.replace(/^up\s*/i,'').replace(' hours','h').replace(' hour','h').replace(' minutes','m').replace(' minute','m').replace(' days','d').replace(' day','d');
+    _s('dUptime', ut);
+  }
   if(p.hostname)    _s('dHost',   p.hostname);
   if(p.skills_loaded !== undefined) _s('dSkills', p.skills_loaded);
 
