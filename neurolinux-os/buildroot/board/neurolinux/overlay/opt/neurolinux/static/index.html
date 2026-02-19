@@ -1175,9 +1175,11 @@ function updateHeartbeat(p){
   const dockerSvc = p.services?.docker||'';
   if(dockerSvc){
     const dockerOk = dockerSvc==='active';
+    const dockerVer = p.docker_version||'';
     const col = dockerOk?'var(--green)':dockerSvc==='not-installed'?'var(--muted2)':'var(--muted)';
     const d = document.getElementById('hwDockerDot'); if(d) d.style.background=col;
-    _s('hwDockerSvc', dockerSvc==='not-installed'?'not installed':dockerSvc);
+    _s('hwDockerSvc', dockerSvc==='not-installed'?'not installed':dockerOk&&dockerVer?`active v${dockerVer}`:dockerSvc);
+    _lastDockerSvc = dockerSvc;
   }
 }
 

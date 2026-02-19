@@ -1652,6 +1652,7 @@ async def heartbeat_task():
                 "nis_reachable": d.get("nis_reachable", False),
                 "nis_url": d.get("nis_url", ""),
                 "docker_installed": d.get("docker_installed", False),
+                "docker_version": d.get("docker_version", ""),
                 "disk": d.get("disk", ""),
                 "ip": d.get("ip", ""),
                 "mem_str": d.get("mem_str", ""),
