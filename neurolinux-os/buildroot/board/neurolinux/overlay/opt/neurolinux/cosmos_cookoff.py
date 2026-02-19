@@ -921,6 +921,9 @@ def get_cookoff_status() -> dict:
         "total_reasoning_calls": state.total_reasoning_calls,
         "last_scene": state.last_scene[:200],
         "last_confidence": state.last_confidence,
+        "last_source": state.live_history[-1]["source"] if state.live_history else (state.agent_history[-1].get("source","") if state.agent_history else ""),
+        "rate_limited": False,
+        "nis_url": NIS_URL,
         "errors": state.errors[-5:],
     }
 

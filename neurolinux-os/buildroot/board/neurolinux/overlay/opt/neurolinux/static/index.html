@@ -830,6 +830,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
               <span id="liveIntervalLbl">3s</span>
             </div>
           </div>
+          <div class="input-row" style="margin-bottom:4px">
+            <input id="liveQuery" placeholder="Custom query (optional)…" style="height:22px;font-size:.62rem">
+          </div>
           <div class="btn-row">
             <button class="btn btn-primary btn-sm" onclick="cookoffLiveStart()" id="liveStartBtn" style="flex:1">▶ Live Reason</button>
             <button class="btn btn-red btn-sm" onclick="cookoffLiveStop()" id="liveStopBtn" style="display:none;flex:1">⏹ Stop Live</button>
@@ -907,6 +910,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
             <div class="ck-conf-bar"><div class="ck-conf-fill" id="ckConfFill2" style="width:0%"></div></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px" id="cookoffActions"></div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px" id="cookoffObjects" style="display:none"></div>
         </div>
         <div class="live-feed" id="cookoffFeed" style="flex:1;min-height:60px"></div>
       </div>
@@ -937,7 +941,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
           <div style="display:flex;gap:10px;margin-top:4px;font-size:.63rem;color:var(--muted)">
             <span>Cycle <b id="agentCycleNum" style="color:var(--text)">0</b></span>
             <span>Actions <b id="agentActionCount" style="color:var(--text)">0</b></span>
+            <span>Phase <b id="agentPhaseLbl" style="color:var(--accent2)">—</b></span>
           </div>
+          <!-- Plan steps -->
+          <div id="agentPlanSteps" style="margin-top:5px;display:flex;gap:3px;flex-wrap:wrap"></div>
         </div>
       </div>
 
@@ -981,6 +988,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
           <div style="color:var(--muted)">Video frames</div><div class="ck-stat-val" id="statVideoFrames">0</div>
           <div style="color:var(--muted)">NIS source</div><div class="ck-stat-val" id="statNisSrc">—</div>
         </div>
+        <div id="ckErrorLog" style="display:none;margin-top:6px;font-size:.58rem;color:var(--red);font-family:monospace;max-height:40px;overflow-y:auto"></div>
       </div>
 
     </div><!-- end col3 -->
@@ -2150,6 +2158,14 @@ async function cookoffRefresh(){
     _s('statVideoFrames', r.video_frames||0);
     _s('captureCount', r.video_frames||0);
     _s('statNisSrc',  r.last_source||'—');
+    // Errors
+    const ckErr=document.getElementById('ckErrorLog');
+    if(ckErr){ if(r.errors?.length){ ckErr.style.display='block'; ckErr.textContent=r.errors.join(' | '); } else ckErr.style.display='none'; }
+    // Agent plan steps
+    if(r.agent_plan?.length){
+      const ps=document.getElementById('agentPlanSteps');
+      if(ps) ps.innerHTML=r.agent_plan.map(s=>`<span class="nis-route-badge" style="background:${s.status==='done'?'#22c55e22':s.status==='active'?'#6366f122':'var(--surface3)'}">${s.action}</span>`).join('');
+    }
     // NIS URL in status bar
     const nu=document.getElementById('nisUrlCk');
     if(nu) nu.textContent=r.nis_url?'NIS '+r.nis_url.replace('http://',''):'NIS —';
@@ -2219,6 +2235,13 @@ function cookoffHandleLive(p){
     const sc=document.getElementById('statConf'); if(sc) sc.textContent=confPct;
   }
   if(p.actions?.length) document.getElementById('cookoffActions').innerHTML=p.actions.map(a=>`<span class="msg-tag tag-arm">${esc(a)}</span>`).join('');
+  // Objects detected
+  if(p.objects?.length){
+    const ob=document.getElementById('cookoffObjects');
+    if(ob){ ob.style.display='flex'; ob.innerHTML=p.objects.slice(0,6).map(o=>`<span class="nis-route-badge">${esc(typeof o==='string'?o:o.name||JSON.stringify(o))}</span>`).join(''); }
+  }
+  // Thumbnail during live
+  if(p.image_b64) ckAddTimelineThumb(p.image_b64);
   _cookoffFeedCount++;
   document.getElementById('feedCount').textContent=_cookoffFeedCount;
   const feed=document.getElementById('cookoffFeed');
@@ -2283,6 +2306,13 @@ function cookoffHandleAgentPhase(p){
     const ts=document.getElementById('ckLastTs'); if(ts) ts.textContent=new Date().toLocaleTimeString();
   }
   if(p.actions?.length) document.getElementById('cookoffActions').innerHTML=p.actions.map(a=>`<span class="msg-tag tag-arm">${esc(a)}</span>`).join('');
+  // Phase label in agent card
+  const pl=document.getElementById('agentPhaseLbl'); if(pl) pl.textContent=p.phase||'—';
+  // Plan steps from plan_complete
+  if(p.full_plan?.length){
+    const ps=document.getElementById('agentPlanSteps');
+    if(ps) ps.innerHTML=p.full_plan.map((a,i)=>`<span class="nis-route-badge" style="background:${i===0?'#6366f122':'var(--surface3)'}">${a}</span>`).join('');
+  }
   if(p.action){const ac=document.getElementById('agentActionCount');if(ac)ac.textContent=(parseInt(ac.textContent||'0')+1);}
   const hist=document.getElementById('agentHistory');
   if(hist){
@@ -2353,7 +2383,9 @@ function ckClearTimeline(){
 }
 async function cookoffLiveStart(){
   const interval=parseFloat(document.getElementById('liveInterval').value)||3;
-  await fetch(BASE+'/cookoff/live/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({interval})}).catch(()=>{});
+  const query=document.getElementById('liveQuery')?.value.trim()||undefined;
+  const body=query?JSON.stringify({interval,query}):JSON.stringify({interval});
+  await fetch(BASE+'/cookoff/live/start',{method:'POST',headers:{'Content-Type':'application/json'},body}).catch(()=>{});
   document.getElementById('liveStartBtn').style.display='none';
   document.getElementById('liveStopBtn').style.display='';
   document.getElementById('cookoffDot').style.background='var(--accent)';
@@ -2391,6 +2423,10 @@ async function cookoffSingleReason(){
     const sn=document.getElementById('statNisSrc'); if(sn) sn.textContent=r.source||'?';
     if(r.action_recommendations?.length)
       document.getElementById('cookoffActions').innerHTML=r.action_recommendations.map(a=>`<span class="msg-tag tag-arm">${esc(a)}</span>`).join('');
+    if(r.objects?.length){
+      const ob=document.getElementById('cookoffObjects');
+      if(ob){ ob.style.display='flex'; ob.innerHTML=r.objects.slice(0,6).map(o=>`<span class="nis-route-badge">${esc(typeof o==='string'?o:o.name||JSON.stringify(o))}</span>`).join(''); }
+    }
     _cookoffFeedCount++;
     document.getElementById('feedCount').textContent=_cookoffFeedCount;
     const feed=document.getElementById('cookoffFeed');
@@ -2555,7 +2591,10 @@ async function cookoffCosmosStatus(){
       // Populate route list from probe cookoff_routes
       if(rl){
         if(nis.cookoff_routes?.length){
-          rl.innerHTML=nis.cookoff_routes.map(p=>`<div class="nis-route"><span class="nis-method">GET</span><span>${p}</span></div>`).join('');
+          rl.innerHTML=nis.cookoff_routes.map(r=>{
+            const path=typeof r==='string'?r:r.path; const method=typeof r==='object'?r.method:'GET';
+            return `<div class="nis-route"><span class="nis-method">${method}</span><span>${path}</span></div>`;
+          }).join('');
         } else {
           rl.innerHTML='<div style="color:var(--muted2)">No cookoff routes found — try Probe NIS</div>';
         }

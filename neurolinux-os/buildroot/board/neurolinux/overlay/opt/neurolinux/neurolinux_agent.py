@@ -1976,9 +1976,14 @@ async def system_nis_probe():
         try:
             r2 = _ur.urlopen(f"{NIS_URL}/openapi.json", timeout=5)
             spec = _json.loads(r2.read())
-            paths = list(spec.get("paths", {}).keys())
-            cookoff = [p for p in paths if any(k in p for k in ["cookoff", "cosmos", "vision", "robot"])]
-            result["total_routes"] = len(paths)
+            paths_dict = spec.get("paths", {})
+            all_paths = list(paths_dict.keys())
+            cookoff = []
+            for p, methods in paths_dict.items():
+                if any(k in p for k in ["cookoff", "cosmos", "vision", "robot"]):
+                    method = next((m.upper() for m in methods if m in ("get","post","put","delete","patch")), "GET")
+                    cookoff.append({"path": p, "method": method})
+            result["total_routes"] = len(all_paths)
             result["cookoff_routes"] = cookoff[:20]
         except Exception:
             pass
