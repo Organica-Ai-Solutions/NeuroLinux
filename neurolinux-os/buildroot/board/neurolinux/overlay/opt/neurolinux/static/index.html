@@ -508,8 +508,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
           <select id="logSvcSelect" style="font-size:.62rem;padding:1px 5px;width:auto;height:22px" onchange="dashLoadLogs()">
             <option value="neurolinux-agent">agent</option>
             <option value="neurolinux-camera">camera</option>
+            <option value="neurolinux-core">core</option>
             <option value="docker">docker</option>
             <option value="ollama">ollama</option>
+            <option value="redis-server">redis</option>
           </select>
           <button class="btn btn-sm" onclick="dashLoadLogs()" style="padding:1px 7px;font-size:.58rem">↺ Refresh</button>
           <button class="btn btn-sm" id="logAutoBtn" onclick="dashToggleLogAuto()" style="padding:1px 7px;font-size:.58rem">Auto: OFF</button>
