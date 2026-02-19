@@ -1172,11 +1172,21 @@ function updateHeartbeat(p){
   drawSparkline('sparkMem',  _hist.mem,  'var(--cyan)');
   drawSparkline('sparkTemp', _hist.temp, 'var(--orange)');
 
-  // NIS card dot — update from heartbeat if nis_reachable present
+  // NIS card dot + header pill — update from heartbeat if nis_reachable present
   if(typeof p.nis_reachable !== 'undefined'){
     const col = p.nis_reachable?'var(--green)':'var(--red)';
     ['nisDotDash','hwNisDot'].forEach(id=>{ const d=document.getElementById(id); if(d) d.style.background=col; });
     if(!p.nis_reachable){ _s('nisStatusDash','unreachable'); _s('hwNisSvc','unreachable'); }
+    const nisPill = document.getElementById('hPillNis');
+    if(nisPill){ nisPill.className='pill '+(p.nis_reachable?'pill-green':'pill-yellow'); nisPill.querySelector('span').textContent=p.nis_reachable?'NIS ✓':'NIS ✗'; }
+  }
+  // xArm live dot from heartbeat
+  if(typeof p.xarm !== 'undefined'){
+    const xarmOk = p.xarm===true || (typeof p.xarm==='object' && p.xarm?.detected);
+    const xarmDot = document.getElementById('hwXarmDot');
+    if(xarmDot) xarmDot.style.background = xarmOk?'var(--green)':'var(--muted)';
+    if(typeof p.xarm==='object' && p.xarm?.port) _s('hwXarmSvc', p.xarm.port);
+    else if(!xarmOk) _s('hwXarmSvc','not detected');
   }
   // Docker dot from services
   const dockerSvc = p.services?.docker||'';
