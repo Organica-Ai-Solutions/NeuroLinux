@@ -38,7 +38,7 @@ NEURO_HOME = pathlib.Path("/opt/neurolinux")
 SKILLS_DIR = NEURO_HOME / "skills"
 SESSIONS_DIR = NEURO_HOME / "sessions"
 STATIC_DIR = NEURO_HOME / "static"
-VERSION    = "2.1.0"
+VERSION    = "0.8.0"
 
 for d in [SESSIONS_DIR, STATIC_DIR, NEURO_HOME / "data"]:
     d.mkdir(parents=True, exist_ok=True)
@@ -323,7 +323,7 @@ def sysinfo() -> dict:
         docker_version = m.group(1) if m else raw_ver.split(",")[0].replace("Docker version","").strip()
     return {
         "hostname": sh("hostname").strip(),
-        "version": "0.7.0",
+        "version": VERSION,
         "uptime": sh("uptime -p").strip(),
         "ip": (sh("hostname -I").strip().split() or ["unknown"])[0],
         "cpu_pct": float(sh("top -bn1 | grep 'Cpu' | awk '{print $2}'").replace(",","").strip() or 0),
