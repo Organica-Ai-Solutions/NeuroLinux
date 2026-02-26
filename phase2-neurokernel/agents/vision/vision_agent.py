@@ -83,21 +83,22 @@ class VisionAgent(BaseAgent):
     async def process_frame(self):
         """Capture and process a camera frame"""
         try:
-            # Get snapshot from hardware API
+            # Get snapshot from neurolinux-agent (/camera/snapshot returns {image_base64})
             async with self.http_session.get(
-                f"{self.HARDWARE_API_URL}/v4/camera/snapshot"
+                f"{self.HARDWARE_API_URL}/camera/snapshot"
             ) as resp:
                 if resp.status == 200:
                     data = await resp.json()
-                    
+
                     self.frame_count += 1
                     self.last_frame_time = time.time()
                     self.metrics['requests_processed'] += 1
                     self.metrics['last_activity'] = self.last_frame_time
-                    
-                    # If we got actual image data, send to NIS for analysis
-                    if 'image' in data:
-                        await self.analyze_frame(data['image'])
+
+                    # image_base64 is the key in the new agent response
+                    img = data.get('image_base64', data.get('image'))
+                    if img:
+                        await self.analyze_frame(img)
                     
                     # Publish frame event
                     await self.publish_event('vision.frame', {

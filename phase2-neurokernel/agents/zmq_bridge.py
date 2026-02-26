@@ -34,7 +34,7 @@ class ZeroMQBridge:
     
     # Configuration
     NIS_PROTOCOL_URL = os.environ.get('NIS_PROTOCOL_URL', 'http://localhost:8000')
-    HARDWARE_API_URL = os.environ.get('HARDWARE_API_URL', 'http://localhost:8080')
+    HARDWARE_API_URL = os.environ.get('HARDWARE_API_URL', 'http://localhost:8085')
     
     # ZeroMQ endpoints
     ZMQ_PUB_BIND = os.environ.get('ZMQ_PUB_BIND', 'tcp://*:5560')  # Publish to agents

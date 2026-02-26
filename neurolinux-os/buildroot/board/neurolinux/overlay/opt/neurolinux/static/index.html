@@ -214,52 +214,71 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 
 /* ── ── ── COOKOFF TAB ── ── ── */
-.cookoff-layout{display:grid;grid-template-columns:1fr 1fr 280px;grid-template-rows:auto 1fr auto;gap:8px;padding:10px;height:100%;overflow:hidden}
-.cookoff-col{display:flex;flex-direction:column;gap:8px;min-width:0;overflow-y:auto}
-.cookoff-span2{grid-column:span 2}
-.ck-section-title{font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);margin-bottom:6px;display:flex;align-items:center;gap:6px}
-.ck-section-title::after{content:'';flex:1;height:1px;background:var(--border)}
+.cookoff-layout{display:grid;grid-template-columns:1fr 1fr 290px;gap:8px;padding:8px 10px 10px;height:100%;overflow:hidden}
+.cookoff-col{display:flex;flex-direction:column;gap:8px;min-width:0;overflow-y:auto;scrollbar-width:thin}
+.ck-section-title{font-size:.58rem;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--accent);margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.ck-section-title::after{content:'';flex:1;min-width:8px;height:1px;background:linear-gradient(90deg,var(--border),transparent);order:99}
 /* Video viewer */
-.ck-video-view{position:relative;background:#000;border-radius:var(--radius);overflow:hidden;aspect-ratio:16/9}
+.ck-video-view{position:relative;background:#000;border-radius:var(--radius);overflow:hidden;aspect-ratio:16/9;border:1px solid var(--border)}
 .ck-video-view img,.ck-video-view video{width:100%;height:100%;object-fit:contain;display:block}
-.ck-video-badge{position:absolute;top:6px;left:6px;background:#00000099;color:#fff;font-size:.58rem;padding:2px 6px;border-radius:10px;display:flex;align-items:center;gap:4px}
+.ck-video-badge{position:absolute;top:6px;left:6px;background:#00000099;color:#fff;font-size:.58rem;padding:2px 6px;border-radius:10px;display:flex;align-items:center;gap:4px;backdrop-filter:blur(4px)}
 .ck-video-badge .dot{width:6px;height:6px;border-radius:50%;background:var(--muted)}
-.ck-video-badge .dot.live{background:var(--red);animation:pulse 1s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
-.ck-conf-bar{height:4px;border-radius:2px;background:var(--surface3);overflow:hidden;margin-top:4px}
-.ck-conf-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s}
+.ck-video-badge .dot.live{background:var(--red);animation:ck-pulse 1s infinite}
+@keyframes ck-pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.ck-conf-bar{height:3px;border-radius:2px;background:var(--surface3);overflow:hidden;margin-top:4px}
+.ck-conf-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,#6366f1,#22d3ee);transition:width .5s ease}
 /* Phase stepper */
-.phase-stepper{display:flex;align-items:center;gap:0;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:3px 6px;overflow:hidden}
-.phase-step{display:flex;align-items:center;gap:3px;padding:3px 8px;border-radius:14px;font-size:.6rem;color:var(--muted);transition:.25s;white-space:nowrap}
-.phase-step.active{background:var(--accent);color:#fff;font-weight:700}
+.phase-stepper{display:flex;align-items:center;gap:0;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:2px 5px;overflow:hidden;flex-shrink:0}
+.phase-step{display:flex;align-items:center;gap:3px;padding:3px 7px;border-radius:14px;font-size:.58rem;color:var(--muted);transition:.2s;white-space:nowrap}
+.phase-step.active{background:linear-gradient(135deg,var(--accent),#4f46e5);color:#fff;font-weight:700;box-shadow:0 0 8px #6366f155}
 .phase-step.done{color:var(--green)}
-.phase-sep{color:var(--border2);font-size:9px;margin:0 1px}
+.phase-sep{color:var(--border2);font-size:8px;margin:0}
 /* Live feed */
-.live-feed{font-family:monospace;font-size:.67rem;color:var(--muted);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;overflow-y:auto;line-height:1.7;flex:1}
-.live-entry{padding:2px 0;border-bottom:1px solid var(--border);display:flex;gap:6px}
+.live-feed{font-family:monospace;font-size:.65rem;color:var(--muted);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:5px 7px;overflow-y:auto;line-height:1.7;flex:1}
+.live-entry{padding:2px 0;border-bottom:1px solid var(--border);display:flex;gap:4px;align-items:center}
 .live-entry:last-child{border:none}
-.live-entry .le-num{color:var(--accent2);min-width:28px}
-.live-entry .le-src{color:var(--muted2);font-size:.6rem}
-.live-entry .le-scene{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.live-entry .le-acts{color:var(--accent);font-weight:700}
+.live-entry .le-num{color:var(--accent2);min-width:24px;font-size:.58rem;flex-shrink:0;font-family:monospace}
+.live-entry .le-src{color:var(--muted2);font-size:.55rem;flex-shrink:0}
+.live-entry .le-scene{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:.63rem}
+.live-entry .le-acts{font-weight:700;font-size:.58rem;flex-shrink:0;font-family:monospace}
 /* NIS status */
-.nis-route-list{font-size:.62rem;font-family:monospace;color:var(--muted);line-height:1.8;max-height:120px;overflow-y:auto}
-.nis-route{display:flex;gap:6px;align-items:center}
-.nis-method{font-size:.55rem;font-weight:700;padding:1px 4px;border-radius:3px;background:var(--surface3);color:var(--accent)}
+.nis-route-list{font-size:.6rem;font-family:monospace;color:var(--muted);line-height:1.8;max-height:110px;overflow-y:auto}
+.nis-route{display:flex;gap:6px;align-items:center;padding:1px 0}
+.nis-method{font-size:.52rem;font-weight:700;padding:1px 4px;border-radius:3px;background:var(--surface3);color:var(--accent);flex-shrink:0}
 /* Agent goal */
-.agent-goal{background:linear-gradient(135deg,#6366f118,#22d3ee0a);border:1px solid #6366f133;border-radius:var(--radius);padding:8px 12px;font-size:.75rem}
+.agent-goal{background:linear-gradient(135deg,#6366f114,#22d3ee08);border:1px solid #6366f130;border-radius:var(--radius);padding:8px 12px;font-size:.73rem}
 /* Video timeline */
-.video-timeline{display:flex;gap:3px;overflow-x:auto;padding:4px 0;min-height:44px}
-.video-timeline img{width:56px;height:42px;object-fit:cover;border-radius:3px;border:2px solid var(--border);flex-shrink:0;cursor:pointer;transition:.15s}
-.video-timeline img:hover,.video-timeline img.selected{border-color:var(--accent)}
+.video-timeline{display:flex;gap:3px;overflow-x:auto;padding:3px 0;min-height:42px;scrollbar-width:thin}
+.video-timeline img{width:54px;height:40px;object-fit:cover;border-radius:3px;border:2px solid var(--border);flex-shrink:0;cursor:pointer;transition:.12s}
+.video-timeline img:hover,.video-timeline img.selected{border-color:var(--accent);box-shadow:0 0 6px #6366f155}
 /* Stats grid */
-.ck-stats{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:.68rem}
-.ck-stat-val{font-family:monospace;text-align:right;color:var(--text);font-weight:600}
+.ck-stats{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:.67rem}
+.ck-stat-val{font-family:monospace;text-align:right;color:var(--text);font-weight:700}
 /* Rate limit bar */
 .rate-bar{height:3px;border-radius:2px;background:var(--surface3);overflow:hidden;margin-top:3px}
 .rate-fill{height:100%;border-radius:2px;background:var(--green);transition:width .4s}
 .rate-fill.warn{background:#f59e0b}
 .rate-fill.danger{background:var(--red)}
+/* Cookoff demo suite cards */
+.ck-demo-card{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:7px 9px;transition:.15s}
+.ck-demo-card:hover{border-color:var(--accent);background:var(--surface3)}
+.ck-demo-header{display:flex;align-items:center;gap:6px;margin-bottom:5px;font-size:.62rem;font-weight:700;color:var(--text)}
+.ck-demo-result{font-size:.63rem;color:var(--muted);min-height:18px;line-height:1.5;margin-top:4px;font-family:monospace}
+/* Plausibility meter */
+.ck-plaus-bar{height:6px;border-radius:3px;background:var(--surface3);overflow:hidden;margin-top:3px}
+.ck-plaus-fill{height:100%;border-radius:3px;transition:width .6s ease,background .4s}
+/* Glow on active cookoff */
+.ck-active-glow{box-shadow:0 0 0 1px #6366f144,0 0 20px #6366f122}
+/* Think panel */
+#ckThinkPanel{transition:all .2s}
+/* Trajectory canvas */
+#ckTrajectoryCanvas{image-rendering:pixelated}
+/* Generation shimmer */
+@keyframes ck-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+/* Camera scan-line effect */
+.ck-video-view.live-stream::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,#00000008 2px,#00000008 4px);pointer-events:none;z-index:1}
+/* Corner bracket animation on live */
+.ck-video-view.live-stream{border-color:#6366f188!important;box-shadow:0 0 0 1px #6366f133,0 0 16px #6366f122!important}
 
 /* ── Badge ── */
 .badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:9px;font-size:.58rem;font-weight:700;padding:0 5px;background:var(--accent);color:#fff}
@@ -268,6 +287,55 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .speed-btn:hover,.speed-btn.active{border-color:var(--accent);color:var(--accent);background:var(--surface3)}
 .loading-dots::after{content:'';animation:dots 1.2s steps(3,end) infinite}@keyframes dots{0%{content:''}33%{content:'.'}66%{content:'..'}100%{content:'...'}}
 
+/* ── OpenClaw Command Center ── */
+.oc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.oc-cmd{padding:7px 6px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:.68rem;text-align:center;transition:.15s;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.2}
+.oc-cmd:hover{border-color:var(--accent);background:var(--surface3);transform:translateY(-1px);box-shadow:0 4px 12px #6366f122}
+.oc-cmd:active{transform:scale(.96)}
+.oc-cmd .oc-icon{font-size:1.2rem}
+.oc-cmd .oc-label{font-size:.58rem;color:var(--muted)}
+.oc-cmd.running{border-color:var(--accent);background:#6366f122;animation:oc-pulse .8s ease-in-out infinite}
+@keyframes oc-pulse{0%,100%{box-shadow:0 0 0 0 #6366f144}50%{box-shadow:0 0 0 6px #6366f100}}
+.oc-response{font-size:.7rem;color:var(--muted);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;min-height:28px;font-family:monospace;line-height:1.5}
+.oc-response .oc-ok{color:var(--green)}
+.oc-response .oc-err{color:var(--red)}
+/* NIS consciousness pulse */
+.nis-pulse{animation:nis-glow 2s ease-in-out infinite}
+@keyframes nis-glow{0%,100%{box-shadow:0 0 0 0 #22d3ee44}50%{box-shadow:0 0 8px 3px #22d3ee33}}
+/* Arm camera mini */
+.arm-cam-mini{position:relative;background:#000;border-radius:var(--radius-sm);overflow:hidden;aspect-ratio:16/9;border:1px solid var(--border)}
+.arm-cam-mini img{width:100%;height:100%;object-fit:cover;display:block}
+.arm-cam-mini .cam-live-badge{position:absolute;top:4px;right:4px;background:#00000099;color:#fff;font-size:.52rem;padding:1px 5px;border-radius:8px;display:flex;align-items:center;gap:3px}
+/* Chat source badge */
+.src-badge{display:inline-flex;align-items:center;gap:3px;font-size:.55rem;padding:1px 5px;border-radius:8px;font-weight:600;margin-left:4px;vertical-align:middle}
+.src-nis{background:#22d3ee22;border:1px solid #22d3ee44;color:#22d3ee}
+.src-ollama{background:#a78bfa22;border:1px solid #a78bfa44;color:#a78bfa}
+.src-xarm{background:#22c55e22;border:1px solid #22c55e44;color:#22c55e}
+.src-local{background:#f59e0b22;border:1px solid #f59e0b44;color:#f59e0b}
+
+/* ── Cosmos 3-GPU Demo Panel ── */
+.demo-layout{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:auto 1fr auto;gap:8px;padding:10px;height:100%;overflow:hidden}
+.demo-gpu-card{display:flex;flex-direction:column;gap:6px;min-height:0;overflow:hidden}
+.demo-gpu-header{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:var(--radius-sm);font-size:.72rem;font-weight:700}
+.gpu-reason{background:linear-gradient(135deg,#6366f122,#4f46e511);border:1px solid #6366f144}
+.gpu-predict{background:linear-gradient(135deg,#22d3ee22,#0891b211);border:1px solid #22d3ee44}
+.gpu-transfer{background:linear-gradient(135deg,#22c55e22,#16a34a11);border:1px solid #22c55e44}
+.demo-status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--muted)}
+.demo-status-dot.running{background:var(--accent);animation:pulse 1s infinite}
+.demo-status-dot.done{background:var(--green)}
+.demo-status-dot.error{background:var(--red)}
+.demo-video-box{position:relative;background:#000;border-radius:var(--radius-sm);overflow:hidden;aspect-ratio:16/9;border:1px solid var(--border);flex-shrink:0}
+.demo-video-box img,.demo-video-box video{width:100%;height:100%;object-fit:contain;display:block}
+.demo-video-ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:.65rem}
+.demo-reasoning{flex:1;overflow-y:auto;font-size:.68rem;font-family:monospace;line-height:1.6;color:var(--muted);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;min-height:60px}
+.demo-latency{font-size:.58rem;color:var(--muted2);font-family:monospace}
+.demo-controls{grid-column:span 3;display:flex;align-items:center;gap:8px;padding:6px 0 0}
+.demo-top-bar{grid-column:span 3;display:flex;align-items:center;gap:8px;padding:0 0 4px}
+.gpu-badge{font-size:.55rem;padding:1px 6px;border-radius:8px;font-weight:700;background:var(--surface3);color:var(--muted)}
+.demo-plan-box{font-size:.68rem;line-height:1.7;color:var(--muted)}
+.demo-plan-step{display:flex;gap:6px;padding:2px 0;border-bottom:1px solid var(--border)}
+.demo-plan-step:last-child{border:none}
+.demo-plan-num{color:var(--accent2);font-weight:700;min-width:16px}
 /* ── Scrollbar ── */
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -301,6 +369,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
   <div class="nav-item"        id="nav-skills" onclick="showPanel('skills')" title="Skills">🧩</div>
   <div class="nav-item"        id="nav-offline"onclick="showPanel('offline')"title="Offline AI">🤖</div>
   <div class="nav-item"        id="nav-events" onclick="showPanel('events')" title="Events">📡</div>
+  <div class="nav-item"        id="nav-demo"   onclick="showPanel('demo')"   title="3-GPU Cosmos Demo">🚀</div>
   <div class="nav-bottom">
     <div class="nav-item" onclick="systemRestart()" title="Restart Agent">↺</div>
   </div>
@@ -318,6 +387,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
     <div class="pill" id="hPillCam"><div class="dot"></div><span>Camera</span></div>
     <div class="pill" id="hPillOllama"><div class="dot"></div><span>Ollama</span></div>
     <div class="pill" id="hPillNis"><div class="dot"></div><span>NIS</span></div>
+    <div class="pill pill-blue" id="hPillCan" style="display:none"><div class="dot"></div><span>CAN</span></div>
   </div>
   <div class="header-right">
     <div class="hdr-stat">CPU <span id="hCpu">—</span></div>
@@ -585,16 +655,37 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
         </div>
       </div>
 
+      <!-- OpenClaw Command Center -->
+      <div class="card" style="background:linear-gradient(135deg,#0f172a,#1e1b4b);border-color:#6366f133">
+        <div class="card-title" style="color:var(--accent2);display:flex;align-items:center;gap:6px">
+          <span style="font-size:.8rem">⚡</span> OpenClaw Command Center
+          <span id="ocStatusBadge" style="margin-left:auto;font-size:.58rem;color:var(--muted)">ready</span>
+        </div>
+        <div class="oc-grid" id="ocGrid">
+          <button class="oc-cmd" onclick="ocCmd('open claw','✋','open')" id="oc-open"><span class="oc-icon">✋</span><span>Open</span><span class="oc-label">gripper</span></button>
+          <button class="oc-cmd" onclick="ocCmd('close claw','✊','close')" id="oc-close"><span class="oc-icon">✊</span><span>Close</span><span class="oc-label">gripper</span></button>
+          <button class="oc-cmd" onclick="ocCmd('wave','👋','wave')" id="oc-wave"><span class="oc-icon">👋</span><span>Wave</span><span class="oc-label">hello</span></button>
+          <button class="oc-cmd" onclick="ocCmd('xarm home','🏠','home')" id="oc-home"><span class="oc-icon">🏠</span><span>Home</span><span class="oc-label">position</span></button>
+          <button class="oc-cmd" onclick="ocCmd('reach forward','↗','reach')" id="oc-reach"><span class="oc-icon">↗️</span><span>Reach</span><span class="oc-label">forward</span></button>
+          <button class="oc-cmd" onclick="ocCmd('pick up','📦','pick')" id="oc-pick"><span class="oc-icon">📦</span><span>Pick</span><span class="oc-label">object</span></button>
+          <button class="oc-cmd" onclick="ocCmd('inspect','🔍','inspect')" id="oc-inspect"><span class="oc-icon">🔍</span><span>Inspect</span><span class="oc-label">scene</span></button>
+          <button class="oc-cmd" onclick="ocCmd('cosmos arm','🧠','cosmos')" id="oc-cosmos" style="border-color:#7c3aed55;background:linear-gradient(135deg,#7c3aed22,#4f46e522)"><span class="oc-icon">🧠</span><span>Cosmos</span><span class="oc-label">AI vision</span></button>
+          <button class="oc-cmd" onclick="ocCmd('lift','⬆','lift')" id="oc-lift"><span class="oc-icon">⬆️</span><span>Lift</span><span class="oc-label">arm up</span></button>
+          <button class="oc-cmd" onclick="ocCmd('lower','⬇','lower')" id="oc-lower"><span class="oc-icon">⬇️</span><span>Lower</span><span class="oc-label">arm down</span></button>
+          <button class="oc-cmd" onclick="ocCmd('rotate left','↺','rotate_left')" id="oc-rotl"><span class="oc-icon">↺</span><span>Rotate L</span><span class="oc-label">base</span></button>
+          <button class="oc-cmd" onclick="ocCmd('rotate right','↻','rotate_right')" id="oc-rotr"><span class="oc-icon">↻</span><span>Rotate R</span><span class="oc-label">base</span></button>
+        </div>
+        <div class="oc-response" id="ocResponse" style="margin-top:6px">Send a command to see the response…</div>
+      </div>
+
       <!-- Quick actions -->
       <div class="card">
-        <div class="card-title">Actions</div>
+        <div class="card-title">Fine Control</div>
         <div class="btn-row">
-          <button class="btn btn-primary" onclick="armPreset('home')">🏠 Home</button>
-          <button class="btn" onclick="armPreset('wave')">👋 Wave</button>
-          <button class="btn btn-green" onclick="armGripCmd('open')">✋ Open</button>
-          <button class="btn btn-yellow" onclick="armGripCmd('close')">✊ Close</button>
-          <button class="btn" onclick="armPickSeq()">📦 Pick</button>
-          <button class="btn" id="cosmosArmBtn2" onclick="runCosmosArm()" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none">🧠 Cosmos</button>
+          <button class="btn btn-primary" onclick="armPreset('ready')">🦾 Ready</button>
+          <button class="btn" onclick="armPreset('high')">⬆ High</button>
+          <button class="btn" onclick="armPreset('rest')">😴 Rest</button>
+          <button class="btn" id="cosmosArmBtn2" onclick="runCosmosArm()" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none">🧠 Cosmos+Arm</button>
           <button class="btn btn-red" onclick="armStopCmd()">⛔ Stop</button>
         </div>
       </div>
@@ -645,6 +736,17 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 
     <!-- Right: arm visualizer -->
     <div class="arm-right">
+      <!-- Live camera mini-feed -->
+      <div class="card" style="padding:8px">
+        <div class="card-title" style="display:flex;align-items:center;gap:6px;margin-bottom:6px">Live Camera
+          <button class="btn btn-sm" onclick="armCamToggle()" id="armCamBtn" style="margin-left:auto;padding:1px 6px;font-size:.55rem">▶ Start</button>
+        </div>
+        <div class="arm-cam-mini" id="armCamMini">
+          <img id="armCamImg" alt="" style="display:none">
+          <div id="armCamPh" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.65rem">📷 No feed</div>
+          <div class="cam-live-badge" id="armCamBadge" style="display:none"><div class="dot live" style="width:5px;height:5px;border-radius:50%;background:var(--red);animation:pulse 1s infinite"></div>LIVE</div>
+        </div>
+      </div>
       <div class="arm-viz">
         <div class="card-title" style="text-align:center;margin-bottom:6px">Arm Visualization</div>
         <svg id="armSvg" viewBox="-110 -200 220 260" style="max-height:260px">
@@ -751,11 +853,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 <div class="panel" id="panel-cookoff" style="display:flex;flex-direction:column;overflow:hidden">
   <!-- Top status bar -->
   <div style="padding:8px 10px 0;flex-shrink:0">
-    <div class="card" style="padding:7px 12px;margin:0">
+    <div class="card" style="padding:6px 12px;margin:0;background:linear-gradient(135deg,#0a0e1a,#111827);border-color:#6366f133">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <div class="svc-dot" id="cookoffDot" style="background:var(--muted);width:9px;height:9px;flex-shrink:0"></div>
-        <span style="font-size:.78rem;font-weight:700">🌌 Cosmos Cookoff</span>
+        <div class="svc-dot" id="cookoffDot" style="background:var(--muted);width:9px;height:9px;flex-shrink:0;transition:.3s"></div>
+        <span style="font-size:.8rem;font-weight:700;background:linear-gradient(135deg,#818cf8,#22d3ee);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">🌌 Cosmos Cookoff</span>
         <span class="badge badge-sm" id="cookoffModeBadge" style="background:var(--surface3);color:var(--muted)">idle</span>
+        <!-- Model badges -->
+        <span style="font-size:.55rem;padding:1px 6px;border-radius:8px;background:#6366f122;border:1px solid #6366f144;color:#818cf8">Reason2-8B</span>
+        <span style="font-size:.55rem;padding:1px 6px;border-radius:8px;background:#22d3ee22;border:1px solid #22d3ee44;color:#22d3ee">Predict2.5</span>
+        <span style="font-size:.55rem;padding:1px 6px;border-radius:8px;background:#22c55e22;border:1px solid #22c55e44;color:#22c55e">Transfer2.5</span>
         <div class="phase-stepper">
           <div class="phase-step" id="ph-observe">👁 Observe</div><div class="phase-sep">›</div>
           <div class="phase-step" id="ph-reason">🧠 Reason</div><div class="phase-sep">›</div>
@@ -765,8 +871,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
         </div>
         <div style="margin-left:auto;display:flex;gap:5px;align-items:center">
           <div class="svc-dot" id="nisDotCk" style="background:var(--muted);width:7px;height:7px"></div>
-          <span id="nisUrlCk" style="font-size:.6rem;color:var(--muted)">NIS —</span>
-          <button class="btn btn-sm" onclick="cookoffRefresh()" style="padding:3px 8px">↺</button>
+          <span id="nisUrlCk" style="font-size:.58rem;color:var(--muted)">NIS —</span>
+          <button class="btn btn-sm" onclick="cookoffRefresh()" style="padding:2px 7px;font-size:.6rem">↺ Refresh</button>
+          <button class="btn btn-sm" onclick="cookoffCosmosStatus()" style="padding:2px 7px;font-size:.6rem">📡 Probe</button>
         </div>
       </div>
     </div>
@@ -775,67 +882,103 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
   <div class="cookoff-layout" style="flex:1;overflow:hidden">
     <!-- COL 1: Video Input -->
     <div class="cookoff-col">
-      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
-        <div class="ck-section-title">📹 Video Input — Pi Camera 3 (IMX708)</div>
-        <div class="ck-video-view" id="ckInputView">
+      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0;padding:10px">
+        <div class="ck-section-title">📹 Video Input
+          <span style="font-size:.5rem;color:var(--muted);font-weight:400;text-transform:none">Pi Camera 3 · IMX708 · 12MP</span>
+        </div>
+
+        <!-- Camera view -->
+        <div class="ck-video-view" id="ckInputView" style="border-color:#6366f133;box-shadow:0 0 0 1px #6366f111">
           <img id="ckInputImg" alt="Camera input" style="display:none;width:100%;height:100%;object-fit:contain">
-          <div id="ckInputPlaceholder" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:.72rem">
-            <span style="font-size:2rem">📷</span><span>Camera feed</span>
-            <span style="font-size:.6rem;color:var(--muted2)">Click ▶ to start stream</span>
+
+          <!-- Placeholder -->
+          <div id="ckInputPlaceholder" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:.72rem;background:radial-gradient(ellipse at center,#1c2333 0%,#0a0e1a 100%)">
+            <div style="width:48px;height:48px;border-radius:50%;background:#1c2333;border:2px solid #6366f133;display:flex;align-items:center;justify-content:center;font-size:1.5rem">📷</div>
+            <span style="font-weight:600;color:var(--text)">Camera Offline</span>
+            <span style="font-size:.58rem;color:var(--muted2)">Click ▶ Stream to connect</span>
+            <!-- Corner brackets -->
+            <div style="position:absolute;top:8px;left:8px;width:16px;height:16px;border-top:2px solid #6366f166;border-left:2px solid #6366f166"></div>
+            <div style="position:absolute;top:8px;right:8px;width:16px;height:16px;border-top:2px solid #6366f166;border-right:2px solid #6366f166"></div>
+            <div style="position:absolute;bottom:8px;left:8px;width:16px;height:16px;border-bottom:2px solid #6366f166;border-left:2px solid #6366f166"></div>
+            <div style="position:absolute;bottom:8px;right:8px;width:16px;height:16px;border-bottom:2px solid #6366f166;border-right:2px solid #6366f166"></div>
           </div>
+
+          <!-- Live badge top-left -->
           <div class="ck-video-badge" id="ckInputBadge">
             <div class="dot" id="ckInputDot"></div><span id="ckInputLabel">IDLE</span>
           </div>
-          <div style="position:absolute;bottom:6px;left:6px;right:6px">
-            <div style="display:flex;justify-content:space-between;font-size:.55rem;color:#ffffffaa;margin-bottom:2px">
-              <span>Confidence</span><span id="ckConfPct">—</span>
+
+          <!-- Resolution badge top-right -->
+          <div style="position:absolute;top:6px;right:6px;background:#00000099;color:#818cf8;font-size:.5rem;padding:2px 6px;border-radius:8px;font-family:monospace;backdrop-filter:blur(4px)">4608×2592</div>
+
+          <!-- Bottom overlay: confidence + frame counter -->
+          <div style="position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,#00000099);padding:8px 8px 6px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
+              <span style="font-size:.52rem;color:#ffffffaa">Confidence</span>
+              <div style="display:flex;gap:6px;align-items:center">
+                <span id="ckFrameCounter" style="font-size:.5rem;color:#ffffff66;font-family:monospace"></span>
+                <span id="ckConfPct" style="font-size:.55rem;color:#22d3ee;font-family:monospace;font-weight:700">—</span>
+              </div>
             </div>
-            <div class="ck-conf-bar"><div class="ck-conf-fill" id="ckConfFill" style="width:0%"></div></div>
+            <div class="ck-conf-bar" style="height:2px"><div class="ck-conf-fill" id="ckConfFill" style="width:0%"></div></div>
           </div>
         </div>
-        <div class="btn-row" style="margin-top:6px">
-          <button class="btn btn-primary btn-sm" onclick="ckStreamStart()" id="ckStreamStartBtn">▶ Stream</button>
-          <button class="btn btn-red btn-sm" onclick="ckStreamStop()" id="ckStreamStopBtn" style="display:none">⏹ Stop</button>
-          <button class="btn btn-sm" onclick="ckSnapshot()">📸 Snap</button>
-          <button class="btn btn-sm" onclick="cookoffSingleReason()">🧠 Reason</button>
+
+        <!-- Stream controls -->
+        <div style="display:flex;gap:5px;margin-top:7px;align-items:center">
+          <button class="btn btn-primary btn-sm" onclick="ckStreamStart()" id="ckStreamStartBtn" style="flex:1">▶ Stream</button>
+          <button class="btn btn-red btn-sm" onclick="ckStreamStop()" id="ckStreamStopBtn" style="display:none;flex:1">⏹ Stop</button>
+          <button class="btn btn-sm" onclick="ckSnapshot()" title="Capture snapshot">📸</button>
+          <button class="btn btn-sm" onclick="cookoffSingleReason()" title="Analyze with Cosmos Reason2" style="background:#6366f122;border-color:#6366f144;color:#818cf8">🧠 Reason</button>
         </div>
-        <!-- Capture -->
-        <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border)">
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
-            <span style="font-size:.6rem;color:var(--muted);font-weight:700;text-transform:uppercase">Capture</span>
+
+        <!-- Capture section -->
+        <div style="margin-top:8px;padding:8px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm)">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
+            <span style="font-size:.58rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em">● REC</span>
             <span class="badge badge-sm" id="captureCount" style="background:var(--surface3);color:var(--muted)">0</span>
-            <div style="margin-left:auto;display:flex;align-items:center;gap:3px;font-size:.6rem;color:var(--muted)">
-              FPS <select id="captureFps" style="width:44px;height:22px;font-size:.6rem">
+            <span style="font-size:.55rem;color:var(--muted2)">frames</span>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:4px;font-size:.58rem;color:var(--muted)">
+              <span>FPS</span>
+              <select id="captureFps" style="width:42px;height:20px;font-size:.58rem;padding:0 2px">
                 <option value="1">1</option><option value="2" selected>2</option>
                 <option value="5">5</option><option value="10">10</option>
               </select>
             </div>
           </div>
-          <div class="btn-row">
-            <button class="btn btn-green btn-sm" onclick="cookoffCaptureStart()" id="capStartBtn">● REC</button>
-            <button class="btn btn-red btn-sm" onclick="cookoffCaptureStop()" id="capStopBtn" style="display:none">⏹ Stop</button>
-            <button class="btn btn-sm" onclick="cookoffVideoAnalyze()">🔬 Analyze</button>
-            <button class="btn btn-sm" onclick="ckClearTimeline()" title="Clear frames">🗑</button>
+          <div style="display:flex;gap:5px">
+            <button class="btn btn-green btn-sm" onclick="cookoffCaptureStart()" id="capStartBtn" style="flex:1">● REC</button>
+            <button class="btn btn-red btn-sm" onclick="cookoffCaptureStop()" id="capStopBtn" style="display:none;flex:1">⏹ Stop</button>
+            <button class="btn btn-sm" onclick="cookoffVideoAnalyze()" title="Analyze captured sequence" style="background:#22d3ee22;border-color:#22d3ee44;color:#22d3ee">🔬 Analyze</button>
+            <button class="btn btn-sm" onclick="ckClearTimeline()" title="Clear frames" style="padding:3px 7px">🗑</button>
           </div>
-          <div style="font-size:.58rem;color:var(--muted2);margin:4px 0 2px">Frame timeline — click to preview</div>
-          <div class="video-timeline" id="videoTimeline"></div>
+          <!-- Frame timeline -->
+          <div id="ckTimelineWrap" style="margin-top:6px">
+            <div style="font-size:.55rem;color:var(--muted2);margin-bottom:3px;display:flex;align-items:center;gap:4px">
+              <span>Timeline</span>
+              <span id="ckTimelineDuration" style="color:var(--muted)"></span>
+            </div>
+            <div class="video-timeline" id="videoTimeline"></div>
+          </div>
         </div>
-        <!-- Live reasoning -->
-        <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border)">
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
-            <span style="font-size:.6rem;color:var(--muted);font-weight:700;text-transform:uppercase">Live Reasoning</span>
-            <div style="margin-left:auto;display:flex;align-items:center;gap:3px;font-size:.6rem;color:var(--muted)">
-              Every <input type="range" min="1" max="15" step="1" value="3" id="liveInterval" style="width:52px"
+
+        <!-- Live reasoning section -->
+        <div style="margin-top:8px;padding:8px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm)">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
+            <span style="font-size:.58rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em">🧠 Live Reasoning</span>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:4px;font-size:.58rem;color:var(--muted)">
+              Every
+              <input type="range" min="1" max="15" step="1" value="3" id="liveInterval" style="width:48px"
                 oninput="document.getElementById('liveIntervalLbl').textContent=this.value+'s'">
-              <span id="liveIntervalLbl">3s</span>
+              <span id="liveIntervalLbl" style="min-width:18px">3s</span>
             </div>
           </div>
-          <div class="input-row" style="margin-bottom:4px">
-            <input id="liveQuery" placeholder="Custom query (optional)…" style="height:22px;font-size:.62rem">
+          <div style="margin-bottom:5px">
+            <input id="liveQuery" placeholder="Custom query (optional)…" style="height:22px;font-size:.6rem">
           </div>
-          <div class="btn-row">
+          <div style="display:flex;gap:5px">
             <button class="btn btn-primary btn-sm" onclick="cookoffLiveStart()" id="liveStartBtn" style="flex:1">▶ Live Reason</button>
-            <button class="btn btn-red btn-sm" onclick="cookoffLiveStop()" id="liveStopBtn" style="display:none;flex:1">⏹ Stop Live</button>
+            <button class="btn btn-red btn-sm" onclick="cookoffLiveStop()" id="liveStopBtn" style="display:none;flex:1">⏹ Stop</button>
           </div>
         </div>
       </div>
@@ -843,152 +986,383 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
     <!-- COL 2: Video Output + Reasoning -->
     <div class="cookoff-col">
       <!-- Video Output -->
-      <div class="card" style="flex-shrink:0">
-        <div class="ck-section-title">✨ Video Output — Cosmos Generated</div>
-        <div class="ck-video-view" id="ckOutputView">
-          <video id="ckOutputVideo" controls loop style="display:none;width:100%;height:100%;object-fit:contain"></video>
+      <div class="card" style="flex-shrink:0;padding:10px">
+        <div class="ck-section-title">✨ Cosmos Video Output
+          <span style="font-size:.5rem;color:var(--muted);font-weight:400;text-transform:none">Predict2.5 · Video2World</span>
+        </div>
+
+        <!-- Output video view -->
+        <div class="ck-video-view" id="ckOutputView" style="border-color:#7c3aed44;box-shadow:0 0 0 1px #7c3aed11">
+          <video id="ckOutputVideo" controls loop playsinline style="display:none;width:100%;height:100%;object-fit:contain"></video>
           <img id="ckOutputImg" alt="Generated" style="display:none;width:100%;height:100%;object-fit:contain">
-          <div id="ckOutputPlaceholder" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:.72rem">
-            <span style="font-size:2rem">🎬</span><span>Generated video</span>
-            <span style="font-size:.6rem;color:var(--muted2)">Use Generate below</span>
+
+          <!-- Placeholder -->
+          <div id="ckOutputPlaceholder" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:.72rem;background:radial-gradient(ellipse at center,#1e1b4b 0%,#0a0e1a 100%)">
+            <div style="width:48px;height:48px;border-radius:50%;background:#1e1b4b;border:2px solid #7c3aed44;display:flex;align-items:center;justify-content:center;font-size:1.5rem">🎬</div>
+            <span style="font-weight:600;color:var(--text)">No Output Yet</span>
+            <span style="font-size:.58rem;color:var(--muted2)">Generate a video below</span>
+            <!-- Corner brackets -->
+            <div style="position:absolute;top:8px;left:8px;width:16px;height:16px;border-top:2px solid #7c3aed66;border-left:2px solid #7c3aed66"></div>
+            <div style="position:absolute;top:8px;right:8px;width:16px;height:16px;border-top:2px solid #7c3aed66;border-right:2px solid #7c3aed66"></div>
+            <div style="position:absolute;bottom:8px;left:8px;width:16px;height:16px;border-bottom:2px solid #7c3aed66;border-left:2px solid #7c3aed66"></div>
+            <div style="position:absolute;bottom:8px;right:8px;width:16px;height:16px;border-bottom:2px solid #7c3aed66;border-right:2px solid #7c3aed66"></div>
           </div>
-          <div class="ck-video-badge" id="ckOutputBadge" style="display:none">
-            <div class="dot live"></div><span>GENERATING</span>
+
+          <!-- Generating badge -->
+          <div class="ck-video-badge" id="ckOutputBadge" style="display:none;background:#7c3aed99">
+            <div class="dot live" style="background:#c4b5fd"></div><span style="color:#c4b5fd">GENERATING</span>
           </div>
-        </div>
-        <div style="margin-top:6px">
-          <div class="input-row" style="margin-bottom:5px">
-            <input id="genPrompt" placeholder="Describe the video… e.g. robot arm picking up a red cube" style="height:28px;font-size:.7rem">
-          </div>
-          <div class="btn-row">
-            <button class="btn btn-sm" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none;flex:1" onclick="cookoffGenerate()" id="genBtn">✨ Generate</button>
-            <select id="genStyle" style="width:82px;height:28px;font-size:.65rem">
-              <option value="realistic">Realistic</option><option value="artistic">Artistic</option>
-              <option value="technical">Technical</option><option value="simulation">Simulation</option>
-            </select>
-            <select id="genDuration" style="width:50px;height:28px;font-size:.65rem">
-              <option value="2">2s</option><option value="3" selected>3s</option>
-              <option value="5">5s</option><option value="8">8s</option>
-            </select>
-          </div>
-          <div id="genStatus" style="font-size:.63rem;color:var(--muted);margin-top:4px;min-height:14px"></div>
-        </div>
-        <!-- Transfer -->
-        <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border)">
-          <div style="font-size:.6rem;color:var(--muted);font-weight:700;text-transform:uppercase;margin-bottom:4px">Cosmos Transfer</div>
-          <div class="btn-row">
-            <select id="transferType" style="width:80px;height:26px;font-size:.65rem">
-              <option value="scene">Scene</option><option value="style">Style</option>
-              <option value="object">Object</option><option value="lighting">Lighting</option>
-            </select>
-            <div style="display:flex;align-items:center;gap:3px;font-size:.6rem;color:var(--muted)">
-              Str <input type="range" min="0.1" max="1.0" step="0.1" value="0.7" id="transferStrength" style="width:50px"
-                oninput="document.getElementById('transferLbl').textContent=this.value">
-              <span id="transferLbl">0.7</span>
+
+          <!-- Model badge top-right -->
+          <div id="ckOutputModelBadge" style="display:none;position:absolute;top:6px;right:6px;background:#00000099;color:#c4b5fd;font-size:.5rem;padding:2px 6px;border-radius:8px;font-family:monospace;backdrop-filter:blur(4px)">Predict2.5</div>
+
+          <!-- Bottom info overlay -->
+          <div id="ckOutputInfoBar" style="display:none;position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,#00000099);padding:8px 8px 6px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span id="ckOutputFrameInfo" style="font-size:.5rem;color:#ffffffaa;font-family:monospace"></span>
+              <span id="ckOutputLatency" style="font-size:.52rem;color:#c4b5fd;font-family:monospace;font-weight:700"></span>
             </div>
-            <button class="btn btn-sm" onclick="cookoffTransfer()">🔄 Transfer</button>
           </div>
-          <div id="transferResult" style="font-size:.62rem;color:var(--muted);margin-top:3px"></div>
+
+          <!-- Generation shimmer overlay -->
+          <div id="ckGenShimmer" style="display:none;position:absolute;inset:0;background:linear-gradient(90deg,transparent 0%,#7c3aed22 50%,transparent 100%);background-size:200% 100%;animation:ck-shimmer 1.5s infinite"></div>
+        </div>
+
+        <!-- Generation progress bar -->
+        <div id="ckGenProgressWrap" style="display:none;margin-top:5px">
+          <div style="display:flex;justify-content:space-between;font-size:.52rem;color:var(--muted);margin-bottom:2px">
+            <span id="ckGenProgressLabel">Generating…</span>
+            <span id="ckGenProgressPct"></span>
+          </div>
+          <div style="height:3px;background:var(--surface3);border-radius:2px;overflow:hidden">
+            <div id="ckGenProgressBar" style="height:100%;width:0%;background:linear-gradient(90deg,#7c3aed,#c4b5fd);border-radius:2px;transition:width .3s"></div>
+          </div>
+        </div>
+
+        <!-- Generate controls -->
+        <div style="margin-top:7px">
+          <div style="margin-bottom:5px">
+            <input id="genPrompt" placeholder="Describe the video… or use goal above" style="height:26px;font-size:.68rem"
+              onfocus="if(!this.value){const g=document.getElementById('agentGoal')?.value.trim();if(g)this.placeholder='e.g. '+g;}">
+          </div>
+          <div style="display:flex;gap:5px;align-items:center">
+            <button class="btn btn-sm" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none;flex:1;font-weight:600" onclick="cookoffGenerate()" id="genBtn">✨ Generate</button>
+            <select id="genStyle" style="width:72px;height:26px;font-size:.6rem">
+              <option value="realistic">Realistic</option>
+              <option value="artistic">Artistic</option>
+              <option value="technical">Technical</option>
+              <option value="simulation">Sim</option>
+            </select>
+            <select id="genDuration" style="width:44px;height:26px;font-size:.6rem">
+              <option value="2">2s</option>
+              <option value="3" selected>3s</option>
+              <option value="5">5s</option>
+              <option value="8">8s</option>
+            </select>
+            <button class="btn btn-sm" id="genDownloadBtn" style="display:none;padding:3px 7px;background:#7c3aed22;border-color:#7c3aed44;color:#c4b5fd" onclick="ckDownloadVideo()" title="Download">⬇</button>
+          </div>
+          <div id="genStatus" style="font-size:.58rem;color:var(--muted);margin-top:4px;min-height:13px;line-height:1.4"></div>
+        </div>
+
+        <!-- Cosmos Transfer 2.5 -->
+        <div style="margin-top:8px;padding:8px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm)">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
+            <span style="font-size:.58rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em">🔄 Transfer2.5</span>
+            <span style="font-size:.5rem;color:var(--muted2)">Sim→Real</span>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:4px">
+              <select id="transferType" style="width:72px;height:22px;font-size:.58rem">
+                <option value="scene">Scene</option>
+                <option value="style">Style</option>
+                <option value="object">Object</option>
+                <option value="lighting">Lighting</option>
+              </select>
+              <div style="display:flex;align-items:center;gap:3px;font-size:.55rem;color:var(--muted)">
+                <input type="range" min="0.1" max="1.0" step="0.1" value="0.7" id="transferStrength" style="width:44px"
+                  oninput="document.getElementById('transferLbl').textContent=parseFloat(this.value).toFixed(1)">
+                <span id="transferLbl" style="min-width:22px;font-family:monospace">0.7</span>
+              </div>
+              <button class="btn btn-sm" onclick="cookoffTransfer()" style="padding:2px 8px;background:#22c55e22;border-color:#22c55e44;color:#22c55e">🔄</button>
+            </div>
+          </div>
+          <!-- Transfer progress bar -->
+          <div id="transferProgressWrap" style="display:none;margin-top:4px">
+            <div style="display:flex;justify-content:space-between;font-size:.52rem;color:var(--muted);margin-bottom:2px">
+              <span id="transferProgressLabel">Submitting job…</span>
+              <span id="transferElapsed" style="font-family:monospace;color:#22c55e"></span>
+            </div>
+            <div style="height:3px;background:var(--surface3);border-radius:2px;overflow:hidden">
+              <div id="transferProgressBar" style="height:100%;width:0%;background:linear-gradient(90deg,#22c55e,#86efac);border-radius:2px;animation:ck-shimmer 1.5s infinite;background-size:200% 100%"></div>
+            </div>
+          </div>
+          <!-- Transfer result: video player (preferred) + image fallback -->
+          <div id="transferResultWrap" style="display:none;margin-top:4px">
+            <video id="transferResultVideo" controls loop playsinline
+              style="width:100%;border-radius:4px;border:1px solid #22c55e44;max-height:120px;object-fit:contain;background:#000;display:none"></video>
+            <img id="transferResultImg" alt="Transfer result"
+              style="width:100%;border-radius:4px;border:1px solid #22c55e33;max-height:80px;object-fit:cover;display:none">
+            <div style="display:flex;gap:4px;margin-top:4px">
+              <button id="transferDlBtn" onclick="ckDownloadTransfer()" style="display:none;flex:1;padding:2px 6px;font-size:.55rem;background:#22c55e22;border:1px solid #22c55e44;color:#22c55e;border-radius:4px;cursor:pointer">⬇ Download Video</button>
+              <span id="transferVideoInfo" style="font-size:.5rem;color:var(--muted2);align-self:center;font-family:monospace"></span>
+            </div>
+          </div>
+          <div id="transferResult" style="font-size:.58rem;color:var(--muted);margin-top:3px;line-height:1.4"></div>
         </div>
       </div>
       <!-- Live Reasoning Output -->
-      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0;padding:10px">
         <div class="ck-section-title">🧠 Live Cosmos Reasoning
           <span class="badge badge-sm" id="feedCount" style="background:var(--surface3);color:var(--muted);margin-left:4px">0</span>
+          <span style="margin-left:auto;font-size:.52rem;color:var(--muted);font-weight:400;text-transform:none">Reason2-8B · egocentric CoT</span>
         </div>
+
+        <!-- Scene analysis card -->
         <div style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;margin-bottom:6px;flex-shrink:0">
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
-            <span style="font-size:.58rem;text-transform:uppercase;color:var(--muted);font-weight:700">Scene</span>
+          <!-- Header row -->
+          <div style="display:flex;align-items:center;gap:5px;margin-bottom:5px">
+            <div class="svc-dot" style="width:6px;height:6px;background:var(--muted);border-radius:50%;flex-shrink:0" id="ckReasonDot"></div>
+            <span style="font-size:.55rem;text-transform:uppercase;color:var(--muted);font-weight:700;letter-spacing:.06em">Scene</span>
             <span class="badge badge-sm" id="ckSourceBadge" style="background:var(--surface3);color:var(--muted)">—</span>
-            <span style="margin-left:auto;font-size:.58rem;color:var(--muted)" id="ckLastTs">—</span>
+            <span id="ckLatencyBadge" style="display:none;font-size:.5rem;padding:1px 5px;border-radius:8px;background:#22d3ee22;border:1px solid #22d3ee44;color:#22d3ee"></span>
+            <span style="margin-left:auto;font-size:.52rem;color:var(--muted2)" id="ckLastTs">—</span>
+            <button onclick="navigator.clipboard?.writeText(document.getElementById('cookoffScene').textContent)" title="Copy scene" style="background:none;border:none;cursor:pointer;font-size:.65rem;color:var(--muted);padding:0 2px;opacity:.6" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=.6">📋</button>
           </div>
-          <div id="cookoffScene" style="font-size:.72rem;line-height:1.5;color:var(--text);max-height:64px;overflow-y:auto">Waiting for Cosmos analysis…</div>
-          <div style="margin-top:5px">
-            <div style="display:flex;justify-content:space-between;font-size:.58rem;color:var(--muted);margin-bottom:2px">
-              <span>Confidence</span><span id="ckConfPctText">—</span>
+
+          <!-- ⟨think⟩ chain-of-thought -->
+          <div id="ckThinkPanel" style="display:none;background:#0d1424;border:1px solid #6366f133;border-radius:5px;padding:6px 8px;margin-bottom:6px">
+            <div style="display:flex;align-items:center;gap:5px;margin-bottom:3px">
+              <span style="font-size:.52rem;text-transform:uppercase;color:#6366f1;font-weight:700;letter-spacing:.06em">⟨think⟩</span>
+              <span style="font-size:.5rem;color:#6366f188">Chain-of-Thought</span>
+              <button onclick="document.getElementById('ckThinkPanel').style.display='none'" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:.6rem;color:#6366f166;padding:0">×</button>
+            </div>
+            <div id="ckThinkText" style="font-size:.62rem;line-height:1.6;color:#94a3b8;max-height:72px;overflow-y:auto;font-family:monospace;white-space:pre-wrap"></div>
+          </div>
+
+          <!-- Scene text -->
+          <div id="cookoffScene" style="font-size:.7rem;line-height:1.55;color:var(--text);max-height:60px;overflow-y:auto">Waiting for Cosmos analysis…</div>
+
+          <!-- Confidence bar -->
+          <div style="margin-top:6px">
+            <div style="display:flex;justify-content:space-between;font-size:.55rem;color:var(--muted);margin-bottom:2px">
+              <span>Confidence</span>
+              <span id="ckConfPctText" style="font-family:monospace;color:var(--accent2)">—</span>
             </div>
             <div class="ck-conf-bar"><div class="ck-conf-fill" id="ckConfFill2" style="width:0%"></div></div>
           </div>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px" id="cookoffActions"></div>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px" id="cookoffObjects" style="display:none"></div>
+
+          <!-- Action chips -->
+          <div id="cookoffActions" style="display:flex;gap:3px;flex-wrap:wrap;margin-top:6px"></div>
+
+          <!-- Object chips -->
+          <div id="cookoffObjects" style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px"></div>
+
+          <!-- 2D Trajectory panel -->
+          <div id="ckTrajectoryPanel" style="display:none;margin-top:6px;padding:6px;background:#0a1f12;border:1px solid #22c55e33;border-radius:5px">
+            <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px">
+              <span style="font-size:.52rem;text-transform:uppercase;color:#22c55e;font-weight:700;letter-spacing:.06em">📍 Gripper Trajectory</span>
+              <span id="ckTrajWaypointCount" style="font-size:.5rem;color:#22c55e88"></span>
+              <button onclick="document.getElementById('ckTrajectoryPanel').style.display='none'" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:.6rem;color:#22c55e66;padding:0">×</button>
+            </div>
+            <canvas id="ckTrajectoryCanvas" width="240" height="120" style="width:100%;height:64px;border-radius:4px;background:#061209"></canvas>
+            <div style="display:flex;justify-content:space-between;font-size:.48rem;color:#22c55e55;margin-top:2px;font-family:monospace">
+              <span>x=0</span><span>pixel space 0–1000</span><span>x=1000</span>
+            </div>
+          </div>
         </div>
+
+        <!-- Quick action buttons -->
+        <div style="display:flex;gap:4px;margin-bottom:6px;flex-shrink:0">
+          <button class="btn btn-sm" onclick="cookoffTrajectory()" style="flex:1;background:#22c55e22;border-color:#22c55e44;color:#22c55e;font-size:.6rem">📍 Trajectory</button>
+          <button class="btn btn-sm" onclick="cookoffGoalVerify()" style="flex:1;background:#f59e0b22;border-color:#f59e0b44;color:#f59e0b;font-size:.6rem">✅ Verify</button>
+          <div id="ckVerifyResult" style="font-size:.58rem;color:var(--muted);flex:1;text-align:right;align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+        </div>
+
+        <!-- Live feed -->
         <div class="live-feed" id="cookoffFeed" style="flex:1;min-height:60px"></div>
       </div>
     </div>
 
-    <!-- COL 3: Agent + NIS + Stats -->
+    <!-- COL 3: Agent + Demo Suite + Stats -->
     <div class="cookoff-col">
 
       <!-- Autonomous Agent -->
-      <div class="card" style="flex-shrink:0">
-        <div class="ck-section-title">🤖 Autonomous Agent</div>
-        <div class="input-row" style="margin-bottom:5px">
-          <input id="agentGoal" placeholder="Goal: pick up the red cube…" style="height:28px;font-size:.7rem">
+      <div class="card" id="agentCard" style="flex-shrink:0;border-color:#6366f133;transition:.3s">
+        <div class="ck-section-title">🤖 Autonomous Agent
+          <span style="font-size:.5rem;color:var(--muted);font-weight:400;text-transform:none">5-phase loop</span>
+          <span id="agentStatusDot" style="margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:.3s"></span>
         </div>
-        <div class="btn-row" style="margin-bottom:5px">
-          <button class="btn btn-primary btn-sm" onclick="cookoffAgentStart()" id="agentStartBtn" style="flex:1">▶ Start</button>
+        <!-- Goal input -->
+        <div style="margin-bottom:5px">
+          <input id="agentGoal" placeholder="Goal: pick up the red cube…" style="height:26px;font-size:.68rem">
+        </div>
+        <!-- Controls -->
+        <div style="display:flex;gap:4px;margin-bottom:5px">
+          <button class="btn btn-primary btn-sm" onclick="cookoffAgentStart()" id="agentStartBtn" style="flex:1;font-weight:600">▶ Start Agent</button>
           <button class="btn btn-red btn-sm" onclick="cookoffAgentStop()" id="agentStopBtn" style="display:none;flex:1">⏹ Stop</button>
-          <select id="agentCycles" style="width:60px;height:26px;font-size:.65rem">
-            <option value="5">5 cyc</option>
-            <option value="10">10 cyc</option>
-            <option value="20" selected>20 cyc</option>
-            <option value="50">50 cyc</option>
+          <button class="btn btn-sm" onclick="cookoffPlan()" title="Generate plan via NIS" style="background:#6366f122;border-color:#6366f144;color:#818cf8">📋 Plan</button>
+          <select id="agentCycles" style="width:52px;height:26px;font-size:.6rem">
+            <option value="5">5</option>
+            <option value="10">10</option>
+            <option value="20" selected>20</option>
+            <option value="50">50</option>
           </select>
         </div>
+        <!-- Active goal display -->
         <div class="agent-goal" id="agentGoalDisplay" style="display:none">
-          <div style="font-size:.58rem;text-transform:uppercase;color:var(--accent);margin-bottom:2px">Active Goal</div>
-          <div id="agentGoalText" style="font-weight:600;font-size:.72rem"></div>
-          <div style="display:flex;gap:10px;margin-top:4px;font-size:.63rem;color:var(--muted)">
-            <span>Cycle <b id="agentCycleNum" style="color:var(--text)">0</b></span>
-            <span>Actions <b id="agentActionCount" style="color:var(--text)">0</b></span>
-            <span>Phase <b id="agentPhaseLbl" style="color:var(--accent2)">—</b></span>
+          <div style="font-size:.52rem;text-transform:uppercase;color:var(--accent);margin-bottom:3px;letter-spacing:.06em">Active Goal</div>
+          <div id="agentGoalText" style="font-weight:600;font-size:.7rem;line-height:1.4"></div>
+          <!-- Mini stats row -->
+          <div style="display:flex;gap:8px;margin-top:5px;padding:4px 6px;background:var(--surface3);border-radius:4px">
+            <div style="text-align:center;flex:1">
+              <div style="font-size:.65rem;font-weight:700;color:var(--text)" id="agentCycleNum">0</div>
+              <div style="font-size:.48rem;color:var(--muted)">cycle</div>
+            </div>
+            <div style="width:1px;background:var(--border)"></div>
+            <div style="text-align:center;flex:1">
+              <div style="font-size:.65rem;font-weight:700;color:var(--text)" id="agentActionCount">0</div>
+              <div style="font-size:.48rem;color:var(--muted)">actions</div>
+            </div>
+            <div style="width:1px;background:var(--border)"></div>
+            <div style="text-align:center;flex:1">
+              <div style="font-size:.65rem;font-weight:700;color:var(--accent2)" id="agentPhaseLbl">—</div>
+              <div style="font-size:.48rem;color:var(--muted)">phase</div>
+            </div>
           </div>
           <!-- Plan steps -->
           <div id="agentPlanSteps" style="margin-top:5px;display:flex;gap:3px;flex-wrap:wrap"></div>
         </div>
       </div>
 
+      <!-- Cosmos Demo Suite -->
+      <div class="card" style="flex-shrink:0;border-color:#22d3ee22">
+        <div class="ck-section-title" style="display:flex;align-items:center;justify-content:space-between">
+          <span>✨ Cosmos Demo Suite <span style="font-size:.5rem;color:var(--muted);font-weight:400;text-transform:none">5 endpoints</span></span>
+          <button class="btn btn-sm" onclick="cookoffRunAllDemos()" style="padding:1px 8px;font-size:.58rem;background:linear-gradient(135deg,#6366f122,#22d3ee11);border-color:#6366f144;color:var(--accent2)">▶ Run All</button>
+        </div>
+
+        <!-- 1. Single Reason -->
+        <div class="ck-demo-card" id="demoCard1" style="margin-bottom:5px;border-color:#6366f133">
+          <div class="ck-demo-header">
+            <span style="color:#818cf8">🧠</span> Cosmos Reason2
+            <span style="font-size:.5rem;color:#818cf888">egocentric CoT</span>
+            <div id="demoDot1" style="width:5px;height:5px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:.3s"></div>
+            <button class="btn btn-sm" id="demoBtn1" onclick="cookoffSingleReason()" style="margin-left:auto;padding:1px 7px;font-size:.58rem;background:#6366f122;border-color:#6366f144;color:#818cf8">▶ Run</button>
+          </div>
+          <div class="ck-demo-result" id="demoReasonResult">Click Run to analyze current camera frame</div>
+        </div>
+
+        <!-- 2. Trajectory -->
+        <div class="ck-demo-card" id="demoCard2" style="margin-bottom:5px;border-color:#22c55e33">
+          <div class="ck-demo-header">
+            <span style="color:#22c55e">📍</span> 2D Trajectory
+            <span style="font-size:.5rem;color:#22c55e88">pixel space</span>
+            <div id="demoDot2" style="width:5px;height:5px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:.3s"></div>
+            <button class="btn btn-sm" id="demoBtn2" onclick="cookoffTrajectory()" style="margin-left:auto;padding:1px 7px;font-size:.58rem;background:#22c55e22;border-color:#22c55e44;color:#22c55e">▶ Run</button>
+          </div>
+          <div class="ck-demo-result" id="demoTrajResult">Predicts gripper waypoints in pixel space</div>
+        </div>
+
+        <!-- 3. Goal Verify -->
+        <div class="ck-demo-card" id="demoCard3" style="margin-bottom:5px;border-color:#f59e0b33">
+          <div class="ck-demo-header">
+            <span style="color:#f59e0b">✅</span> Goal Verify
+            <span style="font-size:.5rem;color:#f59e0b88">CoT verify</span>
+            <div id="demoDot3" style="width:5px;height:5px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:.3s"></div>
+            <button class="btn btn-sm" id="demoBtn3" onclick="cookoffGoalVerify()" style="margin-left:auto;padding:1px 7px;font-size:.58rem;background:#f59e0b22;border-color:#f59e0b44;color:#f59e0b">▶ Run</button>
+          </div>
+          <div class="ck-demo-result" id="demoVerifyResult">Verifies goal completion with chain-of-thought</div>
+        </div>
+
+        <!-- 4. Plausibility Check -->
+        <div class="ck-demo-card" id="demoCard4" style="margin-bottom:5px;border-color:#22d3ee33">
+          <div class="ck-demo-header">
+            <span style="color:#22d3ee">⚖️</span> Plausibility
+            <span style="font-size:.5rem;color:#22d3ee88">physics check</span>
+            <div id="demoDot4" style="width:5px;height:5px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:.3s"></div>
+            <button class="btn btn-sm" id="demoBtn4" onclick="cookoffPlausibility()" style="margin-left:auto;padding:1px 7px;font-size:.58rem;background:#22d3ee22;border-color:#22d3ee44;color:#22d3ee">▶ Run</button>
+          </div>
+          <input id="plausibilityDesc" placeholder="Describe action to check…" style="height:22px;font-size:.6rem;margin-bottom:4px">
+          <div class="ck-plaus-bar"><div class="ck-plaus-fill" id="plausFill" style="width:0%;background:#22d3ee"></div></div>
+          <div class="ck-demo-result" id="demoPlausResult">e.g. &quot;robot arm lifts a 50kg steel beam&quot;</div>
+        </div>
+
+        <!-- 5. Robot Plan -->
+        <div class="ck-demo-card" id="demoCard5" style="border-color:#a78bfa33">
+          <div class="ck-demo-header">
+            <span style="color:#a78bfa">🦾</span> Robot Plan
+            <span style="font-size:.5rem;color:#a78bfa88">structured JSON</span>
+            <div id="demoDot5" style="width:5px;height:5px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:.3s"></div>
+            <button class="btn btn-sm" id="demoBtn5" onclick="cookoffRobotPlan()" style="margin-left:auto;padding:1px 7px;font-size:.58rem;background:#a78bfa22;border-color:#a78bfa44;color:#a78bfa">▶ Run</button>
+          </div>
+          <div class="ck-demo-result" id="demoRobotPlanResult">Generates egocentric action plan with safety check</div>
+        </div>
+      </div>
+
       <!-- Agent History -->
-      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:80px">
-        <div class="ck-section-title">Agent History</div>
-        <div id="agentHistory" style="flex:1;overflow-y:auto;font-size:.67rem;color:var(--muted);line-height:1.7;font-family:monospace"></div>
+      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:70px">
+        <div class="ck-section-title" style="display:flex;align-items:center;justify-content:space-between">
+          <span>Agent History</span>
+          <button class="btn btn-sm" onclick="cookoffLoadHistory()" style="padding:1px 6px;font-size:.55rem">↺ Load</button>
+        </div>
+        <div id="agentHistory" style="flex:1;overflow-y:auto;font-size:.63rem;color:var(--muted);line-height:1.7;font-family:monospace"></div>
       </div>
 
       <!-- NIS Protocol Status -->
       <div class="card" style="flex-shrink:0">
-        <div class="ck-section-title">📡 NIS Protocol</div>
-        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
-          <div class="svc-dot" id="nisDotCk2" style="background:var(--muted);width:8px;height:8px"></div>
-          <span id="nisStatusText" style="font-size:.68rem;color:var(--muted)">Not probed</span>
-          <button class="btn btn-sm" onclick="cookoffInitialize()" style="margin-left:auto;padding:2px 8px;font-size:.6rem">🔌 Init</button>
-          <button class="btn btn-sm" onclick="cookoffCosmosStatus()" style="padding:2px 8px;font-size:.6rem">📡 Probe</button>
+        <div class="ck-section-title">📡 NIS Protocol
+          <span class="badge badge-sm" id="nisRouteBadge" style="display:none;background:#22d3ee22;color:#22d3ee;margin-left:4px"></span>
         </div>
-        <!-- Rate limit indicator -->
-        <div style="margin-bottom:6px">
-          <div style="display:flex;justify-content:space-between;font-size:.58rem;color:var(--muted);margin-bottom:2px">
-            <span>Rate limit</span><span id="nisRateLbl">—</span>
+        <div style="display:flex;align-items:center;gap:5px;margin-bottom:5px">
+          <div class="svc-dot" id="nisDotCk2" style="background:var(--muted);width:8px;height:8px;transition:.3s"></div>
+          <span id="nisStatusText" style="font-size:.62rem;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Not probed</span>
+          <button class="btn btn-sm" onclick="cookoffInitialize()" style="padding:2px 6px;font-size:.55rem;flex-shrink:0">🔌 Init</button>
+          <button class="btn btn-sm" onclick="cookoffCosmosStatus()" style="padding:2px 6px;font-size:.55rem;flex-shrink:0">📡 Probe</button>
+        </div>
+        <div style="margin-bottom:5px">
+          <div style="display:flex;justify-content:space-between;font-size:.52rem;color:var(--muted);margin-bottom:2px">
+            <span>Rate limit</span><span id="nisRateLbl" style="font-family:monospace">—</span>
           </div>
           <div class="rate-bar"><div class="rate-fill" id="nisRateFill" style="width:100%"></div></div>
         </div>
-        <!-- Route list -->
-        <div class="nis-route-list" id="nisRouteList">
-          <div style="color:var(--muted2);font-size:.6rem">Click Probe to load routes…</div>
+        <div class="nis-route-list" id="nisRouteList" style="max-height:90px">
+          <div style="color:var(--muted2);font-size:.55rem;font-style:italic">Click Probe to load routes…</div>
         </div>
-        <div id="nisStatus" style="font-size:.62rem;color:var(--muted);margin-top:4px"></div>
+        <div id="nisStatus" style="font-size:.57rem;color:var(--muted);margin-top:3px"></div>
       </div>
 
       <!-- Pipeline Stats -->
       <div class="card" style="flex-shrink:0">
         <div class="ck-section-title">📊 Pipeline Stats</div>
-        <div class="ck-stats">
-          <div style="color:var(--muted)">Frames analyzed</div><div class="ck-stat-val" id="statFrames">0</div>
-          <div style="color:var(--muted)">Reasoning calls</div><div class="ck-stat-val" id="statReason">0</div>
-          <div style="color:var(--muted)">Actions executed</div><div class="ck-stat-val" id="statActions">0</div>
-          <div style="color:var(--muted)">Last confidence</div><div class="ck-stat-val" id="statConf">—</div>
-          <div style="color:var(--muted)">Video frames</div><div class="ck-stat-val" id="statVideoFrames">0</div>
-          <div style="color:var(--muted)">NIS source</div><div class="ck-stat-val" id="statNisSrc">—</div>
+        <!-- 3-column mini stat grid -->
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:6px">
+          <div style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:5px 4px;text-align:center">
+            <div style="font-size:.75rem;font-weight:700;color:var(--text);font-family:monospace" id="statFrames">0</div>
+            <div style="font-size:.47rem;color:var(--muted);margin-top:1px">📹 frames</div>
+          </div>
+          <div style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:5px 4px;text-align:center">
+            <div style="font-size:.75rem;font-weight:700;color:#818cf8;font-family:monospace" id="statReason">0</div>
+            <div style="font-size:.47rem;color:var(--muted);margin-top:1px">🧠 reason</div>
+          </div>
+          <div style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:5px 4px;text-align:center">
+            <div style="font-size:.75rem;font-weight:700;color:#22c55e;font-family:monospace" id="statActions">0</div>
+            <div style="font-size:.47rem;color:var(--muted);margin-top:1px">🦾 actions</div>
+          </div>
         </div>
-        <div id="ckErrorLog" style="display:none;margin-top:6px;font-size:.58rem;color:var(--red);font-family:monospace;max-height:40px;overflow-y:auto"></div>
+        <!-- 2-column detail row -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+          <div style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:4px 6px">
+            <div style="font-size:.5rem;color:var(--muted);margin-bottom:1px">Confidence</div>
+            <div style="font-size:.68rem;font-weight:700;color:var(--accent2);font-family:monospace" id="statConf">—</div>
+          </div>
+          <div style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:4px 6px">
+            <div style="font-size:.5rem;color:var(--muted);margin-bottom:1px">Video frames</div>
+            <div style="font-size:.68rem;font-weight:700;color:var(--text);font-family:monospace" id="statVideoFrames">0</div>
+          </div>
+          <div style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:4px 6px;grid-column:span 2">
+            <div style="font-size:.5rem;color:var(--muted);margin-bottom:1px">Source</div>
+            <div style="font-size:.62rem;font-weight:600;color:#22d3ee;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="statNisSrc">—</div>
+          </div>
+        </div>
+        <div id="ckErrorLog" style="display:none;margin-top:5px;font-size:.55rem;color:var(--red);font-family:monospace;max-height:36px;overflow-y:auto;background:#1a0a0a;padding:3px 5px;border-radius:3px"></div>
       </div>
 
     </div><!-- end col3 -->
@@ -1013,6 +1387,163 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
   </div>
 </div>
 
+<!-- ══ 3-GPU COSMOS DEMO ══ -->
+<div class="panel" id="panel-demo" style="display:flex;flex-direction:column;overflow:hidden">
+
+  <!-- Top bar -->
+  <div style="padding:8px 10px 0;flex-shrink:0">
+    <div class="card" style="padding:7px 12px;margin:0;background:linear-gradient(135deg,#0f172a,#1e1b4b);border-color:#6366f133">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span style="font-size:.85rem;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--cyan));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">🚀 3-GPU Cosmos Demo</span>
+        <span class="badge badge-sm" id="demoModeBadge" style="background:var(--surface3);color:var(--muted)">idle</span>
+        <div style="display:flex;gap:5px">
+          <span class="gpu-badge" style="color:#818cf8;background:#6366f122;border:1px solid #6366f133">GPU 0 · Reason1</span>
+          <span class="gpu-badge" style="color:#22d3ee;background:#22d3ee22;border:1px solid #22d3ee33">GPU 1 · Predict2.5</span>
+          <span class="gpu-badge" style="color:#22c55e;background:#22c55e22;border:1px solid #22c55e33">GPU 2 · Transfer2.5</span>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:6px;align-items:center">
+          <span id="demoFrameCount" style="font-size:.62rem;color:var(--muted);font-family:monospace">0 frames</span>
+          <div class="demo-status-dot" id="demoDot"></div>
+          <button class="btn btn-primary btn-sm" onclick="demoStart()" id="demoStartBtn">▶ Start Demo</button>
+          <button class="btn btn-red btn-sm" onclick="demoStop()" id="demoStopBtn" style="display:none">⏹ Stop</button>
+          <button class="btn btn-sm" onclick="demoCheckHealth()">↺ Health</button>
+        </div>
+      </div>
+      <!-- Demo server URL config -->
+      <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+        <span style="font-size:.6rem;color:var(--muted)">Demo Server</span>
+        <input id="demoServerUrl" value="http://localhost:8400" style="height:22px;font-size:.62rem;width:200px;font-family:monospace">
+        <span style="font-size:.6rem;color:var(--muted)">Pi Camera</span>
+        <input id="demoPiUrl" value="http://192.168.1.163:8085" style="height:22px;font-size:.62rem;width:200px;font-family:monospace">
+        <span style="font-size:.6rem;color:var(--muted)">Interval</span>
+        <select id="demoInterval" style="height:22px;font-size:.62rem;width:60px">
+          <option value="5000">5s</option>
+          <option value="10000" selected>10s</option>
+          <option value="20000">20s</option>
+          <option value="30000">30s</option>
+        </select>
+        <span id="demoHealthStatus" style="font-size:.6rem;color:var(--muted);font-family:monospace">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3-column GPU grid -->
+  <div class="demo-layout" style="flex:1;overflow:hidden">
+
+    <!-- GPU 0: Cosmos Reason1 -->
+    <div class="demo-gpu-card">
+      <div class="demo-gpu-header gpu-reason">
+        <div class="demo-status-dot" id="reasonDot"></div>
+        <span>🧠 Cosmos Reason1</span>
+        <span class="gpu-badge" style="margin-left:auto">GPU 0 · 8100</span>
+        <span class="demo-latency" id="reasonLatency">—</span>
+      </div>
+      <!-- Pi camera live input -->
+      <div class="demo-video-box" id="reasonInputBox">
+        <img id="reasonInputImg" alt="" style="display:none">
+        <div class="demo-video-ph" id="reasonInputPh">
+          <span style="font-size:1.5rem">📷</span>
+          <span>Pi Camera Input</span>
+        </div>
+        <div style="position:absolute;top:4px;left:4px;background:#00000099;color:#818cf8;font-size:.52rem;padding:1px 5px;border-radius:6px">INPUT</div>
+      </div>
+      <!-- Reasoning text stream -->
+      <div class="demo-reasoning" id="reasonText">Waiting for scene…</div>
+      <!-- Robot action plan -->
+      <div class="card" style="padding:8px;flex-shrink:0">
+        <div style="font-size:.58rem;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:4px">Robot Action Plan</div>
+        <div class="demo-plan-box" id="reasonPlan">
+          <div style="color:var(--muted2)">Start demo to generate plans…</div>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:5px;font-size:.6rem;color:var(--muted)">
+          <span>Physics: <b id="reasonPhysics" style="color:var(--text)">—</b></span>
+          <span>Confidence: <b id="reasonConf" style="color:var(--text)">—</b></span>
+          <span>Safe: <b id="reasonSafe" style="color:var(--text)">—</b></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- GPU 1: Cosmos Predict2.5 -->
+    <div class="demo-gpu-card">
+      <div class="demo-gpu-header gpu-predict">
+        <div class="demo-status-dot" id="predictDot"></div>
+        <span>🌐 Cosmos Predict2.5</span>
+        <span class="gpu-badge" style="margin-left:auto">GPU 1 · 8200</span>
+        <span class="demo-latency" id="predictLatency">—</span>
+      </div>
+      <!-- Predicted world video -->
+      <div class="demo-video-box" id="predictVideoBox">
+        <video id="predictVideo" autoplay loop muted playsinline style="display:none"></video>
+        <img id="predictImg" alt="" style="display:none">
+        <div class="demo-video-ph" id="predictPh">
+          <span style="font-size:1.5rem">🌐</span>
+          <span>World Prediction</span>
+          <span style="font-size:.58rem;color:var(--muted2)">Video2World generation</span>
+        </div>
+        <div style="position:absolute;top:4px;left:4px;background:#00000099;color:#22d3ee;font-size:.52rem;padding:1px 5px;border-radius:6px">PREDICT</div>
+        <div style="position:absolute;bottom:4px;left:4px;right:4px">
+          <div style="display:flex;justify-content:space-between;font-size:.52rem;color:#ffffffaa">
+            <span id="predictFrameInfo">—</span>
+            <span id="predictResInfo">—</span>
+          </div>
+        </div>
+      </div>
+      <!-- Generation log -->
+      <div class="demo-reasoning" id="predictLog">Waiting for world generation…</div>
+      <!-- Stats -->
+      <div class="card" style="padding:8px;flex-shrink:0">
+        <div style="font-size:.58rem;text-transform:uppercase;color:var(--cyan);font-weight:700;margin-bottom:4px">Generation Stats</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:.65rem">
+          <span style="color:var(--muted)">Model</span><span id="predictModel" style="font-family:monospace;color:var(--text)">Predict2.5</span>
+          <span style="color:var(--muted)">Frames</span><span id="predictFrames" style="font-family:monospace;color:var(--text)">—</span>
+          <span style="color:var(--muted)">Resolution</span><span id="predictRes" style="font-family:monospace;color:var(--text)">848×480</span>
+          <span style="color:var(--muted)">Generated</span><span id="predictCount" style="font-family:monospace;color:var(--text)">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- GPU 2: Cosmos Transfer2.5 -->
+    <div class="demo-gpu-card">
+      <div class="demo-gpu-header gpu-transfer">
+        <div class="demo-status-dot" id="transferDot"></div>
+        <span>🔄 Cosmos Transfer2.5</span>
+        <span class="gpu-badge" style="margin-left:auto">GPU 2 · 8300</span>
+        <span class="demo-latency" id="transferLatency">—</span>
+      </div>
+      <!-- Sim2Real output video -->
+      <div class="demo-video-box" id="transferVideoBox">
+        <video id="transferVideo" autoplay loop muted playsinline style="display:none"></video>
+        <div class="demo-video-ph" id="transferPh">
+          <span style="font-size:1.5rem">🔄</span>
+          <span>Sim → Real Transfer</span>
+          <span style="font-size:.58rem;color:var(--muted2)">Edge control → photorealistic</span>
+        </div>
+        <div style="position:absolute;top:4px;left:4px;background:#00000099;color:#22c55e;font-size:.52rem;padding:1px 5px;border-radius:6px">SIM2REAL</div>
+        <div style="position:absolute;top:4px;right:4px">
+          <select id="transferControlType" style="height:18px;font-size:.52rem;background:#00000099;border:none;color:#fff;padding:0 2px" onchange="demoSetControlType(this.value)">
+            <option value="edge">edge</option>
+            <option value="depth">depth</option>
+            <option value="seg">seg</option>
+          </select>
+        </div>
+      </div>
+      <!-- Transfer log -->
+      <div class="demo-reasoning" id="transferLog">Waiting for sim2real transfer…</div>
+      <!-- Stats -->
+      <div class="card" style="padding:8px;flex-shrink:0">
+        <div style="font-size:.58rem;text-transform:uppercase;color:var(--green);font-weight:700;margin-bottom:4px">Transfer Stats</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:.65rem">
+          <span style="color:var(--muted)">Model</span><span id="transferModel" style="font-family:monospace;color:var(--text)">Transfer2.5</span>
+          <span style="color:var(--muted)">Control</span><span id="transferControl" style="font-family:monospace;color:var(--text)">edge</span>
+          <span style="color:var(--muted)">Guidance</span><span id="transferGuidance" style="font-family:monospace;color:var(--text)">3.0</span>
+          <span style="color:var(--muted)">Completed</span><span id="transferCount" style="font-family:monospace;color:var(--text)">0</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /demo-layout -->
+</div><!-- /panel-demo -->
+
 </div><!-- /panels -->
 </div><!-- /main -->
 </div><!-- /app -->
@@ -1028,8 +1559,9 @@ let _evFilter = 'all', _allEvents = [];
 let _recActive = false, _recFrames = 0;
 let _voiceActive = false, _recognition = null;
 let _currentSession = 'main';
-let servoAngles = [0,0,0,0,0,0];
-const SERVO_LABELS = ['Base','Shoulder','Elbow','Wrist Pitch','Wrist Roll','Gripper'];
+// Servo units 0-1000 (not degrees). S1=Gripper, S2=Shoulder, S3=Elbow, S4=WristYaw, S5=WristPitch, S6=Base
+let servoAngles = [350,500,500,500,500,500];
+const SERVO_LABELS = ['Gripper','Shoulder','Elbow','Wrist Yaw','Wrist Pitch','Base Rot'];
 let _activePreset = null;
 
 // Sparkline history
@@ -1099,7 +1631,7 @@ function handleEvent(event, payload, ts){
   else if(event === 'hardware'){
     const icon = payload.type==='xarm'?'🦾':payload.type==='system'?'⚙️':'🔧';
     addRecentEvent('hardware', icon, `${payload.type}: ${payload.action||JSON.stringify(payload)}`, ts);
-    if(payload.type==='xarm' && payload.angles) updateSlidersFromAngles(payload.angles);
+    if((payload.type==='xarm'||payload.type==='arm') && (payload.angles||payload.positions)) updateSlidersFromPositions(payload.angles||payload.positions);
     if(payload.type==='system') setTimeout(dashRefreshSystem, 1500);
   }
   else if(event === 'cosmos' || event === 'cosmos_arm'){
@@ -1188,7 +1720,20 @@ function updateHeartbeat(p){
     ['nisDotDash','hwNisDot'].forEach(id=>{ const d=document.getElementById(id); if(d) d.style.background=col; });
     if(!p.nis_reachable){ _s('nisStatusDash','unreachable'); _s('hwNisSvc','unreachable'); }
     const nisPill = document.getElementById('hPillNis');
-    if(nisPill){ nisPill.className='pill '+(p.nis_reachable?'pill-green':'pill-yellow'); nisPill.querySelector('span').textContent=p.nis_reachable?'NIS ✓':'NIS ✗'; }
+    if(nisPill){
+      nisPill.className='pill '+(p.nis_reachable?'pill-green':'pill-yellow');
+      nisPill.querySelector('span').textContent=p.nis_reachable?'NIS ✓':'NIS ✗';
+      if(p.nis_reachable) nisPill.classList.add('nis-pulse'); else nisPill.classList.remove('nis-pulse');
+    }
+  }
+  // CAN bus pill
+  if(p.can_bus){
+    const canPill = document.getElementById('hPillCan');
+    if(canPill){
+      canPill.style.display = p.can_bus.available ? 'flex' : 'none';
+      const iface = p.can_bus.interface||'can';
+      canPill.querySelector('span').textContent = 'CAN '+iface;
+    }
   }
   // xArm live dot from heartbeat
   if(typeof p.xarm !== 'undefined'){
@@ -1344,32 +1889,35 @@ function setHwRow(dotId, svcId, ok, label){
 }
 
 // ── Dashboard system actions ──────────────────────────────────────────────────
+// NIS Protocol runs on port 8000 (separate from this agent on port 8085)
+const NIS_URL = `${window.location.protocol}//${window.location.hostname}:8000`;
+
 async function dashNisProbe(){
   const _set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
   _set('hwNisSvc','probing…'); _set('nisStatusDash','probing…');
   try{
-    const r = await fetch(BASE+'/system/nis/probe',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
-    const ok = r.reachable;
+    const r = await fetch(NIS_URL+'/health',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
+    const ok = r.status==='healthy' || !!r.version;
 
     // Hardware card row
     const nisDot = document.getElementById('hwNisDot');
     if(nisDot) nisDot.style.background = ok?'var(--green)':'var(--red)';
-    _set('hwNisSvc', ok ? `v${r.version||'?'} · ${r.modular_routes||'?'} routes` : 'unreachable');
+    _set('hwNisSvc', ok ? `v${r.version||'?'} · ${r.routes_loaded||'?'} routes` : 'unreachable');
 
     // NIS card (overview)
     const nisDotDash = document.getElementById('nisDotDash');
     if(nisDotDash) nisDotDash.style.background = ok?'var(--green)':'var(--red)';
     _set('nisVersionDash', ok ? `v${r.version||'?'}` : 'offline');
-    _set('nisUrlDash',     r.url||'—');
-    _set('nisStatusDash',  ok ? (r.status||'healthy') : `unreachable${r.error?' — '+r.error.slice(0,40):''}`);
-    _set('nisRoutesDash',  ok ? `${r.total_routes||'?'} total · ${r.modular_routes||'?'} modular` : '—');
+    _set('nisUrlDash',     NIS_URL);
+    _set('nisStatusDash',  ok ? (r.status||'healthy') : 'unreachable');
+    _set('nisRoutesDash',  ok ? `${r.routes_loaded||'?'} routes loaded` : '—');
     const crEl = document.getElementById('nisCookoffRoutesDash');
     if(crEl){
-      if(ok && r.cookoff_routes?.length){
-        crEl.innerHTML = r.cookoff_routes.slice(0,8).map(p=>`<span class="nis-route-badge">${p.split('/').pop()||p}</span>`).join('');
-      } else if(!ok){
-        crEl.innerHTML = `<span style="color:var(--red);font-size:.6rem">NIS not running on ${r.url} — start it on the Windows machine</span>`;
-      } else { crEl.innerHTML=''; }
+      if(ok){
+        crEl.innerHTML = `<span class="nis-route-badge">cookoff</span><span class="nis-route-badge">demo</span><span class="nis-route-badge">agents</span>`;
+      } else {
+        crEl.innerHTML = `<span style="color:var(--red);font-size:.6rem">NIS not running on ${NIS_URL}</span>`;
+      }
     }
 
     // Header pill
@@ -1379,59 +1927,33 @@ async function dashNisProbe(){
     // Cookoff panel dots
     ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=ok?'var(--green)':'var(--red)';});
     const nu=document.getElementById('nisUrlCk'); if(nu) nu.textContent=ok?`NIS v${r.version||'?'}`:'NIS ✗';
-    const st=document.getElementById('nisStatusText'); if(st) st.textContent=ok?`v${r.version} · ${r.modular_routes} routes`:'Unreachable';
+    const st=document.getElementById('nisStatusText'); if(st) st.textContent=ok?`v${r.version} · ${r.routes_loaded} routes`:'Unreachable';
 
-    addRecentEvent('system','📡',`NIS probe: ${ok?'healthy v'+r.version+' ('+r.modular_routes+' routes)':'unreachable — '+r.url}`,null);
+    addRecentEvent('system','📡',`NIS probe: ${ok?'healthy v'+r.version+' ('+r.routes_loaded+' routes)':'unreachable — '+NIS_URL}`,null);
   }catch(e){
     const nisDot=document.getElementById('hwNisDot'); if(nisDot) nisDot.style.background='var(--red)';
     const nisDotDash=document.getElementById('nisDotDash'); if(nisDotDash) nisDotDash.style.background='var(--red)';
-    _set('hwNisSvc','error'); _set('nisStatusDash','error: '+e.message);
+    _set('hwNisSvc','offline'); _set('nisStatusDash','offline — '+e.message.slice(0,40));
   }
 }
 
 async function dashDockerInstall(){
-  const btn = document.getElementById('dockerInstallBtn');
+  // Docker management not available via agent API — use SSH on Pi directly
   const msg = document.getElementById('hwDockerMsg');
-  if(btn){ btn.disabled=true; btn.textContent='Installing…'; }
-  if(msg){ msg.style.display='block'; msg.textContent='Installing Docker CE… this takes ~60s. Watch Services panel.'; }
-  try{
-    const r = await fetch(BASE+'/system/docker/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(10000)}).then(r=>r.json());
-    if(msg) msg.textContent = r.message||'Installation started in background.';
-    addRecentEvent('system','🐳','Docker install started — check Services in ~60s',null);
-    setTimeout(dashRefreshSystem, 65000);
-  }catch(e){
-    if(msg){ msg.style.display='block'; msg.textContent='Error: '+e.message; }
-  }finally{
-    if(btn){ btn.disabled=false; btn.textContent='🐳 Install Docker'; }
-  }
+  if(msg){ msg.style.display='block'; msg.textContent='Service management: SSH to Pi and run: sudo systemctl start docker'; }
+  addRecentEvent('system','ℹ️','Docker mgmt: use SSH — sudo systemctl start docker',null);
 }
 
 async function dashDockerAction(){
-  const svc = _lastDockerSvc;
-  if(svc==='not-installed'){ dashDockerInstall(); return; }
-  const action = svc==='active'?'restart':'start';
-  await dashServiceAction('docker', action);
+  await dashDockerInstall();
 }
 
 async function dashServiceAction(svc, action){
+  // Service management not available via agent API
   const msg = document.getElementById('hwDockerMsg');
-  try{
-    const r = await fetch(BASE+'/system/service/start',{
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({service:svc, action}),
-      signal: AbortSignal.timeout(15000)
-    }).then(r=>r.json());
-    const statusColor = r.status==='active'?'var(--green)':'var(--muted)';
-    addRecentEvent('system','⚙️',`${svc} ${action}: ${r.status}`,null);
-    if(svc==='docker' && msg){
-      msg.style.display='block';
-      msg.textContent = `Docker ${action}: ${r.status}. ${r.output?.slice(0,80)||''}`;
-    }
-    // Refresh system info after 2s
-    setTimeout(dashRefreshSystem, 2000);
-  }catch(e){
-    addRecentEvent('system','❌',`${svc} ${action} failed: ${e.message}`,null);
-  }
+  const hint = `SSH to Pi: sudo systemctl ${action} ${svc}`;
+  if(msg){ msg.style.display='block'; msg.textContent=hint; }
+  addRecentEvent('system','ℹ️',hint,null);
 }
 
 async function dashRefreshSystem(){
@@ -1457,13 +1979,16 @@ async function dashLoadLogs(){
   if(!el) return;
   el.innerHTML = '<span style="color:var(--muted2)">Loading…</span>';
   try{
-    const r = await fetch(`${BASE}/system/logs?service=${svc}&lines=60`,{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
-    if(!r.lines?.length){ el.innerHTML='<span style="color:var(--muted2)">No log entries found.</span>'; return; }
-    const levelColor = {ERROR:'var(--red)', WARN:'var(--yellow)', DEBUG:'var(--muted2)', INFO:'var(--muted)'};
-    el.innerHTML = r.lines.map(e=>{
-      const col = levelColor[e.level]||'var(--muted)';
-      const safe = esc(e.line);
-      return `<div style="color:${col};padding:1px 0;border-bottom:1px solid var(--border)">${safe}</div>`;
+    // Logs are read via Pi agent /system endpoint (summary only) or from NIS health
+    const r = await fetch(`${BASE}/system`,{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
+    const lines = r.recent_logs || r.logs || [];
+    if(!lines.length){
+      el.innerHTML=`<span style="color:var(--muted2)">No log data from /system — SSH to Pi: journalctl -u ${svc} -n 60</span>`;
+      return;
+    }
+    el.innerHTML = lines.map(line=>{
+      const col = line.includes('ERROR')?'var(--red)':line.includes('WARN')?'var(--yellow)':'var(--muted)';
+      return `<div style="color:${col};padding:1px 0;border-bottom:1px solid var(--border)">${esc(String(line))}</div>`;
     }).join('');
     el.scrollTop = el.scrollHeight;
   }catch(e){
@@ -1487,18 +2012,10 @@ function dashToggleLogAuto(){
 
 async function dashSysCmd(cmd){
   const res = document.getElementById('sysCmdResult');
-  if(!confirm(`Run on Pi: ${cmd}?`)) return;
-  if(res){ res.style.display='block'; res.textContent='Sending…'; }
-  try{
-    const r = await fetch(BASE+'/system/exec',{
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({cmd}), signal: AbortSignal.timeout(6000)
-    }).then(r=>r.json()).catch(()=>({ok:false,message:'no response (Pi may be rebooting)'}));
-    if(res) res.textContent = r.ok ? `✅ ${r.message||cmd}` : `❌ ${r.detail||r.message||'failed'}`;
-    addRecentEvent('system', cmd.includes('reboot')?'🔄':'⏻', `${cmd} → ${r.ok?'sent':'failed'}`, null);
-  }catch(e){
-    if(res) res.textContent = 'Sent (Pi may be rebooting)';
-  }
+  // System exec not available via agent API — guide user to SSH
+  const hint = `SSH to Pi (pi@${window.location.hostname}): ${cmd}`;
+  if(res){ res.style.display='block'; res.textContent='ℹ️ '+hint; }
+  addRecentEvent('system', cmd.includes('reboot')?'🔄':'⏻', hint, null);
 }
 
 function addRecentEvent(type, icon, msg, ts){
@@ -1531,13 +2048,14 @@ async function doChatQuick(){
 
 // ── Camera ───────────────────────────────────────────────────────────────────
 function camLoadInfo(){
-  fetch(BASE+'/camera/info').then(r=>r.json()).then(d=>{
+  fetch(BASE+'/camera/status').then(r=>r.json()).then(d=>{
     const el = document.getElementById('camInfoBox');
+    const avail = d.available ?? d.detected ?? false;
     if(el) el.innerHTML = `
-      <div>Available: <b style="color:${d.available?'var(--green)':'var(--red)'}">${d.available}</b></div>
-      <div>Type: ${d.type||'—'}</div>
-      <div>Last frame: ${d.last_frame?'Yes':'No'}</div>
-      <div>Source: ${d.source||'—'}</div>`;
+      <div>Available: <b style="color:${avail?'var(--green)':'var(--red)'}">${avail}</b></div>
+      <div>Device: ${d.device||d.type||'—'}</div>
+      <div>Resolution: ${d.width&&d.height ? d.width+'x'+d.height : '—'}</div>
+      <div>FPS: ${d.fps||'—'}</div>`;
   }).catch(()=>{});
 }
 
@@ -1545,15 +2063,16 @@ async function camStartStream(){
   const img = document.getElementById('camImg');
   const badge = document.getElementById('camBadge');
   const ph = document.getElementById('camPlaceholder');
-  // Verify camera is available before setting stream src
+  // Verify camera is available
   try{
-    const info = await fetch(BASE+'/camera/info',{signal:AbortSignal.timeout(4000)}).then(r=>r.json());
-    if(!info.available){
+    const info = await fetch(BASE+'/camera/status',{signal:AbortSignal.timeout(4000)}).then(r=>r.json());
+    const avail = info.available ?? info.detected ?? false;
+    if(!avail){
       if(ph){ ph.style.display='flex'; ph.querySelector('span:last-child').textContent='Camera unavailable'; }
       return;
     }
   }catch(e){}
-  // Set MJPEG stream — do NOT attach onerror (MJPEG triggers it in some browsers)
+  // Set MJPEG stream
   img.onload = null; img.onerror = null;
   img.src = BASE+'/camera/stream?t='+Date.now();
   img.style.display = 'block';
@@ -1565,8 +2084,8 @@ async function camStartStream(){
   window._streamWatchdog = setInterval(async()=>{
     if(!_streamActive){ clearInterval(window._streamWatchdog); return; }
     try{
-      const r = await fetch(BASE+'/camera/info',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());
-      if(!r.available){ camStopStream(); clearInterval(window._streamWatchdog); }
+      const r = await fetch(BASE+'/camera/status',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());
+      if(!(r.available??r.detected??false)){ camStopStream(); clearInterval(window._streamWatchdog); }
     }catch(e){}
   }, 10000);
 }
@@ -1591,11 +2110,18 @@ function showCamFrame(b64){
 
 async function camSnapshot(){
   try{
-    const r = await fetch(BASE+'/camera/snapshot.json',{signal:AbortSignal.timeout(10000)});
-    const d = await r.json();
-    if(d.image_base64){
-      showCamFrame(d.image_base64);
-      addSnapToHistory(d.image_base64);
+    const r = await fetch(BASE+'/camera/snapshot',{signal:AbortSignal.timeout(10000)});
+    const ct = r.headers.get('content-type')||'';
+    if(ct.includes('json')){
+      const d = await r.json();
+      const b64 = d.image_base64 || d.b64;
+      if(b64){ showCamFrame(b64); addSnapToHistory(b64); }
+    } else {
+      // Raw JPEG response
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const img = document.getElementById('camImg');
+      if(img){ img.src=url; img.style.display='block'; }
     }
   }catch(e){ armLog('Snapshot error: '+e.message); }
 }
@@ -1680,7 +2206,8 @@ function toggleCamAuto(){
 }
 
 // ── Robot Arm ────────────────────────────────────────────────────────────────
-const PRESETS_LIST = ['home','ready','reach','reach_left','reach_right','inspect','pick_zone','drop_zone','high','rest','wave'];
+// Named positions saved on the Pi agent (from /arm/positions)
+const PRESETS_LIST = ['home','inspect','pick_table','place_bin','lift_grip','place_closed','reach_forward','wave'];
 
 function buildPresetGrid(){
   const el = document.getElementById('presetGrid');
@@ -1700,15 +2227,15 @@ function buildServoSliders(){
   if(!ctrl || ctrl.children.length) return;
   SERVO_LABELS.forEach((label, i) => {
     const sid = i+1;
-    const isGrip = sid===6;
+    const isGrip = sid===1;  // S1 is the gripper servo
     const row = document.createElement('div');
     row.className = 'servo-row';
     row.innerHTML = `
       <span class="servo-label">${sid}. ${label}</span>
-      <input type="range" min="0" max="240" value="${servoAngles[i]}" id="s${sid}"
+      <input type="range" min="100" max="900" value="${servoAngles[i]}" id="s${sid}"
         style="accent-color:${isGrip?'var(--yellow)':'var(--accent)'}"
-        oninput="servoAngles[${i}]=+this.value;document.getElementById('slbl${sid}').textContent=this.value+'°'">
-      <span class="servo-val" id="slbl${sid}">${servoAngles[i]}°</span>
+        oninput="servoAngles[${i}]=+this.value;document.getElementById('slbl${sid}').textContent=this.value">
+      <span class="servo-val" id="slbl${sid}">${servoAngles[i]}</span>
       <button class="btn btn-sm servo-go" onclick="armSendServo(${sid})">▶</button>`;
     ctrl.appendChild(row);
   });
@@ -1717,47 +2244,56 @@ function buildServoSliders(){
 }
 
 async function armSendServo(sid){
-  const angle = servoAngles[sid-1];
-  const speed = +(document.getElementById('armSpeed')?.value||800);
-  armLog(`Servo ${sid} → ${angle}°`);
-  const d = await armSendCmd({servo_id:sid, angle, speed});
-  if(d&&!d.error){ armLog(`Servo ${sid} → ${angle}° ✓`); updateArmViz(); updatePosReadout(); }
+  const val = servoAngles[sid-1];
+  const ms  = +(document.getElementById('armSpeed')?.value||800);
+  armLog(`S${sid} → ${val}…`);
+  const body = {positions:{[sid]: val}, duration_ms: ms};
+  const d = await fetch(BASE+'/arm/group_move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)}).then(r=>r.json()).catch(()=>null);
+  if(d&&!d.error){ armLog(`S${sid} → ${val} ✓`); updateArmViz(); updatePosReadout(); }
 }
 
 async function armSendCmd(body){
+  // body: {servo_id, angle} — map to /arm/move
   try{
-    const r = await fetch(BASE+'/xarm/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+    const r = await fetch(BASE+'/arm/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
     return await r.json();
   }catch(e){ armLog('Move error: '+e.message); return null; }
 }
 
 async function armPreset(name){
-  const spd = +(document.getElementById('armSpeed')?.value||900);
-  armLog(`Preset → ${name}…`);
+  const ms = +(document.getElementById('armSpeed')?.value||900);
+  armLog(`Moving to '${name}'…`);
   document.querySelectorAll('.preset-chip').forEach(c=>c.classList.remove('active'));
   const chip = document.getElementById('chip_'+name);
   if(chip) chip.classList.add('active');
   try{
-    const r = await fetch(BASE+'/xarm/preset/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({speed:spd}),signal:AbortSignal.timeout(12000)});
+    const r = await fetch(BASE+'/arm/named/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({duration_ms:ms}),signal:AbortSignal.timeout(12000)});
     const d = await r.json();
-    if(d.ok && d.angles){ updateSlidersFromAngles(d.angles); armLog(`Preset '${name}' ✓`); }
-    else armLog(`Preset '${name}' failed: ${d.error||JSON.stringify(d)}`);
+    if(d.ok){
+      armLog(`'${name}' ✓`);
+      await updatePosFromHW();
+    } else armLog(`'${name}' failed: ${d.error||JSON.stringify(d)}`);
   }catch(e){ armLog('Preset error: '+e.message); }
 }
 
 async function armGripCmd(action){
-  const d = await fetch(BASE+'/xarm/gripper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action}),signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null);
-  const angle = action==='open'?120:0;
-  servoAngles[5]=angle;
-  const sl=document.getElementById('s6'); if(sl) sl.value=angle;
-  const lb=document.getElementById('slbl6'); if(lb) lb.textContent=angle+'°';
-  armLog(`Gripper ${action} ✓`);
-  updateArmViz(); updatePosReadout();
+  // Use /arm/gripper/open or /arm/gripper/close
+  const ep = action==='open' ? '/arm/gripper/open' : '/arm/gripper/close';
+  const d = await fetch(BASE+ep,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null);
+  armLog(`Gripper ${action} ${d?.ok?'✓':'?'}`);
+  await updatePosFromHW();
 }
 
 async function armStopCmd(){
-  await fetch(BASE+'/xarm/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(5000)}).catch(()=>{});
+  await fetch(BASE+'/arm/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(5000)}).catch(()=>{});
   armLog('Stop sent');
+}
+
+async function updatePosFromHW(){
+  try{
+    const d = await fetch(BASE+'/arm/status',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());
+    if(d.positions) updateSlidersFromPositions(d.positions);
+  }catch(e){}
 }
 
 function setSpeed(v){
@@ -1773,35 +2309,107 @@ function updateSpeedBtns(v){
 }
 
 async function armPickSeq(){
-  const spd = +(document.getElementById('armSpeed')?.value||900);
-  armLog('Pick sequence…');
+  // Run the full pick-and-place sequence using named positions on the agent
+  armLog('Pick-and-place sequence…');
+  const ms = 2000;
   const steps = [
-    {servo_id:2,angle:60,speed:spd},{servo_id:3,angle:90,speed:spd},
-    {servo_id:6,angle:120,speed:600},{servo_id:3,angle:45,speed:spd},
-    {servo_id:6,angle:0,speed:600},{servo_id:3,angle:90,speed:spd}
+    {name:'home',       label:'Home'},
+    {name:'inspect',    label:'Inspect workspace'},
+    {name:'pick_table', label:'Descend to pick'},
+    {name:'lift_grip',  label:'Lift (grip closed)'},
+    {name:'place_closed',label:'Move to bin (grip closed)'},
+    {name:'home',       label:'Return home'},
   ];
   for(const s of steps){
-    await armSendCmd(s);
-    servoAngles[s.servo_id-1]=s.angle;
-    await new Promise(r=>setTimeout(r,s.speed+150));
+    armLog(`${s.label}…`);
+    await fetch(BASE+'/arm/named/'+s.name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({duration_ms:ms}),signal:AbortSignal.timeout(10000)}).catch(()=>{});
+    await new Promise(r=>setTimeout(r,ms+400));
+    await updatePosFromHW();
   }
-  updateSlidersFromAngles({2:90,3:90,6:0});
-  armLog('Pick sequence done ✓');
+  armLog('Pick-and-place done ✓');
 }
 
 function updateSlidersFromAngles(angles){
-  Object.entries(angles).forEach(([sid,ang])=>{
-    const i = +sid-1;
-    servoAngles[i] = +ang;
-    const sl = document.getElementById('s'+sid); if(sl) sl.value = Math.round(ang);
-    const lb = document.getElementById('slbl'+sid); if(lb) lb.textContent = Math.round(ang)+'°';
-  });
-  updateArmViz(); updatePosReadout();
+  // Legacy helper — forwards to updateSlidersFromPositions
+  updateSlidersFromPositions(angles);
 }
 
 function armLog(msg){
   const el = document.getElementById('armLog');
   if(el) el.textContent = new Date().toLocaleTimeString()+' '+msg;
+}
+
+// ── OpenClaw Command Center ───────────────────────────────────────────────────
+async function ocCmd(message, icon, id){
+  const btn = document.getElementById('oc-'+id);
+  const resp = document.getElementById('ocResponse');
+  const badge = document.getElementById('ocStatusBadge');
+  if(btn) btn.classList.add('running');
+  if(badge) badge.textContent = icon+' sending…';
+  if(resp) resp.innerHTML = `<span style="color:var(--muted2)">Sending: ${message}…</span>`;
+  try{
+    const r = await fetch(BASE+'/agent/chat',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message}),
+      signal: AbortSignal.timeout(15000)
+    });
+    const d = await r.json();
+    const ok = d.ok !== false;
+    const src = d.skill || d.source || d.action || 'agent';
+    const srcClass = src.includes('nis')?'src-nis':src.includes('xarm')||src.includes('arm')||src.includes('grip')?'src-xarm':src.includes('ollama')||src.includes('offline')?'src-ollama':'src-local';
+    const srcLabel = src.includes('nis')?'NIS':src.includes('xarm')||src.includes('arm')||src.includes('grip')?'xArm':src.includes('ollama')||src.includes('offline')?'Ollama':'local';
+    if(resp) resp.innerHTML = `<span class="${ok?'oc-ok':'oc-err'}">${ok?'✓':'✗'}</span> ${esc(d.response||'No response')} <span class="src-badge ${srcClass}">${srcLabel}</span>`;
+    if(badge) badge.textContent = ok ? '✓ ok' : '✗ failed';
+    armLog(`OpenClaw: ${message} → ${(d.response||'').slice(0,60)}`);
+    if(d.angles) updateSlidersFromAngles(d.angles);
+    // Flash the button green/red
+    if(btn){ btn.style.borderColor=ok?'var(--green)':'var(--red)'; setTimeout(()=>{ if(btn) btn.style.borderColor=''; },1500); }
+  }catch(e){
+    if(resp) resp.innerHTML = `<span class="oc-err">✗ Error: ${esc(e.message)}</span>`;
+    if(badge) badge.textContent = '✗ error';
+  }finally{
+    if(btn) btn.classList.remove('running');
+  }
+}
+
+// ── Arm panel live camera mini-feed ──────────────────────────────────────────
+let _armCamActive = false;
+let _armCamTimer = null;
+
+async function armCamToggle(){
+  const btn = document.getElementById('armCamBtn');
+  if(_armCamActive){
+    _armCamActive = false;
+    if(_armCamTimer){ clearInterval(_armCamTimer); _armCamTimer=null; }
+    const img = document.getElementById('armCamImg');
+    const ph  = document.getElementById('armCamPh');
+    const badge = document.getElementById('armCamBadge');
+    if(img){ img.src=''; img.style.display='none'; }
+    if(ph)  ph.style.display='flex';
+    if(badge) badge.style.display='none';
+    if(btn) btn.textContent='▶ Start';
+  } else {
+    _armCamActive = true;
+    if(btn) btn.textContent='⏹ Stop';
+    const badge = document.getElementById('armCamBadge');
+    if(badge) badge.style.display='flex';
+    await _armCamRefresh();
+    _armCamTimer = setInterval(_armCamRefresh, 2000);
+  }
+}
+
+async function _armCamRefresh(){
+  if(!_armCamActive) return;
+  try{
+    const r = await fetch(BASE+'/camera/snapshot',{signal:AbortSignal.timeout(4000)});
+    const d = await r.json();
+    if(d.image_base64){
+      const img = document.getElementById('armCamImg');
+      const ph  = document.getElementById('armCamPh');
+      if(img){ img.src='data:image/jpeg;base64,'+d.image_base64; img.style.display='block'; }
+      if(ph)  ph.style.display='none';
+    }
+  }catch(e){ /* silent fail */ }
 }
 
 // ── Arm Visualizer ───────────────────────────────────────────────────────────
@@ -1862,82 +2470,106 @@ function updateArmViz(){
 function updatePosReadout(){
   const el = document.getElementById('posReadout');
   if(!el) return;
-  const labels = ['Base','Shoulder','Elbow','W.Pitch','W.Roll','Gripper'];
+  // S1=Gripper(100=open,550=closed), S2=Shoulder, S3=Elbow, S4=WristYaw, S5=WristPitch, S6=Base(200=left,800=right)
+  const labels = ['Gripper','Shoulder','Elbow','Wrist Yaw','Wrist Pitch','Base Rot'];
+  const hints  = ['100=open 550=closed','625=high 258=table','','','','200=left 800=right'];
   el.innerHTML = labels.map((l,i)=>`
-    <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:2px 0">
-      <span style="color:var(--muted)">${l}</span>
-      <span style="color:var(--accent2)">${servoAngles[i]}°</span>
+    <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:2px 0" title="${hints[i]}">
+      <span style="color:var(--muted);font-size:.62rem">S${i+1} ${l}</span>
+      <span style="color:var(--accent2);font-family:monospace">${servoAngles[i]}</span>
     </div>`).join('');
 }
 
-// ── Sequence recorder ────────────────────────────────────────────────────────
+// ── Sequence recorder (uses /arm/train + /arm/touch_poses) ───────────────────
 let _recActive2 = false;
+let _recFrames = 0;
 async function recStart(){
-  const r = await fetch(BASE+'/xarm/record/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>null);
+  const r = await fetch(BASE+'/arm/train',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>null);
   _recActive2 = true; _recFrames = 0;
   document.getElementById('recDot').classList.add('recording');
   document.getElementById('recFrameCount').textContent = '0';
-  armLog('Recording started');
+  armLog('Training session started — move arm to positions');
 }
 
 async function recKeyframe(){
   if(!_recActive2){ armLog('Start recording first'); return; }
-  const spd = +(document.getElementById('armSpeed')?.value||800);
-  const r = await fetch(BASE+'/xarm/record/keyframe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({speed:spd,delay:0.8})}).then(r=>r.json()).catch(()=>null);
-  if(r){ _recFrames = r.keyframes; document.getElementById('recFrameCount').textContent = _recFrames; armLog(`Keyframe ${_recFrames} saved`); }
+  // Save current hardware position as a touch pose keyframe
+  const name = document.getElementById('seqName').value.trim() || ('kf_'+Date.now());
+  const r = await fetch(BASE+'/arm/save_touch_pose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}).then(r=>r.json()).catch(()=>null);
+  if(r?.ok){
+    _recFrames++;
+    document.getElementById('recFrameCount').textContent = _recFrames;
+    armLog(`Saved touch pose '${r.name}' (${_recFrames} total)`);
+    await refreshSeqList();
+  } else { armLog('Save pose failed'); }
 }
 
 async function recStop(){
-  const name = document.getElementById('seqName').value.trim() || ('seq_'+Date.now());
-  const r = await fetch(BASE+'/xarm/record/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}).then(r=>r.json()).catch(()=>null);
+  const r = await fetch(BASE+'/arm/train/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>null);
   _recActive2 = false;
   document.getElementById('recDot').classList.remove('recording');
-  if(r) armLog(`Sequence '${name}' saved: ${r.keyframes} keyframes`);
+  armLog(`Training stopped (${_recFrames} poses saved)`);
   await refreshSeqList();
 }
 
 async function seqPlay(){
+  // Play a named touch pose (single position)
   const name = document.getElementById('seqName').value.trim();
-  if(!name){ armLog('Enter sequence name'); return; }
-  const spd = +(document.getElementById('armSpeed')?.value||800);
-  armLog(`Playing '${name}'…`);
-  const r = await fetch(BASE+'/xarm/sequence/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,speed:spd})}).then(r=>r.json()).catch(e=>({error:e.message}));
-  armLog(r?.ok ? `'${name}' played (${r.steps_played} steps) ✓` : 'Play error: '+(r?.error||'?'));
+  if(!name){ armLog('Enter pose name to play'); return; }
+  const ms = +(document.getElementById('armSpeed')?.value||1800);
+  armLog(`Moving to '${name}'…`);
+  const r = await fetch(BASE+'/arm/named/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({duration_ms:ms})}).then(r=>r.json()).catch(e=>({error:e.message}));
+  armLog(r?.ok ? `'${name}' ✓` : 'Error: '+(r?.error||'?'));
+  await updatePosFromHW();
 }
 
 async function refreshSeqList(){
-  const r = await fetch(BASE+'/xarm/sequences').then(r=>r.json()).catch(()=>null);
+  // Show saved touch poses
+  const r = await fetch(BASE+'/arm/touch_poses').then(r=>r.json()).catch(()=>null);
   const el = document.getElementById('seqList');
   if(!el||!r) return;
-  const seqs = Object.entries(r.sequences||{});
-  el.innerHTML = seqs.length ? seqs.map(([n,k])=>`
+  const poses = Object.entries(r.poses||{});
+  el.innerHTML = poses.length ? poses.map(([n,p])=>`
     <div style="display:flex;align-items:center;gap:5px;padding:2px 0;cursor:pointer" onclick="document.getElementById('seqName').value='${n}'">
-      <span>▶</span><span style="flex:1">${n}</span><span style="color:var(--muted)">${k}kf</span>
-    </div>`).join('') : '<span style="color:var(--muted2)">No sequences yet</span>';
+      <span style="font-size:10px">📌</span><span style="flex:1;font-size:.65rem">${n}</span>
+    </div>`).join('') : '<span style="color:var(--muted2)">No touch poses saved</span>';
 }
 
-// Position poll
+// Position poll — uses /arm/status (positions are 0-1000 servo units)
 let _posPollTimer = null;
 function startPosPoll(){
   if(_posPollTimer) return;
   _posPollTimer = setInterval(async()=>{
     if(!document.getElementById('panel-arm').classList.contains('visible')) return;
     try{
-      const d = await fetch(BASE+'/xarm/positions',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());
-      if(d.positions) updateSlidersFromAngles(d.positions);
+      const d = await fetch(BASE+'/arm/status',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());
+      if(d.positions) updateSlidersFromPositions(d.positions);
     }catch(e){}
   }, 2500);
 }
 
+function updateSlidersFromPositions(positions){
+  // positions = {1:350, 2:500, ...} (0-1000 servo units, not degrees)
+  Object.entries(positions).forEach(([sid,val])=>{
+    const i = +sid-1;
+    servoAngles[i] = +val;
+    const sl = document.getElementById('s'+sid); if(sl) sl.value = Math.round(val);
+    const lb = document.getElementById('slbl'+sid); if(lb) lb.textContent = Math.round(val);
+  });
+  updateArmViz(); updatePosReadout();
+}
+
 async function refreshArmStatus(){
-  const r = await fetch(BASE+'/xarm/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>null);
+  const r = await fetch(BASE+'/arm/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>null);
   const dot = document.getElementById('armStatusDot');
   const txt = document.getElementById('armStatusText');
   if(!r){ if(txt) txt.textContent = 'Status check failed'; return; }
   if(dot) dot.style.background = r.connected?'var(--green)':'var(--red)';
+  const simFlag = r.simulation ? ' [SIM]' : '';
   if(txt) txt.textContent = r.connected
-    ? `Connected: ${r.device} — ${r.model||'Hiwonder xArm'} (${r.interface})`
+    ? `Connected: ${r.port||'USB HID'} — Hiwonder xArm${simFlag}`
     : 'xArm not detected — check USB cable';
+  if(r.positions) updateSlidersFromPositions(r.positions);
 }
 
 // ── Chat ─────────────────────────────────────────────────────────────────────
@@ -1967,6 +2599,20 @@ function sendChatMsg(msg){
   if(inp){ inp.value = msg; sendChat(); }
 }
 
+function _srcBadge(meta){
+  if(!meta || !meta.skill && !meta.source && !meta.action) return '';
+  const s = (meta.skill||meta.source||meta.action||'').toLowerCase();
+  if(s.includes('nis') || s.includes('chat/simple') || s.includes('protocol'))
+    return `<span class="src-badge src-nis">🧠 NIS</span>`;
+  if(s.includes('xarm') || s.includes('arm') || s.includes('grip') || s.includes('preset') || s.includes('wave') || s.includes('claw'))
+    return `<span class="src-badge src-xarm">🦾 xArm</span>`;
+  if(s.includes('ollama') || s.includes('offline') || s.includes('llm'))
+    return `<span class="src-badge src-ollama">🤖 Ollama</span>`;
+  if(s.includes('cosmos') || s.includes('camera'))
+    return `<span class="src-badge src-nis">👁 Cosmos</span>`;
+  return `<span class="src-badge src-local">⚡ ${s.slice(0,12)}</span>`;
+}
+
 function addChatBubble(role, content, meta){
   const feed = document.getElementById('chatMessages');
   if(!feed) return null;
@@ -1975,13 +2621,12 @@ function addChatBubble(role, content, meta){
   div.className = `msg ${role} ${meta?.thinking?'thinking':''}`;
   const icon = isUser?'U':'🤖';
   const tag = meta?.action && !isUser && !isSystem ? `<div class="msg-tag ${meta.action?.includes('nis')||meta.skill==='nis-protocol'?'tag-nis':meta.action?.includes('arm')||meta.action?.includes('xarm')||meta.action?.includes('preset')?'tag-arm':'tag-local'}">${meta.action}</div>` : '';
-  const agentBadge = meta?.source && !isUser ? `<div style="font-size:.58rem;color:var(--muted)">via ${meta.source}</div>` : '';
+  const srcBadge = !isUser && !isSystem ? _srcBadge(meta) : '';
   div.innerHTML = `
     <div class="msg-avatar ${isUser?'av-user':'av-ai'}">${icon}</div>
     <div>
       <div class="msg-bubble">${esc(content)}</div>
-      ${tag}${agentBadge}
-      <div class="msg-meta">${new Date().toLocaleTimeString()}</div>
+      <div style="display:flex;align-items:center;gap:4px;margin-top:3px">${tag}${srcBadge}<span class="msg-meta">${new Date().toLocaleTimeString()}</span></div>
     </div>`;
   feed.appendChild(div);
   feed.scrollTop = feed.scrollHeight;
@@ -2141,6 +2786,30 @@ function prependEvent(ev, prepend=true){
 // ── Cosmos Cookoff ────────────────────────────────────────────────────────────
 let _cookoffFeedCount = 0;
 
+// ── Demo card status dot helper ──────────────────────────────────────────────
+function _ckDemoState(n, state){
+  // state: 'running' | 'done' | 'error' | ''
+  const dot=document.getElementById('demoDot'+n);
+  const card=document.getElementById('demoCard'+n);
+  const btn=document.getElementById('demoBtn'+n);
+  const colors={running:'#f59e0b',done:'var(--green)',error:'var(--red)','':`var(--muted)`};
+  const glows={running:'0 0 6px #f59e0b88',done:'0 0 6px #22c55e88',error:'0 0 6px #ef444488','':'none'};
+  if(dot){ dot.style.background=colors[state]||colors['']; dot.style.boxShadow=glows[state]||glows['']; }
+  if(btn){
+    if(state==='running'){ btn.disabled=true; btn.textContent='⏳'; }
+    else { btn.disabled=false; btn.textContent='▶ Run'; }
+  }
+}
+
+function _ckSourceColor(src, alpha){
+  if(!src) return `rgba(100,100,120,${alpha})`;
+  if(src.includes('cosmos')||src.includes('reason')) return `rgba(99,102,241,${alpha})`;
+  if(src.includes('nis')||src.includes('protocol')) return `rgba(34,211,238,${alpha})`;
+  if(src.includes('predict')) return `rgba(124,58,237,${alpha})`;
+  if(src.includes('transfer')) return `rgba(34,197,94,${alpha})`;
+  return `rgba(148,163,184,${alpha})`;
+}
+
 async function cookoffRefresh(){
   try{
     const r = await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
@@ -2184,12 +2853,22 @@ async function cookoffRefresh(){
       document.getElementById('agentGoalDisplay').style.display='block';
       _s('agentCycleNum', r.agent_cycles||0);
       _s('agentActionCount', r.total_actions_executed||0);
+      _s('agentPhaseLbl', r.agent_phase||'—');
       document.getElementById('agentStartBtn').style.display='none';
       document.getElementById('agentStopBtn').style.display='';
       updatePhaseIndicator(r.agent_phase||'observe');
+      // Restore glow
+      const ac=document.getElementById('agentCard');
+      if(ac){ ac.style.borderColor='#6366f188'; ac.style.boxShadow='0 0 0 1px #6366f133,0 0 20px #6366f122'; }
+      const sd=document.getElementById('agentStatusDot');
+      if(sd){ sd.style.background='var(--green)'; sd.style.boxShadow='0 0 6px var(--green)'; }
     } else {
       document.getElementById('agentStartBtn').style.display='';
       document.getElementById('agentStopBtn').style.display='none';
+      const ac=document.getElementById('agentCard');
+      if(ac){ ac.style.borderColor=''; ac.style.boxShadow=''; }
+      const sd=document.getElementById('agentStatusDot');
+      if(sd){ sd.style.background='var(--muted)'; sd.style.boxShadow='none'; }
     }
     // Live state
     document.getElementById('liveStartBtn').style.display=r.live_active?'none':'';
@@ -2216,6 +2895,24 @@ function updatePhaseIndicator(phase){
 }
 
 function cookoffHandleLive(p){
+  // Handle trajectory sub-type
+  if(p.type==='trajectory'){
+    if(p.trajectory?.length) ckRenderTrajectory(p.trajectory);
+    const vr=document.getElementById('ckVerifyResult');
+    if(vr) vr.textContent=`📍 ${p.task||'trajectory'} (${p.trajectory?.length||0} pts)`;
+    const dt=document.getElementById('demoTrajResult');
+    if(dt) dt.innerHTML=`<span style="color:var(--green)">✓</span> ${p.trajectory?.length||0} waypoints · ${esc((p.task||'').slice(0,40))}`;
+    return;
+  }
+  if(p.type==='plausibility'){
+    const fill=document.getElementById('plausFill');
+    const score=p.score||0; const pct=Math.round(score*100);
+    const col=score>=0.7?'var(--green)':score>=0.4?'var(--yellow)':'var(--red)';
+    if(fill){ fill.style.width=pct+'%'; fill.style.background=col; }
+    const dp=document.getElementById('demoPlausResult');
+    if(dp) dp.innerHTML=`<span style="color:${col}">${p.plausible?'✓ Plausible':'❌ Implausible'} (${pct}%)</span>`;
+    return;
+  }
   if(p.image_b64){
     const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
     if(img){img.src='data:image/jpeg;base64,'+p.image_b64; img.style.display='block';}
@@ -2225,424 +2922,671 @@ function cookoffHandleLive(p){
   }
   const conf=typeof p.confidence==='number'?p.confidence:0;
   const confPct=(conf*100).toFixed(0)+'%';
+  // Show <think> chain-of-thought if present
+  if(p.thinking){
+    const tp=document.getElementById('ckThinkPanel'); const tt=document.getElementById('ckThinkText');
+    if(tp) tp.style.display='block';
+    if(tt) tt.textContent=p.thinking.slice(0,300);
+  }
   if(p.scene){
     document.getElementById('cookoffScene').textContent=p.scene;
     ['ckConfPct','ckConfPctText'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=confPct;});
     ['ckConfFill','ckConfFill2'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.width=confPct;});
-    const sb=document.getElementById('ckSourceBadge'); if(sb) sb.textContent=p.source||'?';
+    const sb=document.getElementById('ckSourceBadge');
+    if(sb){ sb.textContent=p.source||'?'; sb.style.background=_ckSourceColor(p.source,0.15); sb.style.color=_ckSourceColor(p.source,1); }
     const ts=document.getElementById('ckLastTs'); if(ts) ts.textContent=new Date().toLocaleTimeString();
     const sn=document.getElementById('statNisSrc'); if(sn) sn.textContent=p.source||'?';
     const sc=document.getElementById('statConf'); if(sc) sc.textContent=confPct;
+    // Pulse reason dot
+    const rd=document.getElementById('ckReasonDot');
+    if(rd){ rd.style.background='var(--green)'; rd.style.boxShadow='0 0 6px var(--green)'; setTimeout(()=>{ rd.style.background='var(--muted)'; rd.style.boxShadow='none'; },1200); }
+    // Latency badge
+    if(p.latency_ms){
+      const lb=document.getElementById('ckLatencyBadge');
+      if(lb){ lb.style.display=''; lb.textContent=p.latency_ms+'ms'; }
+    }
   }
   if(p.actions?.length) document.getElementById('cookoffActions').innerHTML=p.actions.map(a=>`<span class="msg-tag tag-arm">${esc(a)}</span>`).join('');
-  // Objects detected
   if(p.objects?.length){
     const ob=document.getElementById('cookoffObjects');
     if(ob){ ob.style.display='flex'; ob.innerHTML=p.objects.slice(0,6).map(o=>`<span class="nis-route-badge">${esc(typeof o==='string'?o:o.name||JSON.stringify(o))}</span>`).join(''); }
   }
-  // Thumbnail during live
   if(p.image_b64) ckAddTimelineThumb(p.image_b64);
   _cookoffFeedCount++;
   document.getElementById('feedCount').textContent=_cookoffFeedCount;
   const feed=document.getElementById('cookoffFeed');
   if(feed){
+    const src=p.source||'?';
+    const srcCol=_ckSourceColor(src,1);
+    const srcBg=_ckSourceColor(src,0.18);
+    const thinkSnip=p.thinking
+      ?`<span style="color:#6366f188;font-size:.55rem;font-style:italic;flex-shrink:0">⟨⟩</span>`
+      :'';
     const d=document.createElement('div'); d.className='live-entry';
-    d.innerHTML=`<span class="le-num">#${p.frame_number||_cookoffFeedCount}</span><span class="le-src">[${p.source||'?'} ${confPct}]</span><span class="le-scene">${esc((p.scene||'').slice(0,70))}</span><span class="le-acts">${(p.actions||[]).slice(0,2).join(' ')}</span>`;
+    d.innerHTML=`
+      <span class="le-num">#${p.frame_number||_cookoffFeedCount}</span>
+      <span style="font-size:.52rem;padding:1px 5px;border-radius:6px;background:${srcBg};color:${srcCol};flex-shrink:0;font-family:monospace">${esc(src.split('_')[0])}</span>
+      <span class="le-scene">${esc((p.scene||'').slice(0,52))}</span>
+      ${thinkSnip}
+      <span class="le-acts" style="color:${confPct==='0%'?'var(--muted)':'var(--yellow)'}">${confPct}</span>`;
     feed.prepend(d); while(feed.children.length>60) feed.removeChild(feed.lastChild);
   }
   const sf=document.getElementById('statFrames'); if(sf) sf.textContent=p.frame_number||_cookoffFeedCount;
 }
 
-function cookoffHandleEvent(p){
-  const phase=p.phase||'';
-  if(phase==='video_frame'||phase==='video_capture_complete'){
-    const n=p.frame_count||0;
-    ['captureCount','statVideoFrames'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=n;});
-    if(p.image_b64) ckAddTimelineThumb(p.image_b64);
-  }
-  if(phase==='video_gen_start'){
-    const gs=document.getElementById('genStatus'); if(gs) gs.textContent='Generating…';
-    const gb=document.getElementById('genBtn'); if(gb) gb.disabled=true;
-    const ob=document.getElementById('ckOutputBadge'); if(ob) ob.style.display='flex';
-  }
-  if(phase==='video_gen_complete'){
-    const gb=document.getElementById('genBtn'); if(gb) gb.disabled=false;
-    const ob=document.getElementById('ckOutputBadge'); if(ob) ob.style.display='none';
-    const gs=document.getElementById('genStatus'); if(gs) gs.innerHTML=`✅ ${p.status||'done'} via ${p.source||'?'}`;
-    if(p.video_base64) ckShowGeneratedVideo('data:video/mp4;base64,'+p.video_base64);
-    else if(p.image_base64) ckShowGeneratedImage('data:image/jpeg;base64,'+p.image_base64);
-  }
-  if(phase==='transfer_complete'){
-    const tr=document.getElementById('transferResult');
-    if(tr) tr.textContent=`✅ ${p.type} via ${p.source_label||'?'}: ${(p.description||'').slice(0,60)}`;
-    if(p.result_image) ckShowGeneratedImage('data:image/jpeg;base64,'+p.result_image);
-  }
-  if(phase==='agent_start'){
-    document.getElementById('agentGoalDisplay').style.display='block';
-    document.getElementById('agentGoalText').textContent=p.goal;
-    document.getElementById('agentStartBtn').style.display='none';
-    document.getElementById('agentStopBtn').style.display='';
-    document.getElementById('cookoffDot').style.background='var(--accent)';
-  }
-  if(phase==='agent_done'){
-    document.getElementById('agentStartBtn').style.display='';
-    document.getElementById('agentStopBtn').style.display='none';
-    document.querySelectorAll('.phase-step').forEach(d=>d.className='phase-step');
-    document.getElementById('cookoffDot').style.background='var(--green)';
-  }
-}
-
-function cookoffHandleAgentPhase(p){
-  const phaseMap={'observe':'observe','reason':'reason','reason_complete':'reason','plan':'plan','plan_complete':'plan','act':'act','act_complete':'act','verify':'verify','goal_complete':'verify','error':'observe'};
-  updatePhaseIndicator(phaseMap[p.phase]||'observe');
-  const cn=document.getElementById('agentCycleNum'); if(cn) cn.textContent=p.cycle||0;
-  if(p.image_b64){
-    const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
-    if(img){img.src='data:image/jpeg;base64,'+p.image_b64; img.style.display='block';} if(ph) ph.style.display='none';
-  }
-  if(p.scene){
-    document.getElementById('cookoffScene').textContent=p.scene;
-    const sb=document.getElementById('ckSourceBadge'); if(sb) sb.textContent='agent';
-    const ts=document.getElementById('ckLastTs'); if(ts) ts.textContent=new Date().toLocaleTimeString();
-  }
-  if(p.actions?.length) document.getElementById('cookoffActions').innerHTML=p.actions.map(a=>`<span class="msg-tag tag-arm">${esc(a)}</span>`).join('');
-  // Phase label in agent card
-  const pl=document.getElementById('agentPhaseLbl'); if(pl) pl.textContent=p.phase||'—';
-  // Plan steps from plan_complete
-  if(p.full_plan?.length){
-    const ps=document.getElementById('agentPlanSteps');
-    if(ps) ps.innerHTML=p.full_plan.map((a,i)=>`<span class="nis-route-badge" style="background:${i===0?'#6366f122':'var(--surface3)'}">${a}</span>`).join('');
-  }
-  if(p.action){const ac=document.getElementById('agentActionCount');if(ac)ac.textContent=(parseInt(ac.textContent||'0')+1);}
-  const hist=document.getElementById('agentHistory');
-  if(hist){
-    const color=p.phase==='goal_complete'?'var(--green)':p.phase==='error'?'var(--red)':'var(--muted)';
-    hist.innerHTML=`<div style="color:${color}">[${new Date().toLocaleTimeString()}] <b>cyc${p.cycle}</b> ${p.phase}${p.action?' → '+p.action:''}${p.goal_complete?' 🎯':''}${p.error?' ❌ '+p.error:''}</div>`+hist.innerHTML;
-  }
-}
-
-function renderAgentHistory(history){
-  const el = document.getElementById('agentHistory');
-  if(!el) return;
-  el.innerHTML = history.map(h=>`<div><b>[${h.cycle}]</b> ${h.action||'?'} ${h.executed?'✓':'✗'} ${h.goal_complete?'🎯':''} <span style="color:var(--muted2)">${h.source||''}</span></div>`).join('');
-}
-
-// ── Video input/output helpers ────────────────────────────────────────────────
-async function ckStreamStart(){
-  const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
-  img.src=BASE+'/camera/stream?t='+Date.now(); img.style.display='block'; if(ph) ph.style.display='none';
-  document.getElementById('ckStreamStartBtn').style.display='none';
-  document.getElementById('ckStreamStopBtn').style.display='';
-  const dot=document.getElementById('ckInputDot'); const lbl=document.getElementById('ckInputLabel');
-  if(dot) dot.className='dot live'; if(lbl) lbl.textContent='LIVE';
-}
-function ckStreamStop(){
-  const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
-  img.src=''; img.style.display='none'; if(ph) ph.style.display='flex';
-  document.getElementById('ckStreamStartBtn').style.display='';
-  document.getElementById('ckStreamStopBtn').style.display='none';
-  const dot=document.getElementById('ckInputDot'); const lbl=document.getElementById('ckInputLabel');
-  if(dot) dot.className='dot'; if(lbl) lbl.textContent='IDLE';
-}
-async function ckSnapshot(){
+// ── Run All Demos sequentially ────────────────────────────────────────────────
+async function cookoffRunAllDemos(){
+  const btn=document.querySelector('[onclick="cookoffRunAllDemos()"]');
+  if(btn){ btn.disabled=true; btn.textContent='⏳ Running…'; }
   try{
-    const r=await fetch(BASE+'/camera/snapshot.json',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
-    if(r.image_base64){
-      const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
-      img.src='data:image/jpeg;base64,'+r.image_base64; img.style.display='block'; if(ph) ph.style.display='none';
-      const lbl=document.getElementById('ckInputLabel'); if(lbl) lbl.textContent='SNAP';
+    await cookoffSingleReason();
+    await new Promise(r=>setTimeout(r,800));
+    await cookoffTrajectory();
+    await new Promise(r=>setTimeout(r,800));
+    await cookoffGoalVerify();
+    await new Promise(r=>setTimeout(r,800));
+    const desc=document.getElementById('plausibilityDesc')?.value.trim()||
+      document.getElementById('agentGoal')?.value.trim()||
+      'robot arm picks up a small cube from a table';
+    if(!document.getElementById('plausibilityDesc')?.value.trim()&&desc){
+      const el=document.getElementById('plausibilityDesc'); if(el) el.value=desc;
     }
-  }catch(e){}
-}
-function ckShowGeneratedVideo(src){
-  const video=document.getElementById('ckOutputVideo'); const img=document.getElementById('ckOutputImg');
-  const ph=document.getElementById('ckOutputPlaceholder');
-  if(video){video.src=src; video.style.display='block'; video.play().catch(()=>{});}
-  if(img) img.style.display='none'; if(ph) ph.style.display='none';
-}
-function ckShowGeneratedImage(src){
-  const video=document.getElementById('ckOutputVideo'); const img=document.getElementById('ckOutputImg');
-  const ph=document.getElementById('ckOutputPlaceholder');
-  if(video) video.style.display='none';
-  if(img){img.src=src; img.style.display='block';} if(ph) ph.style.display='none';
-}
-function ckAddTimelineThumb(b64){
-  const tl=document.getElementById('videoTimeline'); if(!tl) return;
-  const img=document.createElement('img'); img.src='data:image/jpeg;base64,'+b64;
-  img.onclick=()=>{
-    document.querySelectorAll('#videoTimeline img').forEach(x=>x.classList.remove('selected'));
-    img.classList.add('selected');
-    const ci=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
-    if(ci){ci.src=img.src; ci.style.display='block';} if(ph) ph.style.display='none';
-  };
-  tl.appendChild(img); tl.scrollLeft=tl.scrollWidth;
-}
-function ckClearTimeline(){
-  const tl=document.getElementById('videoTimeline'); if(tl) tl.innerHTML='';
-  ['captureCount','statVideoFrames'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent='0';});
-}
-async function cookoffLiveStart(){
-  const interval=parseFloat(document.getElementById('liveInterval').value)||3;
-  const query=document.getElementById('liveQuery')?.value.trim()||undefined;
-  const body=query?JSON.stringify({interval,query}):JSON.stringify({interval});
-  await fetch(BASE+'/cookoff/live/start',{method:'POST',headers:{'Content-Type':'application/json'},body}).catch(()=>{});
-  document.getElementById('liveStartBtn').style.display='none';
-  document.getElementById('liveStopBtn').style.display='';
-  document.getElementById('cookoffDot').style.background='var(--accent)';
-  document.getElementById('cookoffModeBadge').textContent='live';
+    await cookoffPlausibility();
+    await new Promise(r=>setTimeout(r,800));
+    await cookoffRobotPlan();
+  } finally {
+    if(btn){ btn.disabled=false; btn.textContent='▶ Run All'; }
+  }
 }
 
-async function cookoffLiveStop(){
-  await fetch(BASE+'/cookoff/live/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
-  document.getElementById('liveStartBtn').style.display='';
-  document.getElementById('liveStopBtn').style.display='none';
-  document.getElementById('cookoffDot').style.background='var(--muted)';
-  document.getElementById('cookoffModeBadge').textContent='idle';
-  const dot=document.getElementById('ckInputDot'); if(dot) dot.className='dot';
-  const lbl=document.getElementById('ckInputLabel'); if(lbl) lbl.textContent='IDLE';
+// ── Download generated video ──────────────────────────────────────────────────
+function ckDownloadVideo(){
+  const video=document.getElementById('ckOutputVideo');
+  const img=document.getElementById('ckOutputImg');
+  if(video?.src && video.style.display!=='none'){
+    const a=document.createElement('a'); a.href=video.src;
+    a.download='cosmos_generated_'+Date.now()+'.mp4'; a.click();
+  } else if(img?.src && img.style.display!=='none'){
+    const a=document.createElement('a'); a.href=img.src;
+    a.download='cosmos_generated_'+Date.now()+'.jpg'; a.click();
+  }
+}
+
+function ckRenderTrajectory(points){
+  const panel=document.getElementById('ckTrajectoryPanel');
+  const canvas=document.getElementById('ckTrajectoryCanvas');
+  if(!panel||!canvas) return;
+  panel.style.display='block';
+  // Update waypoint count badge
+  const wc=document.getElementById('ckTrajWaypointCount');
+  if(wc) wc.textContent=`${points.length} waypoints`;
+  const ctx=canvas.getContext('2d');
+  const W=canvas.width, H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+  if(!points.length) return;
+  // Draw grid lines
+  ctx.strokeStyle='#22c55e18'; ctx.lineWidth=1;
+  for(let i=1;i<4;i++){
+    const x=W*i/4; ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+    const y=H*i/4; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  // Points are normalized 0-1000; scale to canvas
+  const sx=W/1000, sy=H/1000;
+  // Draw path with gradient
+  const grad=ctx.createLinearGradient(0,0,W,0);
+  grad.addColorStop(0,'#4ade80'); grad.addColorStop(1,'#f59e0b');
+  ctx.strokeStyle=grad; ctx.lineWidth=2; ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.beginPath();
+  points.forEach((pt,i)=>{
+    const x=(pt.point_2d?pt.point_2d[0]:pt.x||0)*sx;
+    const y=(pt.point_2d?pt.point_2d[1]:pt.y||0)*sy;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+  // Draw dots
+  points.forEach((pt,i)=>{
+    const x=(pt.point_2d?pt.point_2d[0]:pt.x||0)*sx;
+    const y=(pt.point_2d?pt.point_2d[1]:pt.y||0)*sy;
+    ctx.beginPath(); ctx.arc(x,y,i===0?5:i===points.length-1?4:2.5,0,Math.PI*2);
+    ctx.fillStyle=i===0?'#4ade80':i===points.length-1?'#f59e0b':'#22c55e99';
+    ctx.fill();
+    // Label start/end
+    if(i===0||i===points.length-1){
+      ctx.fillStyle=i===0?'#4ade80':'#f59e0b';
+      ctx.font='8px monospace';
+      ctx.fillText(i===0?'S':'E', x+5, y-3);
+    }
+  });
+}
+
+async function cookoffTrajectory(){
+  const goal=document.getElementById('agentGoal')?.value.trim()||'pick up the nearest object';
+  const vr=document.getElementById('ckVerifyResult');
+  const dt=document.getElementById('demoTrajResult');
+  _ckDemoState(2,'running');
+  if(vr) vr.textContent='Getting trajectory…';
+  if(dt) dt.innerHTML='<span class="loading-dots">Predicting waypoints</span>';
+  try{
+    const r=await fetch(BASE+'/cookoff/cosmos/trajectory',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({task:goal}),signal:AbortSignal.timeout(35000)}).then(r=>r.json());
+    if(r.trajectory?.length){
+      ckRenderTrajectory(r.trajectory);
+      if(vr) vr.textContent=`✅ ${r.trajectory.length} waypoints`;
+      if(dt) dt.innerHTML=`<span style="color:var(--green)">✓</span> ${r.trajectory.length} waypoints · task: ${esc((goal).slice(0,40))} <span style="color:var(--muted)">[${r.model||'cosmos-reason2'}]</span>`;
+      _ckDemoState(2,'done');
+    } else {
+      const msg=r.error||'No trajectory returned';
+      if(vr) vr.textContent=`❌ ${msg}`;
+      if(dt) dt.innerHTML=`<span style="color:var(--red)">❌ ${esc(msg)}</span>`;
+      _ckDemoState(2,'error');
+    }
+    if(r.reasoning){
+      const tp=document.getElementById('ckThinkPanel'); const tt=document.getElementById('ckThinkText');
+      if(tp) tp.style.display='block'; if(tt) tt.textContent=r.reasoning.slice(0,300);
+    }
+  }catch(e){
+    if(vr) vr.textContent='Error: '+e.message;
+    if(dt) dt.innerHTML=`<span style="color:var(--red)">❌ ${esc(e.message)}</span>`;
+    _ckDemoState(2,'error');
+  }
+}
+
+async function cookoffGoalVerify(){
+  const goal=document.getElementById('agentGoal')?.value.trim()||'inspect the scene';
+  const vr=document.getElementById('ckVerifyResult');
+  const dv=document.getElementById('demoVerifyResult');
+  if(vr) vr.textContent='Verifying…';
+  if(dv) dv.textContent='⏳ Running goal verification CoT…';
+  try{
+    const r=await fetch(BASE+'/cookoff/cosmos/goal-verify',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({goal}),signal:AbortSignal.timeout(35000)}).then(r=>r.json());
+    const done=r.goal_complete;
+    _ckDemoState(3, done?'done':'error');
+    if(vr) vr.innerHTML=done
+      ?`<span style="color:var(--green)">🎯 GOAL COMPLETE</span>`
+      :`<span style="color:var(--accent)">⏳ Not yet: ${esc((r.next_action||r.verification||'').slice(0,50))}</span>`;
+    if(dv) dv.innerHTML=done
+      ?`<span style="color:var(--green)">✓ Goal complete!</span> ${esc((r.verification||'').slice(0,60))}`
+      :`<span style="color:var(--yellow)">⏳ Incomplete</span> ${esc((r.next_action||r.verification||'').slice(0,60))}`;
+    if(r.reasoning){
+      const tp=document.getElementById('ckThinkPanel'); const tt=document.getElementById('ckThinkText');
+      if(tp) tp.style.display='block'; if(tt) tt.textContent=r.reasoning.slice(0,300);
+    }
+    if(r.verification) document.getElementById('cookoffScene').textContent=r.verification.slice(0,200);
+  }catch(e){
+    _ckDemoState(3,'error');
+    if(vr) vr.textContent='Error: '+e.message;
+    if(dv) dv.innerHTML=`<span style="color:var(--red)">❌ ${esc(e.message)}</span>`;
+  }
+}
+
+async function cookoffPlausibility(){
+  const desc=document.getElementById('plausibilityDesc')?.value.trim()||
+    document.getElementById('agentGoal')?.value.trim()||
+    'robot arm picks up a small cube from a table';
+  const dp=document.getElementById('demoPlausResult');
+  const fill=document.getElementById('plausFill');
+  _ckDemoState(4,'running');
+  if(dp) dp.textContent='⏳ Checking physical plausibility…';
+  if(fill){ fill.style.width='0%'; fill.style.background='#22d3ee'; }
+  try{
+    const r=await fetch(BASE+'/cookoff/cosmos/plausibility',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({description:desc}),signal:AbortSignal.timeout(35000)}).then(r=>r.json());
+    const score=typeof r.score==='number'?r.score:0.5;
+    const pct=Math.round(score*100);
+    const col=score>=0.7?'var(--green)':score>=0.4?'var(--yellow)':'var(--red)';
+    if(fill){ fill.style.width=pct+'%'; fill.style.background=col; }
+    const label=r.plausible?'✓ Plausible':'❌ Implausible';
+    if(dp) dp.innerHTML=`<span style="color:${col}">${label} (${pct}%)</span> ${esc((r.explanation||'').slice(0,80))}`;
+    if(r.reasoning){
+      const tp=document.getElementById('ckThinkPanel'); const tt=document.getElementById('ckThinkText');
+      if(tp) tp.style.display='block'; if(tt) tt.textContent=r.reasoning.slice(0,300);
+    }
+    _ckDemoState(4, r.plausible?'done':'error');
+  }catch(e){
+    if(dp) dp.innerHTML=`<span style="color:var(--red)">❌ ${esc(e.message)}</span>`;
+    _ckDemoState(4,'error');
+    // Fallback: call H100 /plausibility directly via agent proxy
+    try{
+      const r2=await fetch(BASE+'/cookoff/cosmos/reason',{method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({query:`Is this physically plausible? ${desc} Rate 0-100%.`}),
+        signal:AbortSignal.timeout(25000)}).then(r=>r.json());
+      if(dp) dp.innerHTML=`<span style="color:var(--yellow)">⚠ fallback:</span> ${esc((r2.scene_description||'').slice(0,80))}`;
+    }catch(_){}
+  }
+}
+
+async function cookoffRobotPlan(){
+  const goal=document.getElementById('agentGoal')?.value.trim()||'pick up the nearest object';
+  const dp=document.getElementById('demoRobotPlanResult');
+  _ckDemoState(5,'running');
+  if(dp) dp.textContent='⏳ Generating robot action plan…';
+  try{
+    const r=await fetch(BASE+'/cookoff/cosmos/plan',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({goal}),signal:AbortSignal.timeout(25000)}).then(r=>r.json());
+    const steps=(r.steps||r.plan||[]).map(s=>typeof s==='string'?s:s.action||s.description||JSON.stringify(s));
+    if(steps.length){
+      if(dp) dp.innerHTML=steps.slice(0,4).map((s,i)=>`<span style="color:var(--accent2)">${i+1}.</span> ${esc(s)}`).join('<br>');
+      // Also populate plan steps in agent card
+      const ps=document.getElementById('agentPlanSteps');
+      if(ps) ps.innerHTML=steps.map((a,i)=>`<span class="nis-route-badge" style="background:${i===0?'#6366f122':'var(--surface3)'}">${esc(a)}</span>`).join('');
+      document.getElementById('agentGoalDisplay').style.display='block';
+      document.getElementById('agentGoalText').textContent=goal;
+      _ckDemoState(5,'done');
+    } else {
+      if(dp) dp.innerHTML=`<span style="color:var(--red)">❌ ${esc(r.error||'No plan returned')}</span>`;
+      _ckDemoState(5,'error');
+    }
+  }catch(e){
+    if(dp) dp.innerHTML=`<span style="color:var(--red)">❌ ${esc(e.message)}</span>`;
+    _ckDemoState(5,'error');
+  }
 }
 
 async function cookoffSingleReason(){
-  document.getElementById('cookoffScene').textContent='Analyzing…';
-  const sb=document.getElementById('ckSourceBadge'); if(sb) sb.textContent='...';
+  const el=document.getElementById('demoReasonResult');
+  _ckDemoState(1,'running');
+  if(el) el.innerHTML='<span class="loading-dots">Analyzing</span>';
   try{
-    const r=await fetch(BASE+'/cookoff/cosmos/reason',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(20000)}).then(r=>r.json());
-    if(r.image_b64){
-      const img=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
-      if(img){img.src='data:image/jpeg;base64,'+r.image_b64; img.style.display='block';} if(ph) ph.style.display='none';
+    const r = await fetch(BASE+'/cookoff/cosmos/reason',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(25000)}).then(r=>r.json());
+    if(r.ok||r.reasoning||r.scene){
+      const text=r.reasoning||r.scene||r.response||'';
+      if(el) el.innerHTML=`<span style="color:var(--green)">✓</span> ${esc(text.slice(0,120))}${text.length>120?'…':''} <span style="color:var(--muted)">[${r.source||'?'} · ${r.latency_ms||'?'}ms]</span>`;
+      _ckDemoState(1,'done');
+    } else {
+      if(el) el.innerHTML=`<span style="color:var(--red)">❌ ${esc(r.error||'failed')}</span>`;
+      _ckDemoState(1,'error');
     }
-    const scene=r.scene_description||r.error||'No result';
-    const conf=typeof r.confidence==='number'?r.confidence:0;
-    const confPct=(conf*100).toFixed(0)+'%';
-    document.getElementById('cookoffScene').textContent=scene;
-    if(sb) sb.textContent=r.source||'?';
-    const ts=document.getElementById('ckLastTs'); if(ts) ts.textContent=new Date().toLocaleTimeString();
-    ['ckConfFill','ckConfFill2'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.width=confPct;});
-    ['ckConfPct','ckConfPctText'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=confPct;});
-    const sc=document.getElementById('statConf'); if(sc) sc.textContent=confPct;
-    const sn=document.getElementById('statNisSrc'); if(sn) sn.textContent=r.source||'?';
-    if(r.action_recommendations?.length)
-      document.getElementById('cookoffActions').innerHTML=r.action_recommendations.map(a=>`<span class="msg-tag tag-arm">${esc(a)}</span>`).join('');
-    if(r.objects?.length){
-      const ob=document.getElementById('cookoffObjects');
-      if(ob){ ob.style.display='flex'; ob.innerHTML=r.objects.slice(0,6).map(o=>`<span class="nis-route-badge">${esc(typeof o==='string'?o:o.name||JSON.stringify(o))}</span>`).join(''); }
-    }
-    _cookoffFeedCount++;
-    document.getElementById('feedCount').textContent=_cookoffFeedCount;
-    const feed=document.getElementById('cookoffFeed');
-    if(feed){
-      const d=document.createElement('div'); d.className='live-entry';
-      d.innerHTML=`<span class="le-num">#${_cookoffFeedCount}</span><span class="le-src">[${r.source||'?'} ${confPct}]</span><span class="le-scene">${esc(scene.slice(0,70))}</span><span class="le-acts">${(r.action_recommendations||[]).slice(0,2).join(' ')}</span>`;
-      feed.prepend(d); while(feed.children.length>60) feed.removeChild(feed.lastChild);
-    }
-  }catch(e){ document.getElementById('cookoffScene').textContent='Error: '+e.message; }
+  }catch(e){ if(el) el.innerHTML=`<span style="color:var(--red)">❌ ${esc(e.message)}</span>`; _ckDemoState(1,'error'); }
 }
 
-async function cookoffCaptureStart(){
-  const fps=parseInt(document.getElementById('captureFps')?.value||'2');
-  await fetch(BASE+'/cookoff/video/capture/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fps,max_frames:120})}).catch(()=>{});
-  const cs=document.getElementById('capStartBtn'); if(cs) cs.style.display='none';
-  const ce=document.getElementById('capStopBtn'); if(ce) ce.style.display='';
-  document.getElementById('cookoffModeBadge').textContent='recording';
-  document.getElementById('cookoffDot').style.background='var(--red)';
+// ── SSE connection ────────────────────────────────────────────────────────────
+function _demoConnectSSE(){
+  if(_demoSSE){ _demoSSE.close(); _demoSSE = null; }
+  const url = _demoServer()+'/demo/stream';
+  _demoSSE = new EventSource(url);
+
+  _demoSSE.addEventListener('frame', e=>{
+    const d = JSON.parse(e.data);
+    // Show Pi camera frame in Reason column input box
+    const img = document.getElementById('reasonInputImg');
+    const ph  = document.getElementById('reasonInputPh');
+    if(img && d.image_b64){ img.src='data:image/jpeg;base64,'+d.image_b64; img.style.display='block'; }
+    if(ph) ph.style.display='none';
+    const fc = document.getElementById('demoFrameCount');
+    if(fc) fc.textContent = (d.frame||0)+' frames';
+  });
+
+  _demoSSE.addEventListener('reason_start', ()=>{
+    _demoDot('reasonDot','running');
+    const t = document.getElementById('reasonText');
+    if(t) t.innerHTML = '<span style="color:var(--muted2)" class="loading-dots">Reasoning</span>';
+  });
+
+  _demoSSE.addEventListener('reason_result', e=>{
+    const d = JSON.parse(e.data);
+    _demoDot('reasonDot','done');
+    const t = document.getElementById('reasonText');
+    if(t) t.textContent = d.text || '—';
+    const lat = document.getElementById('reasonLatency');
+    if(lat) lat.textContent = d.latency_ms ? d.latency_ms+'ms' : '—';
+    const conf = document.getElementById('reasonConf');
+    if(conf) conf.textContent = d.confidence ? (d.confidence*100).toFixed(0)+'%' : '—';
+    const phys = document.getElementById('reasonPhysics');
+    if(phys) phys.textContent = d.physics_score ? d.physics_score.toFixed(2) : '—';
+    addRecentEvent('system','🧠',`Reason1 frame ${d.frame}: ${(d.text||'').slice(0,60)}`,null);
+  });
+
+  _demoSSE.addEventListener('reason_error', e=>{
+    const d = JSON.parse(e.data);
+    _demoDot('reasonDot','error');
+    const t = document.getElementById('reasonText');
+    if(t) t.innerHTML = `<span style="color:var(--red)">✗ ${esc(d.error||'error')}</span>`;
+  });
+
+  _demoSSE.addEventListener('robot_plan', e=>{
+    const d = JSON.parse(e.data);
+    const plan = document.getElementById('reasonPlan');
+    if(!plan) return;
+    const steps = d.action_plan || [];
+    if(steps.length){
+      plan.innerHTML = steps.map((s,i)=>
+        `<div class="demo-plan-step"><span class="demo-plan-num">${i+1}</span><span>${esc(s)}</span></div>`
+      ).join('');
+    }
+    const safe = document.getElementById('reasonSafe');
+    if(safe) safe.textContent = d.safe_to_execute ? '✓ Yes' : '✗ No';
+    if(safe) safe.style.color = d.safe_to_execute ? 'var(--green)' : 'var(--red)';
+  });
+
+  _demoSSE.addEventListener('predict_start', ()=>{
+    _demoDot('predictDot','running');
+    const t = document.getElementById('predictLog');
+    if(t) t.innerHTML = '<span style="color:var(--muted2)" class="loading-dots">Generating world</span>';
+  });
+
+  _demoSSE.addEventListener('predict_result', e=>{
+    const d = JSON.parse(e.data);
+    _demoDot('predictDot','done');
+    _predictCount++;
+    // Show video if available, else preview image
+    if(d.video_b64){
+      const vid = document.getElementById('predictVideo');
+      const ph  = document.getElementById('predictPh');
+      const img = document.getElementById('predictImg');
+      if(vid){
+        const blob = _b64ToBlob(d.video_b64, 'video/mp4');
+        const url  = URL.createObjectURL(blob);
+        vid.src = url; vid.style.display='block';
+        vid.play().catch(()=>{});
+      }
+      if(ph)  ph.style.display='none';
+      if(img) img.style.display='none';
+    } else if(d.image_b64){
+      const img = document.getElementById('predictImg');
+      const ph  = document.getElementById('predictPh');
+      if(img){ img.src='data:image/jpeg;base64,'+d.image_b64; img.style.display='block'; }
+      if(ph)  ph.style.display='none';
+    }
+    const lat = document.getElementById('predictLatency');
+    if(lat) lat.textContent = d.latency_ms ? d.latency_ms+'ms' : '—';
+    const cnt = document.getElementById('predictCount');
+    if(cnt) cnt.textContent = _predictCount;
+    const fi = document.getElementById('predictFrameInfo');
+    if(fi) fi.textContent = `frame ${d.frame}`;
+    const log = document.getElementById('predictLog');
+    if(log) log.textContent = `Frame ${d.frame} generated in ${d.latency_ms||'?'}ms`;
+    addRecentEvent('system','🌐',`Predict2.5 frame ${d.frame}: ${d.latency_ms||'?'}ms`,null);
+  });
+
+  _demoSSE.addEventListener('predict_error', e=>{
+    const d = JSON.parse(e.data);
+    _demoDot('predictDot','error');
+    const log = document.getElementById('predictLog');
+    if(log) log.innerHTML = `<span style="color:var(--red)">✗ ${esc(d.error||'error')}</span>`;
+  });
+
+  _demoSSE.addEventListener('transfer_start', ()=>{
+    _demoDot('transferDot','running');
+    const t = document.getElementById('transferLog');
+    if(t) t.innerHTML = '<span style="color:var(--muted2)" class="loading-dots">Sim2Real transfer</span>';
+  });
+
+  _demoSSE.addEventListener('transfer_result', e=>{
+    const d = JSON.parse(e.data);
+    _demoDot('transferDot','done');
+    _transferCount++;
+    if(d.video_b64){
+      const vid = document.getElementById('transferVideo');
+      const ph  = document.getElementById('transferPh');
+      if(vid){
+        const blob = _b64ToBlob(d.video_b64, 'video/mp4');
+        vid.src = URL.createObjectURL(blob);
+        vid.style.display='block';
+        vid.play().catch(()=>{});
+      }
+      if(ph) ph.style.display='none';
+    }
+    const lat = document.getElementById('transferLatency');
+    if(lat) lat.textContent = d.latency_ms ? d.latency_ms+'ms' : '—';
+    const cnt = document.getElementById('transferCount');
+    if(cnt) cnt.textContent = _transferCount;
+    const log = document.getElementById('transferLog');
+    if(log) log.textContent = `Frame ${d.frame} transferred in ${d.latency_ms||'?'}ms`;
+    addRecentEvent('system','🔄',`Transfer2.5 frame ${d.frame}: ${d.latency_ms||'?'}ms`,null);
+  });
+
+  _demoSSE.addEventListener('transfer_error', e=>{
+    const d = JSON.parse(e.data);
+    _demoDot('transferDot','error');
+    const log = document.getElementById('transferLog');
+    if(log) log.innerHTML = `<span style="color:var(--red)">✗ ${esc(d.error||'error')}</span>`;
+  });
+
+  _demoSSE.addEventListener('demo_started', ()=>{
+    const badge = document.getElementById('demoModeBadge');
+    if(badge){ badge.textContent='running'; badge.style.background='var(--accent)'; badge.style.color='#fff'; }
+    _demoDot('demoDot','running');
+  });
+
+  _demoSSE.addEventListener('demo_stopped', ()=>{
+    const badge = document.getElementById('demoModeBadge');
+    if(badge){ badge.textContent='stopped'; badge.style.background='var(--surface3)'; badge.style.color='var(--muted)'; }
+    _demoDot('demoDot','');
+  });
+
+  _demoSSE.onerror = ()=>{
+    if(_demoRunning) setTimeout(_demoConnectSSE, 3000);
+  };
 }
 
-async function cookoffCaptureStop(){
-  const r=await fetch(BASE+'/cookoff/video/capture/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>({}));
-  ['captureCount','statVideoFrames'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=r.frame_count||0;});
-  const cs=document.getElementById('capStartBtn'); if(cs) cs.style.display='';
-  const ce=document.getElementById('capStopBtn'); if(ce) ce.style.display='none';
-  document.getElementById('cookoffModeBadge').textContent='idle';
-  document.getElementById('cookoffDot').style.background='var(--muted)';
-  cookoffLoadTimeline();
-}
+// ── Start / Stop ──────────────────────────────────────────────────────────────
+async function demoStart(){
+  _demoRunning = true;
+  _predictCount = 0; _transferCount = 0;
+  document.getElementById('demoStartBtn').style.display = 'none';
+  document.getElementById('demoStopBtn').style.display  = '';
+  _demoDot('demoDot','running');
 
-async function cookoffLoadTimeline(){
+  // Tell demo server to start
   try{
-    const r=await fetch(BASE+'/cookoff/video/frames?start=0&count=30',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
-    const tl=document.getElementById('videoTimeline'); if(!tl) return;
-    tl.innerHTML='';
-    if(r.frames?.length){
-      r.frames.forEach((b64,i)=>{
-        const img=document.createElement('img'); img.src='data:image/jpeg;base64,'+b64; img.title='Frame '+(i+1);
-        img.onclick=()=>{
-          document.querySelectorAll('#videoTimeline img').forEach(x=>x.classList.remove('selected'));
-          img.classList.add('selected');
-          const ci=document.getElementById('ckInputImg'); const ph=document.getElementById('ckInputPlaceholder');
-          if(ci){ci.src=img.src; ci.style.display='block';} if(ph) ph.style.display='none';
-        };
-        tl.appendChild(img);
-      });
-      ['captureCount','statVideoFrames'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=r.frames.length;});
-    }
+    await fetch(_demoServer()+'/demo/start', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}', signal:AbortSignal.timeout(5000)});
+  }catch(e){ console.warn('Demo server start:', e.message); }
+
+  // Connect SSE
+  _demoConnectSSE();
+
+  // Start frame capture loop
+  _demoTimer = setInterval(_demoCaptureAndSend, _demoIntervalMs());
+  // Send first frame immediately
+  await _demoCaptureAndSend();
+
+  addRecentEvent('system','🚀','3-GPU Cosmos Demo started',null);
+}
+
+async function demoStop(){
+  _demoRunning = false;
+  if(_demoTimer){ clearInterval(_demoTimer); _demoTimer=null; }
+  if(_demoSSE){ _demoSSE.close(); _demoSSE=null; }
+  document.getElementById('demoStartBtn').style.display = '';
+  document.getElementById('demoStopBtn').style.display  = 'none';
+  _demoDot('demoDot','');
+  try{
+    await fetch(_demoServer()+'/demo/stop', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}', signal:AbortSignal.timeout(5000)});
   }catch(e){}
+  addRecentEvent('system','⏹','3-GPU Cosmos Demo stopped',null);
 }
 
-async function cookoffVideoAnalyze(){
-  document.getElementById('cookoffScene').textContent='Analyzing video sequence…';
+// ── Capture Pi camera frame and POST to demo server ───────────────────────────
+async function _demoCaptureAndSend(){
+  if(!_demoRunning) return;
   try{
-    const r = await fetch(BASE+'/cookoff/video/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(30000)}).then(r=>r.json());
-    document.getElementById('cookoffScene').textContent=r.scene_description||r.error||JSON.stringify(r).slice(0,200);
-    if(r.action_recommendations?.length) document.getElementById('cookoffActions').innerHTML=r.action_recommendations.map(a=>`<span class="msg-tag tag-arm">${a}</span>`).join('');
-  }catch(e){ document.getElementById('cookoffScene').textContent='Error: '+e.message; }
-}
+    // Grab snapshot from Pi camera
+    const piUrl = _demoPi();
+    const r = await fetch(piUrl+'/camera/snapshot', {signal: AbortSignal.timeout(8000)});
+    const d = await r.json();
+    if(!d.image_base64){ console.warn('No image from Pi camera'); return; }
 
-async function cookoffGenerate(){
-  const prompt  =document.getElementById('genPrompt').value.trim()||'A robot arm picking up an object from a table';
-  const style   =document.getElementById('genStyle').value;
-  const duration=parseFloat(document.getElementById('genDuration')?.value||'3');
-  const genBtn  =document.getElementById('genBtn');
-  const badge   =document.getElementById('ckOutputBadge');
-  const gs      =document.getElementById('genStatus');
-  if(gs) gs.textContent='Generating…';
-  if(genBtn) genBtn.disabled=true;
-  if(badge)  badge.style.display='flex';
-  try{
-    const r=await fetch(BASE+'/cookoff/video/generate',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({prompt,style,duration}),signal:AbortSignal.timeout(90000)}).then(r=>r.json());
-    if(genBtn) genBtn.disabled=false;
-    if(badge)  badge.style.display='none';
-    if(gs) gs.innerHTML=r.ok?`✅ ${r.status||'done'} via ${r.source||'?'} — ${esc((r.description||'').slice(0,70))}`:`❌ ${r.error||'failed'}`;
-    if(r.video_base64) ckShowGeneratedVideo('data:video/mp4;base64,'+r.video_base64);
-    else if(r.image_base64||r.result_image) ckShowGeneratedImage('data:image/jpeg;base64,'+(r.image_base64||r.result_image));
+    // Also show in reason input box immediately
+    const img = document.getElementById('reasonInputImg');
+    const ph  = document.getElementById('reasonInputPh');
+    if(img){ img.src='data:image/jpeg;base64,'+d.image_base64; img.style.display='block'; }
+    if(ph)  ph.style.display='none';
+
+    // POST to demo server — fans out to all 3 GPUs
+    await fetch(_demoServer()+'/demo/frame', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        image_base64: d.image_base64,
+        query: 'Describe the physical scene. What objects are present and what actions could a robot arm take?'
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+    _demoFrameN++;
+    const fc = document.getElementById('demoFrameCount');
+    if(fc) fc.textContent = _demoFrameN+' frames';
   }catch(e){
-    if(genBtn) genBtn.disabled=false;
-    if(badge)  badge.style.display='none';
-    if(gs) gs.textContent='Error: '+e.message;
+    console.warn('Demo capture error:', e.message);
   }
 }
+
+function demoSetControlType(val){
+  const el = document.getElementById('transferControl');
+  if(el) el.textContent = val;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function _demoDot(id, state){
+  const el = document.getElementById(id);
+  if(!el) return;
+  el.className = 'demo-status-dot' + (state ? ' '+state : '');
+}
+
+function _b64ToBlob(b64, mime){
+  const bytes = atob(b64);
+  const arr = new Uint8Array(bytes.length);
+  for(let i=0;i<bytes.length;i++) arr[i]=bytes.charCodeAt(i);
+  return new Blob([arr], {type: mime});
+}
+
+// ── Cosmos Transfer2.5 ───────────────────────────────────────────────────────
+let _transferB64 = null;
 
 async function cookoffTransfer(){
-  const type    =document.getElementById('transferType').value;
-  const strength=parseFloat(document.getElementById('transferStrength').value);
-  const tr      =document.getElementById('transferResult');
-  if(tr) tr.textContent='Transferring…';
-  try{
-    const r=await fetch(BASE+'/cookoff/transfer',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({type,strength}),signal:AbortSignal.timeout(30000)}).then(r=>r.json());
-    if(tr) tr.textContent=r.ok?`✅ ${r.transfer_type||type} via ${r.source||'?'}: ${esc((r.description||'').slice(0,60))}`:`❌ ${r.error||'failed'}`;
-    if(r.result_image) ckShowGeneratedImage('data:image/jpeg;base64,'+r.result_image);
-  }catch(e){ if(tr) tr.textContent='Error: '+e.message; }
-}
+  const type     = document.getElementById('transferType')?.value || 'scene';
+  const strength = parseFloat(document.getElementById('transferStrength')?.value || '0.7');
+  const resEl    = document.getElementById('transferResult');
+  const wrap     = document.getElementById('transferResultWrap');
+  const prog     = document.getElementById('transferProgressWrap');
+  const progLbl  = document.getElementById('transferProgressLabel');
+  const progBar  = document.getElementById('transferProgressBar');
+  const elapsed  = document.getElementById('transferElapsed');
+  const vid      = document.getElementById('transferResultVideo');
+  const img      = document.getElementById('transferResultImg');
+  const dlBtn    = document.getElementById('transferDlBtn');
+  const infoEl   = document.getElementById('transferVideoInfo');
 
-async function cookoffAgentStart(){
-  const goal = document.getElementById('agentGoal').value.trim()||'Inspect the scene and interact with the nearest object';
-  const max_cycles = parseInt(document.getElementById('agentCycles').value)||20;
-  try{
-    await fetch(BASE+'/cookoff/agent/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({goal,max_cycles})}).then(r=>r.json());
-    document.getElementById('agentGoalDisplay').style.display='block';
-    document.getElementById('agentGoalText').textContent=goal;
-    document.getElementById('agentStartBtn').style.display='none';
-    document.getElementById('agentStopBtn').style.display='';
-  }catch(e){}
-}
+  // Reset UI
+  if(wrap)  wrap.style.display  = 'none';
+  if(prog)  prog.style.display  = 'block';
+  if(progLbl) progLbl.textContent = 'Submitting job…';
+  if(progBar) progBar.style.width = '5%';
+  if(resEl) resEl.textContent = '';
+  if(vid)   { vid.src=''; vid.style.display='none'; }
+  if(img)   { img.src=''; img.style.display='none'; }
+  if(dlBtn) dlBtn.style.display = 'none';
+  _transferB64 = null;
 
-async function cookoffAgentStop(){
-  await fetch(BASE+'/cookoff/agent/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
-  document.getElementById('agentStartBtn').style.display='';
-  document.getElementById('agentStopBtn').style.display='none';
-  document.querySelectorAll('.phase-step').forEach(d=>d.className='phase-step');
-  document.getElementById('cookoffDot').style.background='var(--muted)';
-  document.getElementById('cookoffModeBadge').textContent='idle';
-}
+  const t0 = Date.now();
+  const tick = setInterval(()=>{ if(elapsed) elapsed.textContent = ((Date.now()-t0)/1000).toFixed(0)+'s'; }, 1000);
 
-async function cookoffInitialize(){
-  const el=document.getElementById('nisStatus'); const st=document.getElementById('nisStatusText');
-  if(el) el.textContent='Initializing…'; if(st) st.textContent='Initializing…';
   try{
-    const r=await fetch(BASE+'/cookoff/initialize',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)}).then(r=>r.json());
-    const ok=!r.error;
-    const msg=ok?`✅ Cosmos ready: ${r.model||'ready'}`:`❌ ${r.error}${r.detail?' — '+r.detail:''}`;
-    if(el) el.textContent=msg; if(st) st.textContent=msg;
-    ['cookoffDot','nisDotCk','nisDotCk2'].forEach(id=>{
-      const d=document.getElementById(id); if(d) d.style.background=ok?'var(--green)':'var(--red)';
+    // Step 1: Submit job — returns job_id immediately
+    const r = await fetch(BASE+'/cookoff/transfer',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({type, strength}),
+      signal: AbortSignal.timeout(30000)
     });
-    const nu=document.getElementById('nisUrlCk'); if(nu) nu.textContent=ok?'NIS ✅':'NIS ❌';
+    const d = await r.json();
+    if(!d.ok || !d.job_id) throw new Error(d.error || 'Submit failed: '+JSON.stringify(d).slice(0,80));
+
+    const jobId = d.job_id;
+    if(progLbl) progLbl.textContent = `Job ${jobId} running…`;
+    if(progBar) progBar.style.width = '15%';
+
+    // Step 2: Poll /cookoff/transfer/status/{job_id} every 10s (max 15 min)
+    const _showResult = (pd) => {
+      clearInterval(tick);
+      if(prog) prog.style.display = 'none';
+      if(wrap) wrap.style.display = 'block';
+      const vb64 = pd.video_base64 || pd.video_b64;
+      const ib64 = pd.result_image  || pd.transferred_image;
+      if(vb64){
+        _transferB64 = vb64;
+        const blob = _b64ToBlob(vb64, 'video/mp4');
+        const url  = URL.createObjectURL(blob);
+        if(vid){ vid.src=url; vid.style.display='block'; vid.play().catch(()=>{}); }
+        if(img) img.style.display='none';
+        if(dlBtn) dlBtn.style.display='';
+        const kb = Math.round(vb64.length * 3/4 / 1024);
+        if(infoEl) infoEl.textContent = `${kb} KB · ${type} · ${strength}`;
+        if(resEl) resEl.textContent = `✓ Transfer2.5 complete (${pd.source||'h100'}) · ${((Date.now()-t0)/1000).toFixed(1)}s`;
+      } else if(ib64){
+        if(img){ img.src='data:image/jpeg;base64,'+ib64; img.style.display='block'; }
+        if(vid) vid.style.display='none';
+        if(resEl) resEl.textContent = `✓ Transfer complete (${pd.source||'?'}) · image only`;
+      } else {
+        if(resEl) resEl.textContent = `✓ ${pd.description||pd.status||'done'} (${pd.source||'?'})`;
+      }
+      addRecentEvent('system','🔄',`Transfer2.5 ${type}: ${pd.source||'?'} · ${((Date.now()-t0)/1000).toFixed(1)}s`,null);
+    };
+
+    let pollCount = 0;
+    const maxPolls = 90; // 90 × 10s = 15 min
+    const pollInterval = setInterval(async () => {
+      pollCount++;
+      const pct = Math.min(15 + pollCount * 1.5, 90);
+      if(progBar) progBar.style.width = pct+'%';
+      if(progLbl) progLbl.textContent = `Transfer2.5 running… ${pollCount*10}s`;
+      try{
+        const pr = await fetch(BASE+'/cookoff/transfer/status/'+jobId, {signal: AbortSignal.timeout(15000)});
+        const pd = await pr.json();
+        if(pd.status === 'completed' || pd.video_base64 || pd.video_b64){
+          clearInterval(pollInterval);
+          _showResult(pd);
+        } else if(pd.status === 'failed' || (pd.error && pd.status !== 'running')){
+          clearInterval(pollInterval);
+          clearInterval(tick);
+          if(prog) prog.style.display = 'none';
+          if(resEl) resEl.textContent = '✗ Transfer failed: '+(pd.error||pd.status);
+          addRecentEvent('system','❌','Transfer2.5 failed: '+(pd.error||pd.status),null);
+        } else if(pollCount >= maxPolls){
+          clearInterval(pollInterval);
+          clearInterval(tick);
+          if(prog) prog.style.display = 'none';
+          if(resEl) resEl.textContent = '✗ Transfer timed out after 15 min';
+        }
+      }catch(pe){ /* network hiccup — keep polling */ }
+    }, 10000);
+
   }catch(e){
-    const msg='Error: '+e.message;
-    if(el) el.textContent=msg; if(st) st.textContent=msg;
+    clearInterval(tick);
+    if(prog) prog.style.display = 'none';
+    if(resEl) resEl.textContent = '✗ Error: '+e.message;
+    addRecentEvent('system','❌','Transfer2.5 error: '+e.message,null);
   }
+}
+
+function ckDownloadTransfer(){
+  if(!_transferB64) return;
+  const blob = _b64ToBlob(_transferB64, 'video/mp4');
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = 'cosmos_transfer_'+Date.now()+'.mp4'; a.click();
 }
 
 async function cookoffCosmosStatus(){
-  const el=document.getElementById('nisStatus'); const st=document.getElementById('nisStatusText');
-  const rl=document.getElementById('nisRouteList'); const rf=document.getElementById('nisRateFill');
-  const rll=document.getElementById('nisRateLbl');
   try{
-    // Probe cookoff pipeline status
-    const r=await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>({}));
-    if(r.mode !== undefined){
-      if(el) el.innerHTML=`Mode: <b>${r.mode}</b> · Frames: ${r.total_frames_analyzed||0} · Reasoning: ${r.total_reasoning_calls||0} · Actions: ${r.total_actions_executed||0}`;
-      const sf=document.getElementById('statFrames'); if(sf) sf.textContent=r.total_frames_analyzed||0;
-      const sr=document.getElementById('statReason'); if(sr) sr.textContent=r.total_reasoning_calls||0;
-      const sa=document.getElementById('statActions'); if(sa) sa.textContent=r.total_actions_executed||0;
-      const sv=document.getElementById('statVideoFrames'); if(sv) sv.textContent=r.video_frames||0;
-      const rateOk=!r.rate_limited;
-      if(rf){ rf.style.width=rateOk?'100%':'20%'; rf.className='rate-fill'+(rateOk?'':' danger'); }
-      if(rll) rll.textContent=rateOk?'OK':'Limited';
-    }
-    // Probe NIS via agent (avoids CORS, uses Pi as proxy)
-    const nis=await fetch(BASE+'/system/nis/probe',{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null);
-    if(nis?.reachable){
-      const col='var(--green)';
-      ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=col;});
-      if(st) st.textContent=`v${nis.version||'?'} — ${nis.modular_routes||0} modular · ${nis.total_routes||'?'} total routes`;
-      const nu=document.getElementById('nisUrlCk'); if(nu) nu.textContent=`NIS v${nis.version||'?'}`;
-      // Populate route list from probe cookoff_routes
-      if(rl){
-        if(nis.cookoff_routes?.length){
-          rl.innerHTML=nis.cookoff_routes.map(r=>{
-            const path=typeof r==='string'?r:r.path; const method=typeof r==='object'?r.method:'GET';
-            return `<div class="nis-route"><span class="nis-method">${method}</span><span>${path}</span></div>`;
-          }).join('');
-        } else {
-          rl.innerHTML='<div style="color:var(--muted2)">No cookoff routes found — try Probe NIS</div>';
-        }
-      }
-      // Also update overview NIS card
-      const nd=document.getElementById('nisDotDash'); if(nd) nd.style.background=col;
-      const nv=document.getElementById('nisVersionDash'); if(nv) nv.textContent=`v${nis.version||'?'}`;
-      const ns2=document.getElementById('nisStatusDash'); if(ns2) ns2.textContent=`${nis.status||'healthy'}`;
-      const nr=document.getElementById('nisRoutesDash'); if(nr) nr.textContent=`${nis.total_routes||'?'} total · ${nis.modular_routes||'?'} modular`;
-    } else {
-      const col='var(--red)';
-      ['nisDotCk','nisDotCk2'].forEach(id=>{const d=document.getElementById(id);if(d)d.style.background=col;});
-      if(st) st.textContent=nis?.error?`unreachable — ${nis.error.slice(0,50)}`:'NIS unreachable';
-      if(rl) rl.innerHTML=`<div style="color:var(--red);font-size:.6rem">❌ NIS unreachable — start NIS Protocol on Windows machine (${nis?.url||'192.168.1.160:8000'})</div>`;
-      const nd=document.getElementById('nisDotDash'); if(nd) nd.style.background=col;
-    }
-  }catch(e){ if(el) el.textContent='Error: '+e.message; }
-}
-
-// ── Voice Control ─────────────────────────────────────────────────────────────
-function toggleVoice(){ _voiceActive ? stopVoice() : startVoice(); }
-function startVoice(){
-  const SR = window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){ alert('Voice not supported — use Chrome or Edge'); return; }
-  _recognition = new SR(); _recognition.continuous=true; _recognition.lang='en-US';
-  _recognition.onstart = ()=>{ _voiceActive=true; setVoiceUI(true); };
-  _recognition.onresult = e=>{
-    const t = e.results[e.results.length-1][0].transcript.trim();
-    addRecentEvent('system','🎤',`Voice: "${t}"`, null);
-    fetch(BASE+'/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t}),signal:AbortSignal.timeout(25000)})
-      .then(r=>r.json()).then(d=>{ if(d.angles) updateSlidersFromAngles(d.angles); addRecentEvent('system','🤖',`→ ${d.action||'?'}: ${(d.response||'').slice(0,60)}`,null); }).catch(()=>{});
-  };
-  _recognition.onerror = ()=>stopVoice();
-  _recognition.onend = ()=>{ if(_voiceActive) _recognition.start(); };
-  _recognition.start();
-}
-function stopVoice(){ _voiceActive=false; if(_recognition){_recognition.stop();_recognition=null;} setVoiceUI(false); }
-function setVoiceUI(on){
-  const btn = document.getElementById('voiceBtn');
-  const lbl = document.getElementById('voiceLbl');
-  if(btn) btn.className = 'voice-btn'+(on?' active':'');
-  if(lbl) lbl.textContent = on?'Listening…':'Voice';
+    const r = await fetch(BASE+'/cookoff/status',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
+    const msg = r.error ? '❌ '+r.error :
+      `mode:${r.mode} frames:${r.total_frames_analyzed||0} reason:${r.total_reasoning_calls||0}`;
+    addRecentEvent('system','📡','Cookoff: '+msg,null);
+  }catch(e){ addRecentEvent('system','❌','Cookoff probe: '+e.message,null); }
 }
 
 // ── System ────────────────────────────────────────────────────────────────────
 async function systemRestart(){
-  if(!confirm('Restart the NeuroLinux agent?')) return;
-  await fetch(BASE+'/system/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service:'neurolinux-agent'})}).catch(()=>{});
+  if(!confirm('Restart the NeuroLinux agent? (SSH to Pi required)')) return;
+  // Agent restart not available via API — instruct user
+  const hint = `SSH to Pi: sudo systemctl restart neurolinux-agent`;
+  addRecentEvent('system','↺', hint, null);
+  alert(hint);
 }
 
 // ── Utility ───────────────────────────────────────────────────────────────────

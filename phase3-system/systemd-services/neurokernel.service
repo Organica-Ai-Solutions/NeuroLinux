@@ -1,13 +1,16 @@
 [Unit]
 Description=NeuroKernel - Cognitive Agent Manager
 Documentation=https://github.com/neurolinux/neurokernel
-After=network.target systemd-modules-load.service
-Requires=network.target
+After=network.target neurolinux-agent.service
+Wants=neurolinux-agent.service
 
 [Service]
-Type=notify
-ExecStart=/usr/local/bin/neurokernel
-Restart=always
+Type=simple
+User=neuro
+Group=neuro
+WorkingDirectory=/opt/neurolinux
+ExecStart=/usr/bin/python3 -m neurokernel.main
+Restart=on-failure
 RestartSec=5s
 StandardOutput=journal
 StandardError=journal
@@ -15,20 +18,22 @@ SyslogIdentifier=neurokernel
 
 # Security hardening
 PrivateTmp=true
-NoNewPrivileges=false
-ProtectSystem=full
-ProtectHome=yes
-ReadWritePaths=/var/lib/neurokernel /var/log/neurokernel
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/neurolinux /var/log/neurokernel /tmp
 
 # Resource limits
 LimitNOFILE=65536
-LimitNPROC=4096
-MemoryMax=2G
-CPUQuota=200%
+MemoryMax=512M
+CPUQuota=100%
 
-# Environment
-Environment="RUST_LOG=info"
-Environment="NEUROKERNEL_CONFIG=/etc/neurolinux/neurokernel.toml"
+# Environment — Agent on 8085, NIS on 8000, NeuroKernel ZMQ on 5559/5560
+Environment="PYTHONPATH=/opt/neurolinux"
+Environment="NEUROLINUX_HOME=/opt/neurolinux"
+Environment="HARDWARE_API_URL=http://localhost:8085"
+Environment="NIS_PROTOCOL_URL=http://localhost:8000"
+Environment="NEUROKERNEL_CONFIG=/opt/neurolinux/config/neurokernel.toml"
 
 [Install]
 WantedBy=multi-user.target

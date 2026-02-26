@@ -4,11 +4,13 @@ After=network.target
 
 [Service]
 Type=simple
-User=neuro
+User=pi
 Group=video
+SupplementaryGroups=dialout i2c
 WorkingDirectory=/opt/neurolinux
+EnvironmentFile=-/opt/neurolinux/.env
 Environment=PYTHONPATH=/opt/neurolinux
-ExecStart=/usr/bin/python3 -m neurolinux.camera.service
+ExecStart=/opt/neurolinux/venv/bin/python3 /opt/neurolinux/camera_service.py
 Restart=on-failure
 RestartSec=10
 StandardOutput=journal

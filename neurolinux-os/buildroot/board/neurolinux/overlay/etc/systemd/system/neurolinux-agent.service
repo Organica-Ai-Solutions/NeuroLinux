@@ -1,0 +1,24 @@
+[Unit]
+Description=NeuroLinux Agent Gateway v2
+Documentation=https://github.com/organica-ai/neurolinux
+After=network-online.target camera.service
+Wants=network-online.target
+BindsActivationTo=
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/opt/neurolinux
+EnvironmentFile=-/opt/neurolinux/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/opt/neurolinux
+ExecStart=/opt/neurolinux/venv/bin/python3 /opt/neurolinux/neurolinux_agent.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=neurolinux-agent
+
+[Install]
+WantedBy=multi-user.target

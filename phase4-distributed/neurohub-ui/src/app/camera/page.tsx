@@ -55,21 +55,12 @@ interface VisionSettings {
   fps: number
 }
 
-// Vision service runs on port 8004
-const getVisionBase = () => {
+// Agent runs on port 8085 — has /camera/snapshot and /camera/stream
+const getAgentBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8004`
+    return `http://${window.location.hostname}:8085`
   }
-  return 'http://localhost:8004'
-}
-
-// NIS integration on port 8080 (for chat commands)
-// getNisBase available for future NIS integration
-void function getNisBase() {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
-  }
-  return 'http://localhost:8080'
+  return 'http://localhost:8085'
 }
 
 const classIcons: Record<string, React.ElementType> = {
@@ -108,63 +99,36 @@ export default function CameraPage() {
   const streamingRef = useRef(false)
 
   const fetchStatus = async () => {
-    const VISION_BASE = getVisionBase()
+    const AGENT = getAgentBase()
     try {
-      // Check vision service health first
-      const healthResp = await fetch(`${VISION_BASE}/health`, { signal: AbortSignal.timeout(3000) })
-      if (!healthResp.ok) throw new Error('Vision service not responding')
-      
+      const resp = await fetch(`${AGENT}/camera/status`, { signal: AbortSignal.timeout(4000) })
+      if (!resp.ok) throw new Error('Agent not responding')
+      const data = await resp.json()
       setVisionServiceAvailable(true)
-      
-      // Get full status
-      const statusResp = await fetch(`${VISION_BASE}/status`, { signal: AbortSignal.timeout(3000) })
-      const data = await statusResp.json()
-      
+      setVisionServiceRunning(data.available || false)
       setStatus({
-        detected: data.camera_open || data.cv2_available || false,
-        device: data.cv2_available ? '/dev/video0' : null,
-        model: data.model_type || null,
-        streaming: data.running || false,
-        resolution: '1280x720',
-        fps: data.fps || 0
+        detected: data.available || false,
+        device: data.opencv ? '/dev/video0' : null,
+        model: data.picamera2 ? 'PiCamera2' : data.opencv ? 'OpenCV' : null,
+        streaming: false,
+        resolution: '640x480',
+        fps: 10
       })
-      setVisionServiceRunning(data.running || false)
       setError(null)
       setStreamError(false)
     } catch (err) {
       console.error("Failed to fetch camera status:", err)
       setVisionServiceAvailable(false)
       setVisionServiceRunning(false)
-      setError('Vision service not available on port 8004')
+      setError('Agent not reachable on port 8085')
       setStatus(null)
     } finally {
       setLoading(false)
     }
   }
 
-  // Start vision service
-  const startVisionService = async () => {
-    const VISION_BASE = getVisionBase()
-    try {
-      const resp = await fetch(`${VISION_BASE}/start?enable_yolo=true`, { method: 'POST' })
-      if (resp.ok) {
-        await fetchStatus()
-      }
-    } catch {
-      setError('Failed to start vision service')
-    }
-  }
-
-  // Stop vision service
-  const stopVisionService = async () => {
-    const VISION_BASE = getVisionBase()
-    try {
-      await fetch(`${VISION_BASE}/stop`, { method: 'POST' })
-      await fetchStatus()
-    } catch (err) {
-      console.error('Failed to stop vision service:', err)
-    }
-  }
+  const startVisionService = async () => { await fetchStatus() }
+  const stopVisionService  = async () => { stopStreaming() }
 
   useEffect(() => {
     fetchStatus()
@@ -173,28 +137,23 @@ export default function CameraPage() {
   }, [])
 
   const captureSnapshot = async () => {
-    const VISION_BASE = getVisionBase()
+    const AGENT = getAgentBase()
     setCapturing(true)
     try {
-      // Get snapshot with detections
-      const resp = await fetch(`${VISION_BASE}/snapshot/base64?detect=${settings.yoloEnabled}`)
+      const resp = await fetch(`${AGENT}/camera/snapshot`, { signal: AbortSignal.timeout(8000) })
       if (resp.ok) {
         const data = await resp.json()
-        setSnapshotUrl(`data:image/jpeg;base64,${data.image_base64}`)
-        if (data.detections) {
-          setDetections(data.detections.map((det: { class_name?: string; confidence?: number; bbox?: number[]; track_id?: number }) => ({
-            class: det.class_name || 'unknown',
-            confidence: det.confidence || 0,
-            bbox: det.bbox || [0, 0, 100, 100],
-            tracked: det.track_id !== undefined
-          })))
+        if (data.image_base64) {
+          setSnapshotUrl(`data:image/jpeg;base64,${data.image_base64}`)
+        } else {
+          setError(data.error || 'No image returned')
         }
       } else {
-        setError('Failed to capture snapshot - is vision service running?')
+        setError('Snapshot failed')
       }
     } catch (err) {
-      console.error("Failed to capture snapshot:", err)
-      setError('Vision service not responding')
+      console.error("Snapshot failed:", err)
+      setError('Agent not responding')
     } finally {
       setCapturing(false)
     }
@@ -202,50 +161,11 @@ export default function CameraPage() {
 
   const startStreaming = async () => {
     setStreamError(false)
-    setDetections([]) // Clear any stale detections
-    // First ensure vision service is running
-    if (!visionServiceRunning) {
-      await startVisionService()
-      // Wait a moment for service to start
-      await new Promise(r => setTimeout(r, 2000))
-      await fetchStatus()
-    }
     setStreaming(true)
     streamingRef.current = true
-    pollDetections()
   }
 
-  const pollDetections = async () => {
-    const VISION_BASE = getVisionBase()
-    
-    const poll = async () => {
-      if (!streamingRef.current) return
-      
-      try {
-        const resp = await fetch(`${VISION_BASE}/detections`, { signal: AbortSignal.timeout(2000) })
-        
-        if (resp.ok) {
-          const data = await resp.json()
-          if (data.detections && Array.isArray(data.detections)) {
-            setDetections(data.detections.map((det: { class_name?: string; confidence?: number; bbox?: number[]; track_id?: number }) => ({
-              class: det.class_name || 'unknown',
-              confidence: det.confidence || 0,
-              bbox: det.bbox || [0, 0, 100, 100],
-              tracked: det.track_id !== undefined
-            })))
-          }
-        }
-      } catch {
-        // Silent fail - stream image will show error if service is down
-      }
-      
-      if (streamingRef.current) {
-        setTimeout(poll, 200) // Poll every 200ms for smoother updates
-      }
-    }
-    
-    poll()
-  }
+  const pollDetections = async () => { /* no-op: detections not available from agent */ }
 
   const stopStreaming = () => {
     setStreaming(false)
@@ -261,47 +181,12 @@ export default function CameraPage() {
   }, [])
 
   const runYoloDetection = async () => {
-    const VISION_BASE = getVisionBase()
-    try {
-      const resp = await fetch(`${VISION_BASE}/detect`, { method: 'POST' })
-      if (resp.ok) {
-        const data = await resp.json()
-        setDetections(data.detections?.map((det: { class_name?: string; confidence?: number; bbox?: number[]; track_id?: number }) => ({
-          class: det.class_name || 'unknown',
-          confidence: det.confidence || 0,
-          bbox: det.bbox || [0, 0, 100, 100],
-          tracked: det.track_id !== undefined
-        })) || [])
-      } else {
-        setError('Detection failed - check if YOLO model is loaded')
-      }
-    } catch (e) {
-      console.error('Detection failed:', e)
-      setError('Vision service not responding')
-    }
+    setError('YOLO detection requires vision service — not available on agent :8085')
   }
 
-  // Save settings to vision service
   const saveSettings = async () => {
-    const VISION_BASE = getVisionBase()
-    try {
-      // Enable/disable tracking
-      if (settings.waldoEnabled) {
-        await fetch(`${VISION_BASE}/tracking/enable`, { method: 'POST' })
-      } else {
-        await fetch(`${VISION_BASE}/tracking/disable`, { method: 'POST' })
-      }
-      
-      // Switch model if needed
-      await fetch(`${VISION_BASE}/model/switch?use_waldo=${settings.waldoEnabled}`, { method: 'POST' })
-      
-      // Store settings locally
-      localStorage.setItem('neurolinux_vision_settings', JSON.stringify(settings))
-      
-      alert('Settings saved!')
-    } catch {
-      setError('Failed to save settings')
-    }
+    localStorage.setItem('neurolinux_vision_settings', JSON.stringify(settings))
+    alert('Settings saved!')
   }
 
   // Load settings from localStorage on mount
@@ -390,10 +275,10 @@ export default function CameraPage() {
             <div className="flex-1">
               <p className="text-sm text-red-400 font-medium">Vision Service Not Available</p>
               <p className="text-xs text-red-300">
-                Cannot connect to vision service on port 8004. Start it on your NeuroLinux device:
+                Cannot connect to NeuroLinux agent on port 8085.
               </p>
               <code className="text-xs text-red-200 bg-red-900/30 px-2 py-1 rounded mt-1 inline-block">
-                python /opt/neurolinux/vision_service.py
+                systemctl status neurolinux-agent
               </code>
             </div>
             <Button size="sm" variant="outline" onClick={fetchStatus}>
@@ -453,11 +338,11 @@ export default function CameraPage() {
                 <div className="relative aspect-video bg-black rounded-lg overflow-hidden">
                   {streaming ? (
                     <>
-                      {/* Real MJPEG Stream from Pi Camera */}
+                      {/* MJPEG Stream from agent :8085/camera/stream */}
                       {!streamError ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img 
-                          src={`${getVisionBase()}/stream?t=${Date.now()}`}
+                          src={`${getAgentBase()}/camera/stream`}
                           alt="Live Camera Feed"
                           className="w-full h-full object-contain"
                           onError={() => setStreamError(true)}
@@ -482,7 +367,7 @@ export default function CameraPage() {
                       )}
                       <div className="absolute top-2 left-2 bg-red-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
                         <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
-                        LIVE • {settings.resolution} @ {settings.fps}fps
+                        LIVE • agent:8085 • ~10fps
                       </div>
                       {/* Detection count indicator - detections are drawn on the stream by vision service */}
                       {detections.length > 0 && (
@@ -550,8 +435,8 @@ export default function CameraPage() {
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img 
-                      src={`${getVisionBase()}/stream`}
-                      alt="YOLO Detection Feed"
+                      src={`${getAgentBase()}/camera/stream`}
+                      alt="Live Camera Feed"
                       className="w-full h-full object-contain"
                       onError={(e) => {
                         (e.target as HTMLImageElement).src = '';

@@ -39,7 +39,7 @@ class NeuroLinuxPanel:
         self.chat_history = []
         self.running = True
         self.selected_service = 0
-        self.services = ["neurohub-ui", "docker", "neurolinux-core"]
+        self.services = ["neurolinux-agent", "nis-protocol", "neurokernel"]
         self.status_cache = {}
         self.last_update = 0
         
@@ -146,43 +146,60 @@ class NeuroLinuxPanel:
         elif self.current_tab == 6:
             self.draw_system(start_y, height, width)
             
+    # NeuroLinux Agent API (port 8085) and NIS Protocol (port 8000)
+    AGENT_URL = "http://localhost:8085"
+    NIS_URL   = "http://localhost:8000"
+
     def get_api_metrics(self):
-        """Fetch real metrics from NeuroLinux Core API"""
+        """Fetch metrics from NeuroLinux Agent /system endpoint."""
         if not HAS_REQUESTS:
             return None
         try:
-            resp = requests.get("http://localhost:8080/v4/system/metrics", timeout=2)
-            return resp.json()
+            resp = requests.get(f"{self.AGENT_URL}/system", timeout=2)
+            d = resp.json()
+            # Normalize to match expected keys
+            return {
+                "cpu_usage":    d.get("cpu_percent", 0),
+                "memory_usage": d.get("memory_percent", 0),
+                "disk_usage":   d.get("disk_percent", 0),
+                "temperature":  d.get("temperature", 0),
+                "uptime":       d.get("uptime_seconds", 0),
+            }
         except:
             return None
-            
+
     def get_api_agents(self):
-        """Fetch agents from API"""
+        """Fetch agents list from NIS Protocol."""
         if not HAS_REQUESTS:
             return []
         try:
-            resp = requests.get("http://localhost:8080/v4/agents", timeout=2)
-            return resp.json()
+            resp = requests.get(f"{self.NIS_URL}/api/agents/status", timeout=2)
+            d = resp.json()
+            if isinstance(d, list):
+                return d
+            agents = d.get("agents", [])
+            return agents if isinstance(agents, list) else []
         except:
             return []
-            
+
     def get_api_can_status(self):
-        """Fetch CAN status from API"""
-        if not HAS_REQUESTS:
-            return None
-        try:
-            resp = requests.get("http://localhost:8080/v4/can/status", timeout=2)
-            return resp.json()
-        except:
-            return None
-            
+        """CAN bus status — no direct endpoint; detect via /dev filesystem."""
+        return None  # CAN status is read from /dev in draw_can_bus fallback
+
     def get_api_camera_status(self):
-        """Fetch camera status from API"""
+        """Fetch camera status from NeuroLinux Agent."""
         if not HAS_REQUESTS:
             return None
         try:
-            resp = requests.get("http://localhost:8080/v4/camera/status", timeout=2)
-            return resp.json()
+            resp = requests.get(f"{self.AGENT_URL}/camera/status", timeout=2)
+            d = resp.json()
+            # Normalize to expected keys
+            return {
+                "detected":  d.get("available", d.get("detected", False)),
+                "model":     d.get("model", d.get("device", "Unknown")),
+                "device":    d.get("device", "/dev/video0"),
+                "streaming": d.get("streaming", False),
+            }
         except:
             return None
 
@@ -266,10 +283,10 @@ class NeuroLinuxPanel:
         y += 1
         
         services = [
-            ("NeuroLinux Core", "systemd", "neurolinux-core"),
-            ("NIS Protocol", "docker", "neurolinux"),
-            ("NeuroHub UI", "systemd", "neurohub-ui"),
-            ("Redis", "docker", "neurolinux-redis"),
+            ("NeuroLinux Agent", "systemd", "neurolinux-agent"),
+            ("NIS Protocol",     "systemd", "nis-protocol"),
+            ("NeuroKernel",      "systemd", "neurokernel"),
+            ("Camera Service",   "systemd", "camera-cosmos-pipeline"),
         ]
         
         for name, svc_type, svc_name in services:
@@ -421,9 +438,9 @@ class NeuroLinuxPanel:
         
         if HAS_REQUESTS:
             try:
-                resp = requests.get("http://localhost:8080/v4/can/messages?limit=5", timeout=2)
+                resp = requests.get(f"{self.AGENT_URL}/system", timeout=2)
                 data = resp.json()
-                messages = data.get('messages', [])
+                messages = data.get('can_messages', [])
                 
                 if messages:
                     for msg in messages[-5:]:
@@ -541,17 +558,18 @@ class NeuroLinuxPanel:
         
         if HAS_REQUESTS:
             try:
-                resp = requests.get("http://localhost:8000/health", timeout=2)
+                resp = requests.get(f"{self.NIS_URL}/health", timeout=2)
                 data = resp.json()
-                
+
+                status = data.get('status', 'unknown')
+                color = self.GREEN if status == 'healthy' else self.YELLOW
                 self.stdscr.addstr(y, 4, "Status:   ")
-                self.stdscr.addstr(y, 14, "healthy", self.GREEN)
+                self.stdscr.addstr(y, 14, status, color)
                 y += 1
                 self.stdscr.addstr(y, 4, f"Version:  {data.get('version', 'unknown')}")
                 y += 1
-                self.stdscr.addstr(y, 4, f"Routes:   {data.get('modular_routes', 0)}")
-                y += 1
-                self.stdscr.addstr(y, 4, f"Pattern:  {data.get('pattern', 'unknown')}")
+                routes = data.get('routes_loaded', data.get('modular_routes', 0))
+                self.stdscr.addstr(y, 4, f"Routes:   {routes}")
                 y += 1
             except:
                 self.stdscr.addstr(y, 4, "Status:   ")
@@ -626,14 +644,27 @@ class NeuroLinuxPanel:
         
         if HAS_REQUESTS:
             try:
-                import urllib.parse
-                encoded = urllib.parse.quote(message)
-                resp = requests.post(f"http://localhost:8080/v4/nis/chat?message={encoded}", timeout=10)
+                # Try NIS Protocol chat first, fall back to agent chat
+                resp = requests.post(
+                    f"{self.NIS_URL}/chat/reflective",
+                    json={"message": message, "context": "neurolinux-panel"},
+                    timeout=15
+                )
                 data = resp.json()
-                response = data.get('response', 'No response')
+                response = data.get('response', data.get('message', 'No response'))
                 self.chat_history.append({'role': 'ai', 'text': response})
-            except Exception as e:
-                self.chat_history.append({'role': 'ai', 'text': f'Error: {str(e)}'})
+            except Exception:
+                try:
+                    resp = requests.post(
+                        f"{self.AGENT_URL}/agent/chat",
+                        json={"message": message},
+                        timeout=15
+                    )
+                    data = resp.json()
+                    response = data.get('response', data.get('text', 'No response'))
+                    self.chat_history.append({'role': 'ai', 'text': response})
+                except Exception as e:
+                    self.chat_history.append({'role': 'ai', 'text': f'Error: {str(e)}'})
         else:
             self.chat_history.append({'role': 'ai', 'text': 'Install requests module for AI chat'})
         
@@ -772,28 +803,19 @@ class NeuroLinuxPanel:
             pass
             
     def can_connect(self):
-        """Connect to CAN bus via API"""
-        if HAS_REQUESTS:
-            try:
-                requests.post("http://localhost:8080/v4/can/connect", timeout=5)
-            except:
-                pass
-                
+        """CAN connect — no agent endpoint; use systemctl."""
+        subprocess.Popen(["sudo", "ip", "link", "set", "can0", "up", "type", "can", "bitrate", "500000"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def can_disconnect(self):
-        """Disconnect from CAN bus via API"""
-        if HAS_REQUESTS:
-            try:
-                requests.post("http://localhost:8080/v4/can/disconnect", timeout=5)
-            except:
-                pass
-                
+        """CAN disconnect — bring down can0 interface."""
+        subprocess.Popen(["sudo", "ip", "link", "set", "can0", "down"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def can_send_test(self):
-        """Send a test CAN message"""
-        if HAS_REQUESTS:
-            try:
-                requests.post("http://localhost:8080/v4/can/send?msg_id=256&data=01020304", timeout=5)
-            except:
-                pass
+        """Send a test CAN message via cansend utility."""
+        subprocess.Popen(["cansend", "can0", "000#0102030405060708"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 
     def take_snapshot(self):
         """Take a camera snapshot"""
@@ -804,29 +826,20 @@ class NeuroLinuxPanel:
         self.stdscr = curses.initscr()
         
     def restart_service_selected(self):
-        """Restart the selected service via API"""
+        """Restart the selected service via systemctl."""
         service = self.services[self.selected_service]
-        if HAS_REQUESTS:
-            try:
-                requests.post(f"http://localhost:8080/v4/nis/chat?message=restart%20{service}", timeout=10)
-            except:
-                pass
-    
+        subprocess.Popen(["sudo", "systemctl", "restart", service],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def stop_service(self, service_name):
-        """Stop a service via API"""
-        if HAS_REQUESTS:
-            try:
-                requests.post(f"http://localhost:8080/v4/nis/chat?message=stop%20{service_name}", timeout=10)
-            except:
-                pass
-    
+        """Stop a service via systemctl."""
+        subprocess.Popen(["sudo", "systemctl", "stop", service_name],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def start_service(self, service_name):
-        """Start a service via API"""
-        if HAS_REQUESTS:
-            try:
-                requests.post(f"http://localhost:8080/v4/nis/chat?message=start%20{service_name}", timeout=10)
-            except:
-                pass
+        """Start a service via systemctl."""
+        subprocess.Popen(["sudo", "systemctl", "start", service_name],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         
     def system_reboot(self):
         """Reboot the system"""
@@ -907,19 +920,19 @@ def simple_status():
     print(f"  Camera:      {camera}")
     print()
     
-    # API check
+    # API check — neurolinux-agent on port 8085
     if HAS_REQUESTS:
         try:
-            resp = requests.get("http://localhost:8080/v4/system/metrics", timeout=2)
+            resp = requests.get("http://localhost:8085/system", timeout=2)
             data = resp.json()
             print("METRICS (live):")
-            print(f"  CPU:    {data.get('cpu_usage', 0):.1f}%")
-            print(f"  Memory: {data.get('memory_usage', 0):.1f}%")
-            print(f"  Disk:   {data.get('disk_usage', 0):.1f}%")
-            print(f"  Temp:   {data.get('temperature', 0):.1f}°C")
-            print(f"  Agents: {data.get('active_agents', 0)}/{data.get('total_agents', 0)} active")
+            print(f"  CPU:    {data.get('cpu_percent', 0):.1f}%")
+            print(f"  Memory: {data.get('memory_percent', 0):.1f}%")
+            print(f"  Disk:   {data.get('disk_percent', 0):.1f}%")
+            print(f"  Temp:   {data.get('temperature', 0):.1f}C")
+            print(f"  Uptime: {data.get('uptime', 'unknown')}")
         except:
-            print("METRICS: API not responding")
+            print("METRICS: agent not responding (start neurolinux-agent)")
     print()
     print("="*50)
     
@@ -936,11 +949,16 @@ def simple_status():
                 continue
             
             if HAS_REQUESTS:
-                import urllib.parse
-                encoded = urllib.parse.quote(cmd)
-                resp = requests.post(f"http://localhost:8080/v4/nis/chat?message={encoded}", timeout=15)
-                data = resp.json()
-                print(data.get('response', 'No response'))
+                # Try NIS Protocol chat first, fall back to agent chat
+                try:
+                    resp = requests.post("http://localhost:8000/chat/reflective",
+                                         json={"message": cmd, "context": "cli"}, timeout=15)
+                    data = resp.json()
+                except Exception:
+                    resp = requests.post("http://localhost:8085/agent/chat",
+                                         json={"message": cmd}, timeout=15)
+                    data = resp.json()
+                print(data.get('response', data.get('text', 'No response')))
                 print()
             else:
                 print("Install 'requests' module for AI commands")

@@ -25,6 +25,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Set
 
 sys.path.insert(0, "/opt/neurolinux/drivers")
+sys.path.insert(0, "/opt/neurolinux")
 
 import httpx
 import uvicorn
@@ -78,6 +79,72 @@ try:
 except Exception as e:
     log.warning(f"Cosmos Cookoff unavailable: {e}")
     COOKOFF_OK = False
+
+try:
+    from agentic_can_controller import AgenticCANController, MotorControlMode
+    _can_ctrl = AgenticCANController()
+    CAN_OK = True
+    log.info("Agentic CAN controller loaded")
+except Exception as e:
+    log.warning(f"Agentic CAN unavailable: {e}")
+    CAN_OK = False
+    _can_ctrl = None
+
+try:
+    import redis as _redis_mod
+    _redis_client = _redis_mod.Redis(host='127.0.0.1', port=6379, decode_responses=True, socket_connect_timeout=2)
+    _redis_client.ping()
+    REDIS_OK = True
+    log.info("Redis connected")
+except Exception as e:
+    log.warning(f"Redis unavailable: {e}")
+    REDIS_OK = False
+    _redis_client = None
+
+# ── YOLO Vision Agent client (vision_agent.py :8001) ─────────────────────────
+VISION_AGENT_URL = os.environ.get("VISION_AGENT_URL", "http://127.0.0.1:8001")
+VISION_OK = False
+
+async def _yolo_detect(jpeg_bytes: bytes) -> list:
+    """Call vision_agent /detect, return list of {class_name, confidence, bbox}."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as c:
+            r = await c.post(
+                f"{VISION_AGENT_URL}/detect",
+                files={"file": ("frame.jpg", jpeg_bytes, "image/jpeg")},
+            )
+            if r.status_code == 200:
+                return r.json().get("detections", [])
+    except Exception as e:
+        log.debug(f"YOLO detect skipped: {e}")
+    return []
+
+async def _check_vision_agent():
+    global VISION_OK
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as c:
+            r = await c.get(f"{VISION_AGENT_URL}/health")
+            VISION_OK = r.status_code == 200
+    except Exception:
+        VISION_OK = False
+    log.info(f"Vision agent (YOLO): {'OK' if VISION_OK else 'unavailable'} at {VISION_AGENT_URL}")
+
+def _detections_to_context(detections: list) -> str:
+    """Convert YOLO detections to a natural-language context string for Cosmos."""
+    if not detections:
+        return ""
+    parts = []
+    for d in detections[:8]:
+        cls = d.get("class_name", "object")
+        conf = d.get("confidence", 0)
+        bbox = d.get("bbox", [])
+        if bbox and len(bbox) == 4:
+            cx = int((bbox[0] + bbox[2]) / 2)
+            cy = int((bbox[1] + bbox[3]) / 2)
+            parts.append(f"{cls}@({cx},{cy}) conf={conf:.2f}")
+        else:
+            parts.append(f"{cls} conf={conf:.2f}")
+    return "YOLO detections: " + ", ".join(parts)
 
 # ── FastAPI ───────────────────────────────────────────────────────────────────
 app = FastAPI(title="NeuroLinux Agent Gateway", version=VERSION)
@@ -289,7 +356,7 @@ def sysinfo() -> dict:
     cams = ["/dev/" + x for x in os.listdir("/dev") if x.startswith("video")]
     svcs = {}
     for s in ["neurolinux-agent", "neurolinux-core", "neurolinux-camera",
-              "neurohub-ui", "redis-server", "docker", "ollama"]:
+              "neurolinux-vision", "neurohub-ui", "redis-server", "docker", "ollama"]:
         svcs[s] = sh(f"systemctl is-active {s}")
     mem_raw = sh("free | awk '/^Mem:/{print $3,$2}'").split()
     mem_pct = round(int(mem_raw[0]) / int(mem_raw[1]) * 100) if len(mem_raw) == 2 else 0
@@ -341,20 +408,39 @@ def sysinfo() -> dict:
         "docker_installed": docker_installed,
         "docker_version": docker_version,
         "offline_llm": offline,
+        "can_bus": {
+            "available": CAN_OK,
+            "interface": sh("ip link show type can 2>/dev/null | awk '{print $2}' | tr -d ':' | head -1").strip() or "none",
+            "devices": len(_can_ctrl.devices) if CAN_OK and _can_ctrl else 0,
+        },
+        "redis": {"available": REDIS_OK},
+        "vision_agent": {"available": VISION_OK, "url": VISION_AGENT_URL},
     }
 
 # ── Cosmos vision with real camera frame ─────────────────────────────────────
 async def cosmos_analyze(query: str = "What do you see? What should the robot arm do?") -> dict:
-    """Capture frame + send to NIS Protocol Cosmos."""
+    """Capture frame + YOLO detect + send to NIS Protocol Cosmos."""
     b64 = capture_b64(quality=75)
     if not b64:
         return {"error": "camera_unavailable", "source": "none", "response": "Camera not available for Cosmos analysis.", "scene_description": "", "action_recommendations": [], "confidence": 0}
-    
+
+    # Run YOLO on the frame (non-blocking, best-effort)
+    detections = []
+    if VISION_OK:
+        try:
+            jpeg_bytes = base64.b64decode(b64)
+            detections = await _yolo_detect(jpeg_bytes)
+        except Exception as _ye:
+            log.debug(f"YOLO skipped: {_ye}")
+
+    yolo_ctx = _detections_to_context(detections)
+    enriched_query = f"{query} {yolo_ctx}".strip() if yolo_ctx else query
+
     try:
         async with httpx.AsyncClient(timeout=25.0) as c:
             r = await c.post(f"{NIS_URL}/cookoff/robot-plan", json={
                 "image_base64": b64,
-                "query": query,
+                "query": enriched_query,
                 "robot_state": {"device": "neurolinux-pi",
                                 "camera_type": "imx708", "resolution": "1280x720"},
             })
@@ -547,27 +633,50 @@ async def _ollama_plan_arm_actions(scene_desc: str, raw_recs: list) -> list:
     return []
 
 
-async def arm_execute_action(action_str: str, speed: int = 800) -> dict:
-    """Execute a single action string on the arm using _ACTION_MAP."""
+async def arm_execute_action(action_str: str, speed: int = 800, trajectory: list = None, **kwargs) -> dict:
+    """Execute a single action string on the arm using _ACTION_MAP.
+
+    If trajectory waypoints are provided (from Cosmos Reason 2 Action CoT),
+    the first waypoint's normalised x-coordinate (0-1000) is mapped to servo 1
+    rotation (60°–180°) so the arm orients toward the target before executing.
+    """
     normalized = _normalize_action(action_str)
     if not normalized:
         return {"action": action_str, "executed": False, "reason": "unknown action"}
     action_type, action_val = _ACTION_MAP[normalized]
+
+    # ── Trajectory-guided pre-orient (Cosmos Reason 2 Action CoT) ─────────────
+    traj_applied = False
+    if trajectory and len(trajectory) >= 1:
+        try:
+            first = trajectory[0]
+            x_norm = first.get("point_2d", [500, 500])[0]   # 0-1000
+            # Map x 0-1000 → servo1 60°-180° (left-to-right sweep)
+            target_angle = 60 + (x_norm / 1000.0) * 120
+            await arm_move_safe(1, round(target_angle), speed)
+            traj_applied = True
+            log.info("Trajectory pre-orient: x_norm=%.0f → servo1=%.0f°", x_norm, target_angle)
+        except Exception as _te:
+            log.debug("Trajectory pre-orient skipped: %s", _te)
+
     try:
         if action_type == "preset":
             result = await preset_move(action_val, speed)
             return {"action": action_str, "executed": result.get("ok", False),
-                    "type": "preset", "preset": action_val, "angles": result.get("angles", {})}
+                    "type": "preset", "preset": action_val, "angles": result.get("angles", {}),
+                    "trajectory_applied": traj_applied}
         elif action_type == "gripper":
             angle = 120 if action_val == "open" else 0
             ok = await arm_move_safe(6, angle, 600)
             return {"action": action_str, "executed": ok, "type": "gripper",
-                    "gripper": action_val, "angle": angle}
+                    "gripper": action_val, "angle": angle,
+                    "trajectory_applied": traj_applied}
         elif action_type == "servo":
             sid, ang = action_val
             ok = await arm_move_safe(sid, ang, speed)
             return {"action": action_str, "executed": ok, "type": "servo",
-                    "servo_id": sid, "angle": ang}
+                    "servo_id": sid, "angle": ang,
+                    "trajectory_applied": traj_applied}
         elif action_type == "stop":
             return {"action": action_str, "executed": True, "type": "stop"}
         else:
@@ -614,6 +723,7 @@ async def preset_move(name: str, speed: int = 900) -> dict:
 # ── Sequence recorder ──────────────────────────────────────────────────────────
 _recording: list = []
 _saved_seqs: dict = {}
+_seq_playing: bool = False
 
 
 def seq_record_start():
@@ -707,6 +817,31 @@ async def handle_chat(message: str, session_id: str = "main",
         }
 
     ctx = context or {}
+
+    # ── Named position commands (touch poses) — highest priority ─────────────
+    for pose_name, phrases in _NAMED_POSE_PHRASES.items():
+        if any(ph in ml for ph in phrases):
+            result = await _arm_move_to_touch_pose(pose_name)
+            await bus.broadcast("hardware", {"type": "arm", "action": "named", "name": pose_name})
+            return {
+                "response": f"Arm moved to '{pose_name}'." if result["ok"]
+                            else f"Could not reach '{pose_name}': {result.get('error')}",
+                "action": f"arm_named_{pose_name}", "ok": result["ok"],
+                "position": pose_name, "source": result.get("source"),
+                "skill": "xarm-control",
+            }
+
+    # ── Full pick-and-place pipeline ──────────────────────────────────────────
+    if any(x in ml for x in ["pick and place", "pick-and-place", "full demo", "run demo",
+                               "cookoff demo", "grab and place"]):
+        result = await _pick_and_place_pipeline()
+        await bus.broadcast("hardware", {"type": "arm", "action": "pick_and_place",
+                                          "ok": result["ok"]})
+        return {
+            "response": result["summary"],
+            "action": "pick_and_place", "ok": result["ok"],
+            "steps": result["steps"], "skill": "xarm-control",
+        }
 
     # ── xArm ──
     if any(x in ml for x in ["home", "xarm home", "reset arm"]):
@@ -1339,10 +1474,8 @@ async def camera_cosmos_arm(request: Request):
     # Step 3: Parse action recommendations + use Ollama to improve them
     recommendations = cosmos_result.get("action_recommendations", [])
     scene_desc = cosmos_result.get("scene_description", "")
-    confidence = cosmos_result.get("confidence", 0)
-    
     log.info("Cosmos: %d actions | conf=%.2f | scene=%s",
-             len(recommendations), confidence, scene_desc[:60])
+             len(recommendations), cosmos_result.get("confidence", 0), scene_desc[:60])
     
     # Use Ollama to get better physical arm actions from scene description
     known_recs = [r for r in recommendations if _normalize_action(r)]
@@ -1366,7 +1499,7 @@ async def camera_cosmos_arm(request: Request):
         await bus.broadcast("cosmos_arm", {
             "phase": "start",
             "actions": recommendations[:max_actions],
-            "confidence": confidence,
+            "confidence": cosmos_result.get("confidence", 0),
         })
         
         for action in recommendations[:max_actions]:
@@ -1375,7 +1508,7 @@ async def camera_cosmos_arm(request: Request):
                 executed_actions.append(result)
                 await bus.broadcast("hardware", {
                     "type": "xarm", "action": action,
-                    "source": "cosmos", "confidence": confidence,
+                    "source": "cosmos", "confidence": cosmos_result.get("confidence", 0),
                 })
                 await asyncio.sleep(0.3)  # Brief pause between actions
             else:
@@ -1393,7 +1526,7 @@ async def camera_cosmos_arm(request: Request):
     response = {
         "image_base64": frame,
         "scene_description": scene_desc,
-        "confidence": confidence,
+        "confidence": cosmos_result.get("confidence", 0),
         "action_recommendations": recommendations,
         "arm": {
             "connected": bool(arm_port),
@@ -1409,7 +1542,7 @@ async def camera_cosmos_arm(request: Request):
     await bus.broadcast("cosmos", {
         "scene_description": scene_desc,
         "recommendations": recommendations,
-        "confidence": confidence,
+        "confidence": cosmos_result.get("confidence", 0),
         "arm_executed": [a["action"] for a in executed_actions],
     })
     
@@ -1464,14 +1597,21 @@ async def xarm_gripper(request: Request):
 
 @app.get("/xarm/status")
 async def ep_xarm_status():
-    """Return xArm connection status."""
+    """Return xArm connection status, servo positions, and last action."""
     port = get_xarm_port()
+    state = get_servo_state()
+    base = {
+        "servo_positions": state.get("positions", {}),
+        "last_preset": _last_preset,
+        "last_action_ts": _last_action_ts,
+        "presets_available": list(PRESETS.keys()),
+    }
     if port and "hidraw" in port:
         return JSONResponse({"connected": True, "device": port, "interface": "USB HID",
-                "model": "Hiwonder xArm 1.6", "vid": "0x0483", "pid": "0x5750"})
+                "model": "Hiwonder xArm 1.6", "vid": "0x0483", "pid": "0x5750", **base})
     elif port:
-        return JSONResponse({"connected": True, "device": port, "interface": "serial"})
-    return JSONResponse({"connected": False, "device": None})
+        return JSONResponse({"connected": True, "device": port, "interface": "serial", **base})
+    return JSONResponse({"connected": False, "device": None, **base})
 
 @app.post("/xarm/home")
 async def ep_xarm_home(req: Request):
@@ -1525,6 +1665,393 @@ async def xarm_sequence(request: Request):
     await bus.broadcast("hardware", {"type": "xarm", "action": "sequence", "steps": len(steps)})
     return {"status": "ok", "steps_executed": len(steps)}
 
+
+# ══════════════════════════════════════════════════════════════════════════════
+# /arm/* — Named-position API (touch poses + group servo moves)
+# This is the canonical ARM control layer used by the NIS CLI, dashboard, and
+# NeuroKernel agents.  All positions are stored in servo units (0–1000).
+# ══════════════════════════════════════════════════════════════════════════════
+
+import json as _json
+import pathlib as _pathlib
+
+_TOUCH_POSE_FILE = _pathlib.Path("/opt/neurolinux/touch_poses.json")
+_touch_poses: dict = {}          # name -> {servo_id: value}
+_training_mode: bool = False
+_training_frames: list = []
+
+
+def _load_touch_poses() -> None:
+    global _touch_poses
+    if _TOUCH_POSE_FILE.exists():
+        try:
+            _touch_poses = _json.loads(_TOUCH_POSE_FILE.read_text())
+        except Exception:
+            _touch_poses = {}
+
+
+def _save_touch_poses() -> None:
+    try:
+        _TOUCH_POSE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _TOUCH_POSE_FILE.write_text(_json.dumps(_touch_poses, indent=2))
+    except Exception as _e:
+        log.warning("Could not save touch poses: %s", _e)
+
+
+# Load on module import
+_load_touch_poses()
+
+
+async def _arm_group_move_raw(positions: dict, duration_ms: int = 800) -> dict:
+    """
+    Move multiple servos simultaneously using raw servo-unit values (0–1000).
+    positions: {servo_id_str_or_int: value_0_to_1000}
+    """
+    port = get_xarm_port()
+    if not port:
+        return {"ok": False, "error": "xArm not connected"}
+    duration_s = duration_ms / 1000.0
+    try:
+        if "hidraw" in port:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if not arm.connect():
+                return {"ok": False, "error": "HID connect failed"}
+            try:
+                for sid, val in positions.items():
+                    arm.set_position(int(sid), int(val), int(duration_ms))
+            finally:
+                arm.disconnect()
+        else:
+            # Serial / angle-based fallback: map 0–1000 → 0–240 degrees
+            from hiwonder_xarm import HiwonderXArm
+            arm = HiwonderXArm(port=port)
+            arm.connect()
+            try:
+                for sid, val in positions.items():
+                    angle_deg = int(val) * 240 / 1000
+                    arm.move_servo(int(sid), angle_deg, int(duration_ms))
+            finally:
+                arm.disconnect()
+        await asyncio.sleep(duration_s + 0.05)
+        return {"ok": True, "positions": {str(k): v for k, v in positions.items()},
+                "duration_ms": duration_ms}
+    except Exception as _e:
+        log.error("arm_group_move_raw error: %s", _e)
+        return {"ok": False, "error": str(_e)}
+
+
+async def _arm_move_to_touch_pose(name: str) -> dict:
+    """Move arm to a saved named position (touch pose)."""
+    pose = _touch_poses.get(name)
+    if pose is None:
+        # Fallback to angle-based preset
+        result = await preset_move(name, speed=900)
+        if result["ok"]:
+            return {"ok": True, "name": name, "source": "preset"}
+        return {"ok": False, "error": f"Named position '{name}' not found"}
+    result = await _arm_group_move_raw(pose, duration_ms=900)
+    result["name"] = name
+    result["source"] = "touch_pose"
+    return result
+
+
+@app.post("/arm/group_move")
+async def arm_group_move(request: Request):
+    """
+    Move multiple servos simultaneously using servo-unit values (0–1000).
+    Body: { "positions": {"1": 500, "6": 300}, "duration_ms": 800 }
+    """
+    body = await request.json()
+    positions = body.get("positions", {})
+    duration_ms = int(body.get("duration_ms", 800))
+    if not positions:
+        raise HTTPException(status_code=400, detail="positions required")
+    result = await _arm_group_move_raw(positions, duration_ms)
+    if not result["ok"]:
+        raise HTTPException(status_code=503, detail=result.get("error", "Move failed"))
+    await bus.broadcast("hardware", {"type": "arm", "action": "group_move",
+                                      "positions": positions})
+    return JSONResponse(result)
+
+
+@app.post("/arm/move")
+async def arm_move_compat(request: Request):
+    """
+    Single-servo move compatible with both angle and servo-unit conventions.
+    Body: { "positions": {sid: val}, "duration_ms": 800 }
+       or { "servo_id": 1, "angle": 120, "speed": 800 }   (legacy)
+    """
+    body = await request.json()
+    if "positions" in body:
+        result = await _arm_group_move_raw(body["positions"],
+                                           int(body.get("duration_ms", 800)))
+    else:
+        sid   = body.get("servo_id", "all")
+        angle = float(body.get("angle", 0))
+        speed = int(body.get("speed", 800))
+        if str(sid).lower() == "all":
+            result_ok = await arm_move_all_safe({i+1: angle for i in range(6)}, speed)
+        else:
+            result_ok = await arm_move_safe(sid, angle, speed)
+        result = {"ok": result_ok}
+    if not result["ok"]:
+        raise HTTPException(status_code=503, detail=result.get("error", "Move failed"))
+    return JSONResponse(result)
+
+
+@app.post("/arm/named/{name}")
+async def arm_named_position(name: str):
+    """Move arm to a named position (touch pose or preset fallback)."""
+    result = await _arm_move_to_touch_pose(name)
+    if not result["ok"]:
+        raise HTTPException(status_code=404 if "not found" in result.get("error", "") else 503,
+                            detail=result.get("error", "Move failed"))
+    await bus.broadcast("hardware", {"type": "arm", "action": "named", "name": name})
+    return JSONResponse(result)
+
+
+@app.post("/arm/gripper/open")
+async def arm_gripper_open():
+    """Open the gripper (S1 servo to ~100 = fully open)."""
+    result = await _arm_group_move_raw({"1": 100}, duration_ms=500)
+    if not result["ok"]:
+        raise HTTPException(status_code=503, detail=result.get("error"))
+    await bus.broadcast("hardware", {"type": "arm", "action": "gripper_open"})
+    return JSONResponse({"ok": True, "action": "open", "servo": 1, "value": 100})
+
+
+@app.post("/arm/gripper/close")
+async def arm_gripper_close():
+    """Close the gripper (S1 servo to ~550 = closed)."""
+    result = await _arm_group_move_raw({"1": 550}, duration_ms=500)
+    if not result["ok"]:
+        raise HTTPException(status_code=503, detail=result.get("error"))
+    await bus.broadcast("hardware", {"type": "arm", "action": "gripper_close"})
+    return JSONResponse({"ok": True, "action": "close", "servo": 1, "value": 550})
+
+
+@app.post("/arm/wave")
+async def arm_wave():
+    """Friendly wave motion using base rotation."""
+    port = get_xarm_port()
+    if not port:
+        raise HTTPException(status_code=503, detail="xArm not connected")
+    for val in [200, 500, 200, 500, 300]:
+        await _arm_group_move_raw({"6": val}, duration_ms=400)
+        await asyncio.sleep(0.45)
+    await _arm_move_to_touch_pose("home")
+    await bus.broadcast("hardware", {"type": "arm", "action": "wave"})
+    return JSONResponse({"ok": True, "action": "wave"})
+
+
+@app.post("/arm/stop")
+async def arm_stop():
+    """Emergency stop."""
+    port = get_xarm_port()
+    if not port:
+        return JSONResponse({"ok": True, "status": "stopped", "note": "arm not connected"})
+    try:
+        if "hidraw" in port:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if arm.connect():
+                try:
+                    arm.stop()
+                finally:
+                    arm.disconnect()
+        await bus.broadcast("hardware", {"type": "arm", "action": "stop"})
+        return JSONResponse({"ok": True, "status": "stopped"})
+    except Exception as _e:
+        return JSONResponse({"ok": True, "status": "stopped", "error": str(_e)})
+
+
+@app.post("/arm/save_touch_pose")
+async def arm_save_touch_pose(request: Request):
+    """
+    Save current arm position as a named touch pose.
+    Body: { "name": "pick_table" }
+    The arm's CURRENT physical position is captured (hardware readback preferred,
+    falls back to software-tracked state).
+    """
+    body = await request.json()
+    name = body.get("name", "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="name required")
+
+    # Try to read current positions from hardware
+    port = get_xarm_port()
+    positions: dict = {}
+    if port and "hidraw" in port:
+        try:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if arm.connect():
+                try:
+                    hw_pos = arm.get_positions()  # Returns {servo_id: value}
+                    if hw_pos:
+                        positions = {str(k): v for k, v in hw_pos.items()}
+                finally:
+                    arm.disconnect()
+        except Exception:
+            pass
+
+    # Fallback: software-tracked state (in servo units if available)
+    if not positions:
+        state = get_servo_state()
+        sw_pos = state.get("positions", {})
+        positions = {str(k): v for k, v in sw_pos.items()} if sw_pos else {}
+
+    if not positions:
+        raise HTTPException(status_code=503, detail="Cannot read arm position — connect arm first")
+
+    _touch_poses[name] = {k: int(v) for k, v in positions.items()}
+    _save_touch_poses()
+    log.info("Saved touch pose '%s': %s", name, _touch_poses[name])
+    await bus.broadcast("hardware", {"type": "arm", "action": "save_pose", "name": name})
+    return JSONResponse({"ok": True, "name": name, "positions": _touch_poses[name]})
+
+
+@app.get("/arm/touch_poses")
+async def arm_touch_poses():
+    """List all saved named positions (touch poses)."""
+    _load_touch_poses()
+    return JSONResponse({"touch_poses": _touch_poses, "count": len(_touch_poses)})
+
+
+@app.post("/arm/train")
+async def arm_train_start():
+    """Start training mode — arm goes compliant so you can move it by hand."""
+    global _training_mode, _training_frames
+    _training_mode = True
+    _training_frames = []
+    port = get_xarm_port()
+    if port and "hidraw" in port:
+        try:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if arm.connect():
+                try:
+                    arm.torque_off()   # Release servo torque for manual positioning
+                finally:
+                    arm.disconnect()
+        except Exception:
+            pass
+    return JSONResponse({"ok": True, "status": "training",
+                          "message": "Move arm by hand, then POST /arm/save_touch_pose"})
+
+
+@app.post("/arm/train/stop")
+async def arm_train_stop():
+    """Stop training mode — servos re-engage."""
+    global _training_mode
+    _training_mode = False
+    port = get_xarm_port()
+    if port and "hidraw" in port:
+        try:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if arm.connect():
+                try:
+                    arm.torque_on()
+                finally:
+                    arm.disconnect()
+        except Exception:
+            pass
+    return JSONResponse({"ok": True, "status": "idle",
+                          "message": "Training stopped. Servos re-engaged."})
+
+
+@app.get("/arm/status")
+async def arm_status():
+    """Return arm connection status and all saved named positions."""
+    port = get_xarm_port()
+    _load_touch_poses()
+    return JSONResponse({
+        "connected": bool(port),
+        "device": port,
+        "touch_poses": list(_touch_poses.keys()),
+        "training_mode": _training_mode,
+        "servo_state": get_servo_state(),
+    })
+
+
+@app.get("/camera/status")
+async def camera_status_ep():
+    """Return camera status with type and availability."""
+    info = get_camera_info()
+    return JSONResponse({
+        "available": info.get("available", False),
+        "type": info.get("type", "none"),
+        "device": info.get("device", None),
+        "resolution": info.get("resolution", None),
+    })
+
+
+# ── Pick-and-place pipeline (full embodiment demo) ────────────────────────────
+
+async def _pick_and_place_pipeline(speed_ms: int = 900) -> dict:
+    """
+    Execute a full pick-and-place sequence using calibrated named positions.
+    Steps: home → inspect → pick_table → lift_grip → place_bin → home
+    Returns a step-by-step result dict.
+    """
+    sequence = [
+        ("home",       "Return to home"),
+        ("inspect",    "Inspect workspace"),
+        ("pick_table", "Lower to pick position"),
+        ("lift_grip",  "Lift with grip"),
+        ("place_bin",  "Place in bin"),
+        ("home",       "Return home"),
+    ]
+    steps = []
+    all_ok = True
+    for pose, desc in sequence:
+        result = await _arm_move_to_touch_pose(pose)
+        steps.append({"pose": pose, "description": desc,
+                       "ok": result["ok"],
+                       "detail": result.get("error", result.get("source", "ok"))})
+        if not result["ok"]:
+            all_ok = False
+            log.warning("Pick-and-place failed at '%s': %s", pose, result.get("error"))
+            break
+        await asyncio.sleep(0.8)
+    return {
+        "ok": all_ok,
+        "steps": steps,
+        "summary": "Pick-and-place complete" if all_ok else
+                   f"Failed at '{next(s['pose'] for s in steps if not s['ok'])}'",
+    }
+
+
+@app.post("/arm/pick_and_place")
+async def arm_pick_and_place(request: Request):
+    """Run the full pick-and-place demo sequence."""
+    body: dict = {}
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+    speed = int(body.get("speed_ms", 900))
+    result = await _pick_and_place_pipeline(speed)
+    await bus.broadcast("hardware", {"type": "arm", "action": "pick_and_place",
+                                      "ok": result["ok"], "steps": len(result["steps"])})
+    if not result["ok"]:
+        return JSONResponse({**result, "status": "error"}, status_code=200)
+    return JSONResponse({**result, "status": "complete"})
+
+
+# ── Update handle_chat to use named positions ─────────────────────────────────
+
+_NAMED_POSE_PHRASES = {
+    "home":       ["go home", "arm home", "return home", "reset arm", "home position"],
+    "inspect":    ["inspect", "look down", "examine", "inspection position"],
+    "pick_table": ["pick position", "go to pick", "pick table", "above object"],
+    "lift_grip":  ["lift", "lift with grip", "lift object", "carry"],
+    "place_bin":  ["place", "place in bin", "drop in bin", "put down", "deposit"],
+}
+
+
 # ── Offline LLM endpoint ──────────────────────────────────────────────────────
 @app.post("/offline/chat")
 async def offline_chat_endpoint(request: Request):
@@ -1570,12 +2097,17 @@ async def offline_pull():
 async def system_restart(request: Request):
     body = await request.json()
     service = body.get("service", "")
-    allowed = ["neurolinux-agent", "neurolinux-core", "neurolinux-camera",
-                "neurohub-ui", "redis-server", "docker", "ollama"]
+    allowed = {"neurolinux-agent", "neurolinux-core", "neurolinux-camera",
+                "neurolinux-vision", "docker", "ollama", "redis-server", "neurohub-ui"}
     if service not in allowed:
         raise HTTPException(status_code=400, detail=f"Unknown service. Allowed: {allowed}")
-    subprocess.Popen(["sudo", "systemctl", "restart", service])
-    await bus.broadcast("system", {"type": "service_restart", "service": service})
+    log.info(f"system/restart: {service}")
+    await bus.broadcast("hardware", {"type": "system", "action": "service_restart", "service": service})
+    # Run async so response can be sent before the Pi goes down
+    async def _run():
+        await asyncio.sleep(1)
+        subprocess.Popen(["sudo", "systemctl", "restart", service])
+    asyncio.create_task(_run())
     return {"status": "restarting", "service": service}
 
 # ── WebSocket Gateway ─────────────────────────────────────────────────────────
@@ -1631,7 +2163,7 @@ async def websocket_endpoint(ws: WebSocket):
         bus.disconnect(ws)
         log.info("WS client disconnected")
     except Exception as e:
-        log.warning(f"WS error: {e}")
+        log.warning(f"WS error: %s", e)
         bus.disconnect(ws)
 
 # ── Background tasks ──────────────────────────────────────────────────────────
@@ -1680,6 +2212,8 @@ async def heartbeat_task():
 @app.on_event("startup")
 async def startup():
     asyncio.create_task(heartbeat_task())
+    # Check YOLO vision agent availability
+    await _check_vision_agent()
     # Start offline model pull in background
     if OFFLINE_LLM_OK:
         asyncio.create_task(pull_model_if_needed())
@@ -1697,6 +2231,7 @@ async def startup():
     log.info("Camera: %s", get_camera_info())
     log.info("Skills: %s", [s["name"] for s in skills.get_all()])
     log.info("NIS Protocol: %s", NIS_URL)
+    log.info("Vision Agent (YOLO): %s at %s", 'OK' if VISION_OK else 'unavailable', VISION_AGENT_URL)
 
 # ── Cosmos Cookoff Endpoints ──────────────────────────────────────────────────
 @app.get("/cookoff/status")
@@ -1705,7 +2240,6 @@ async def cookoff_status():
     if not COOKOFF_OK:
         return JSONResponse({"error": "Cosmos Cookoff module not loaded"}, status_code=503)
     return JSONResponse(cosmos_cookoff.get_cookoff_status())
-
 
 @app.post("/cookoff/initialize")
 async def cookoff_initialize(request: Request):
@@ -1721,7 +2255,6 @@ async def cookoff_initialize(request: Request):
         cosmos_cookoff.state.cosmos_model = result.get("model", "cosmos-1.0")
     return JSONResponse(result)
 
-
 @app.post("/cookoff/video/capture/start")
 async def cookoff_video_start(request: Request):
     """Start capturing video frames from Pi camera."""
@@ -1735,7 +2268,6 @@ async def cookoff_video_start(request: Request):
     result = await cosmos_cookoff.video_capture_start(fps, max_frames)
     return JSONResponse(result)
 
-
 @app.post("/cookoff/video/capture/stop")
 async def cookoff_video_stop():
     """Stop video capture."""
@@ -1744,14 +2276,12 @@ async def cookoff_video_stop():
     result = await cosmos_cookoff.video_capture_stop()
     return JSONResponse(result)
 
-
 @app.get("/cookoff/video/frames")
 async def cookoff_video_frames(start: int = 0, count: int = 10):
     """Get captured video frames (paginated)."""
     if not COOKOFF_OK:
         raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
     return JSONResponse(cosmos_cookoff.video_get_frames(start, count))
-
 
 @app.post("/cookoff/video/generate")
 async def cookoff_video_generate(request: Request):
@@ -1765,7 +2295,6 @@ async def cookoff_video_generate(request: Request):
     style = body.get("style", "realistic")
     result = await cosmos_cookoff.video_generate(prompt, use_captured, duration, style)
     return JSONResponse(result)
-
 
 @app.post("/cookoff/video/analyze")
 async def cookoff_video_analyze(request: Request):
@@ -1791,7 +2320,6 @@ async def cookoff_video_analyze(request: Request):
         **result,
     })
 
-
 @app.post("/cookoff/live/start")
 async def cookoff_live_start(request: Request):
     """Start live-time Cosmos reasoning from camera feed."""
@@ -1805,7 +2333,6 @@ async def cookoff_live_start(request: Request):
     result = await cosmos_cookoff.live_reasoning_start(interval, query)
     return JSONResponse(result)
 
-
 @app.post("/cookoff/live/stop")
 async def cookoff_live_stop():
     """Stop live reasoning."""
@@ -1814,14 +2341,12 @@ async def cookoff_live_stop():
     result = await cosmos_cookoff.live_reasoning_stop()
     return JSONResponse(result)
 
-
 @app.get("/cookoff/live/history")
 async def cookoff_live_history(limit: int = 20):
     """Get recent live reasoning history."""
     if not COOKOFF_OK:
         raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
     return JSONResponse({"history": cosmos_cookoff.get_live_history(limit)})
-
 
 @app.post("/cookoff/transfer")
 async def cookoff_transfer(request: Request):
@@ -1836,7 +2361,6 @@ async def cookoff_transfer(request: Request):
     result = await cosmos_cookoff.cosmos_transfer(transfer_type, strength, source, target)
     return JSONResponse(result)
 
-
 @app.post("/cookoff/agent/start")
 async def cookoff_agent_start(request: Request):
     """Start the autonomous agentic loop: observe → reason → plan → act → verify."""
@@ -1848,7 +2372,6 @@ async def cookoff_agent_start(request: Request):
     result = await cosmos_cookoff.agent_start(goal, max_cycles)
     return JSONResponse(result)
 
-
 @app.post("/cookoff/agent/stop")
 async def cookoff_agent_stop():
     """Stop the autonomous agent."""
@@ -1857,14 +2380,12 @@ async def cookoff_agent_stop():
     result = await cosmos_cookoff.agent_stop()
     return JSONResponse(result)
 
-
 @app.get("/cookoff/agent/history")
 async def cookoff_agent_history(limit: int = 50):
     """Get agent cycle history."""
     if not COOKOFF_OK:
         raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
     return JSONResponse({"history": cosmos_cookoff.get_agent_history(limit)})
-
 
 @app.post("/cookoff/cosmos/reason")
 async def cookoff_cosmos_reason(request: Request):
@@ -1875,24 +2396,27 @@ async def cookoff_cosmos_reason(request: Request):
     if int(request.headers.get("content-length", "0")) > 0:
         body = await request.json()
     query = body.get("query", "What do you see? What should the robot arm do?")
-    b64 = capture_b64(quality=75)
-    if not b64:
-        return JSONResponse({"error": "Camera unavailable"}, status_code=503)
+    b64 = capture_b64(quality=75) or ""
     result = await cosmos_cookoff.cosmos.reason(b64, query)
     cosmos_cookoff.state.total_frames_analyzed += 1
     cosmos_cookoff.state.total_reasoning_calls += 1
     if not result.get("error"):
         cosmos_cookoff.state.last_scene = result.get("scene_description", "")
         cosmos_cookoff.state.last_confidence = result.get("confidence", 0)
-        await bus.broadcast("cosmos_live", {
-            "scene": result.get("scene_description", "")[:200],
+        # Add JS-friendly aliases so dashboard can read result directly
+        result.setdefault("scene", result.get("scene_description", ""))
+        result.setdefault("reasoning", result.get("scene_description", ""))
+        result.setdefault("latency_ms", None)
+        await bus.broadcast("cookoff_live", {
+            "scene": result.get("scene_description", "")[:300],
+            "thinking": result.get("reasoning", "")[:400],
             "actions": result.get("action_recommendations", []),
             "confidence": result.get("confidence", 0),
-            "source": "cosmos_nis",
+            "source": result.get("source", "cosmos"),
+            "frame_number": cosmos_cookoff.state.total_frames_analyzed,
             "image_b64": b64,
         })
     return JSONResponse({"ok": not result.get("error"), "image_b64": b64, **result})
-
 
 @app.post("/cookoff/cosmos/plan")
 async def cookoff_cosmos_plan(request: Request):
@@ -1907,13 +2431,89 @@ async def cookoff_cosmos_plan(request: Request):
     result = await cosmos_cookoff.cosmos.autonomous_plan(goal, observations)
     return JSONResponse({"ok": not result.get("error"), **result})
 
+@app.post("/cookoff/cosmos/trajectory")
+async def cookoff_cosmos_trajectory(request: Request):
+    """2D gripper trajectory prediction via Cosmos Reason 2 Action CoT."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    task = body.get("task", "pick up the nearest object")
+    b64 = capture_b64(quality=75)
+    result = await cosmos_cookoff.cosmos.trajectory(task, b64)
+    if not result.get("error"):
+        await bus.broadcast("cookoff_live", {
+            "type": "trajectory",
+            "task": task,
+            "trajectory": result.get("trajectory", []),
+            "reasoning": result.get("reasoning", "")[:200],
+            "source": result.get("model", "cosmos-reason2"),
+        })
+    return JSONResponse({"ok": not result.get("error"), "image_b64": b64, **result})
+
+@app.post("/cookoff/cosmos/goal-verify")
+async def cookoff_cosmos_goal_verify(request: Request):
+    """Goal verification with Cosmos Reason 2 chain-of-thought."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = await request.json()
+    goal = body.get("goal", "")
+    last_action = body.get("last_action", None)
+    if not goal:
+        raise HTTPException(status_code=400, detail="goal required")
+    b64 = capture_b64(quality=75)
+    result = await cosmos_cookoff.cosmos.goal_verify(goal, b64, last_action)
+    await bus.broadcast("agent_phase", {
+        "phase": "verify",
+        "goal_complete": result.get("goal_complete", False),
+        "verification": result.get("verification", result.get("scene_description", ""))[:200],
+        "reasoning": result.get("reasoning", "")[:300],
+        "source": result.get("source", result.get("model", "cosmos-reason2")),
+        "image_b64": b64,
+    })
+    return JSONResponse({"ok": True, "image_b64": b64, **result})
+
+@app.post("/cookoff/cosmos/plausibility")
+async def cookoff_cosmos_plausibility(request: Request):
+    """Physical plausibility check via Cosmos Reason 2 (cookbook Physical Plausibility recipe)."""
+    if not COOKOFF_OK:
+        raise HTTPException(status_code=503, detail="Cosmos Cookoff not loaded")
+    body = await request.json()
+    description = body.get("description", "")
+    context = body.get("context", None)
+    if not description:
+        raise HTTPException(status_code=400, detail="description required")
+    b64 = capture_b64(quality=75)
+    # Call H100 /plausibility directly — use same URL as cosmos_cookoff module
+    # Route through NIS cosmos/reason — Pi can't reach H100 directly
+    if False:  # placeholder — direct H100 path disabled
+        pass
+    # Use cosmos reason with plausibility query
+    query = (
+        f"Is the following physically plausible in the real world? "
+        f"{description} "
+        f"Consider gravity, object stability, collision constraints, and robot kinematics. "
+        f"Rate plausibility 0.0-1.0 and explain why."
+    )
+    result = await cosmos_cookoff.cosmos.reason(b64 or "", query)
+    score = result.get("confidence", 0.5)
+    return JSONResponse({
+        "ok": True,
+        "plausible": score >= 0.5,
+        "score": round(score, 2),
+        "explanation": result.get("scene_description", ""),
+        "reasoning": result.get("reasoning", ""),
+        "source": result.get("source", "cosmos-fallback"),
+        "image_b64": b64,
+    })
+
 
 # ── System management endpoints ───────────────────────────────────────────────
 @app.get("/system")
 async def system_info_endpoint():
     """Full system info on-demand."""
     return JSONResponse(sysinfo())
-
 
 @app.post("/system/docker/install")
 async def system_docker_install():
@@ -1923,9 +2523,9 @@ async def system_docker_install():
             "apt-get update -qq",
             "apt-get install -y ca-certificates curl gnupg lsb-release",
             "install -m 0755 -d /etc/apt/keyrings",
-            "curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg",
+            "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg",
             "chmod a+r /etc/apt/keyrings/docker.gpg",
-            'echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list',
+            'echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list',
             "apt-get update -qq",
             "apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin",
             "systemctl enable docker",
@@ -1941,7 +2541,6 @@ async def system_docker_install():
     return JSONResponse({"ok": True, "status": "installing",
                          "message": "Docker installation started. Check Services panel in ~60s."})
 
-
 @app.post("/system/service/start")
 async def system_service_start(request: Request):
     """Start, restart, stop, or enable a systemd service."""
@@ -1951,7 +2550,7 @@ async def system_service_start(request: Request):
     if not svc or "/" in svc or ";" in svc or "&" in svc:
         raise HTTPException(status_code=400, detail="Invalid service name")
     allowed = {"neurolinux-agent", "neurolinux-camera", "neurolinux-core",
-               "docker", "ollama", "redis-server", "neurohub-ui"}
+                "neurolinux-vision", "docker", "ollama", "redis-server", "neurohub-ui"}
     if svc not in allowed:
         raise HTTPException(status_code=403, detail=f"Service '{svc}' not in allowed list")
     out = sh(f"sudo systemctl {action} {svc} 2>&1")
@@ -1960,7 +2559,6 @@ async def system_service_start(request: Request):
                                       "service": svc, "status": status})
     return JSONResponse({"ok": True, "service": svc, "action": action,
                          "status": status, "output": out[:200]})
-
 
 @app.get("/system/nis/probe")
 async def system_nis_probe():
@@ -1991,7 +2589,6 @@ async def system_nis_probe():
         result["error"] = str(e)
     return JSONResponse(result)
 
-
 @app.get("/system/logs")
 async def system_logs(service: str = "neurolinux-agent", lines: int = 50):
     """Tail recent journal logs for a service."""
@@ -2010,7 +2607,6 @@ async def system_logs(service: str = "neurolinux-agent", lines: int = 50):
         entries.append({"line": line, "level": level})
     return JSONResponse({"service": service, "lines": entries, "count": len(entries)})
 
-
 @app.post("/system/exec")
 async def system_exec(request: Request):
     """Execute a safe system command (reboot/shutdown only)."""
@@ -2027,7 +2623,6 @@ async def system_exec(request: Request):
         sh(cmd)
     asyncio.create_task(_run())
     return JSONResponse({"ok": True, "cmd": cmd, "message": "Command scheduled"})
-
 
 # ── Dashboard UI ──────────────────────────────────────────────────────────────
 @app.get("/", response_class=HTMLResponse)

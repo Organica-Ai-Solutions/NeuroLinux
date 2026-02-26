@@ -36,10 +36,12 @@ class BaseAgent(ABC):
     """Base class for all NeuroKernel cognitive agents"""
     
     # Service endpoints
+    # NIS Protocol: port 8000 | NeuroLinux Agent (hardware/arm API): port 8085
+    # NeuroKernel itself exposes monitoring on port 8080 (see neurokernel.toml)
     NIS_PROTOCOL_URL = os.environ.get('NIS_PROTOCOL_URL', 'http://localhost:8000')
-    HARDWARE_API_URL = os.environ.get('HARDWARE_API_URL', 'http://localhost:8080')
-    NEUROKERNEL_PUB = os.environ.get('NEUROKERNEL_PUB', 'tcp://localhost:5559')
-    NEUROKERNEL_SUB = os.environ.get('NEUROKERNEL_SUB', 'tcp://localhost:5560')
+    HARDWARE_API_URL = os.environ.get('HARDWARE_API_URL', 'http://localhost:8085')
+    NEUROKERNEL_PUB  = os.environ.get('NEUROKERNEL_PUB', 'tcp://localhost:5559')
+    NEUROKERNEL_SUB  = os.environ.get('NEUROKERNEL_SUB', 'tcp://localhost:5560')
     
     def __init__(self, agent_name: str, agent_type: str):
         self.agent_name = agent_name
@@ -171,49 +173,43 @@ class BaseAgent(ABC):
         except Exception as e:
             return None
     
-    # ==================== Hardware API (neurolinux-core) ====================
-    
+    # ==================== Hardware API (neurolinux-agent on port 8085) ====================
+
     async def hardware_can_status(self) -> Dict[str, Any]:
-        """Get CAN bus status from hardware API"""
+        """Get system info (includes CAN info if present) from neurolinux-agent."""
         try:
             async with self.http_session.get(
-                f"{self.HARDWARE_API_URL}/v4/can/status"
+                f"{self.HARDWARE_API_URL}/system"
             ) as resp:
                 if resp.status == 200:
-                    return await resp.json()
+                    d = await resp.json()
+                    return d.get("can", {"connected": False, "detected": d.get("can_detected", False)})
                 return {"connected": False, "error": f"Status {resp.status}"}
         except Exception as e:
             return {"connected": False, "error": str(e)}
-    
+
     async def hardware_can_send(self, msg_id: int, data: str) -> bool:
-        """Send CAN message via hardware API"""
-        try:
-            async with self.http_session.post(
-                f"{self.HARDWARE_API_URL}/v4/can/send",
-                params={"msg_id": msg_id, "data": data}
-            ) as resp:
-                return resp.status == 200
-        except Exception as e:
-            self.logger.error(f"CAN send failed: {e}")
-            return False
-    
+        """CAN send not exposed via agent API — stub returns False."""
+        self.logger.warning("hardware_can_send: no CAN-send endpoint on neurolinux-agent")
+        return False
+
     async def hardware_camera_status(self) -> Dict[str, Any]:
-        """Get camera status from hardware API"""
+        """Get camera status from neurolinux-agent."""
         try:
             async with self.http_session.get(
-                f"{self.HARDWARE_API_URL}/v4/camera/status"
+                f"{self.HARDWARE_API_URL}/camera/status"
             ) as resp:
                 if resp.status == 200:
                     return await resp.json()
-                return {"detected": False}
+                return {"available": False}
         except Exception as e:
-            return {"detected": False, "error": str(e)}
-    
+            return {"available": False, "error": str(e)}
+
     async def hardware_system_metrics(self) -> Dict[str, Any]:
-        """Get system metrics from hardware API"""
+        """Get system metrics from neurolinux-agent /system endpoint."""
         try:
             async with self.http_session.get(
-                f"{self.HARDWARE_API_URL}/v4/system/metrics"
+                f"{self.HARDWARE_API_URL}/system"
             ) as resp:
                 if resp.status == 200:
                     return await resp.json()

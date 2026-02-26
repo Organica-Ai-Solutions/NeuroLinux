@@ -1,0 +1,19 @@
+[Unit]
+Description=NeuroLinux Reasoning Agent (LLM Inference :8003)
+After=network.target neurolinux-agent.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/neurolinux
+Environment=PORT=8003
+Environment=PRELOAD_MODEL=false
+ExecStart=/opt/neurolinux/venv/bin/python /opt/neurolinux/src/agents/reasoning_agent.py
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -9,13 +9,12 @@ import { Terminal, Send, Trash2, History, Shield, Clock } from "lucide-react"
 import { useState, useRef, useEffect, useCallback } from "react"
 
 // Dynamic API URL based on current hostname
-const getApiBase = () => {
+const getNisBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8000`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8000'
 }
-const API_BASE = getApiBase()
 
 interface AuditEntry {
   id: string
@@ -50,16 +49,14 @@ export default function TerminalPage() {
   useEffect(() => {
     const fetchAudit = async () => {
       try {
-        const resp = await fetch(`${API_BASE}/v4/audit/recent?limit=10`)
+        const resp = await fetch(`${getNisBase()}/routes?limit=1`)
         const data = await resp.json()
-        setAuditLog(data.entries || [])
+        setAuditLog([])
       } catch (e) {
         console.error('Failed to fetch audit log:', e)
       }
     }
     fetchAudit()
-    const interval = setInterval(fetchAudit, 5000)
-    return () => clearInterval(interval)
   }, [])
 
   // Handle up/down arrow for command history
@@ -94,8 +91,11 @@ export default function TerminalPage() {
     
     try {
       // Use the agentic AI to process commands
-      const response = await fetch(`${API_BASE}/v4/nis/chat?message=${encodeURIComponent(cmd)}`, {
-        method: 'POST'
+      const response = await fetch(`${getNisBase()}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: cmd }),
+        signal: AbortSignal.timeout(90000),
       })
       const data = await response.json()
       

@@ -41,6 +41,14 @@ opencv-python-headless>=4.8.0   # Frame processing, MJPEG, resize
 # ── Optional: Object Detection (YOLO) ────────────────────
 # ultralytics>=8.0.0     # uncomment for YOLO overlay (uses ~400MB)
 
+# ── Redis (optional: response cache + pub/sub) ────────────────────
+redis>=4.5.0
+
 # ── Optional: LLM (not recommended on Pi, use NIS Protocol on PC) ─
 # transformers>=4.30.0
 # torch>=2.0.0
+
+# ── Ubuntu 24.04 / Pi OS notes ────────────────────────────────────
+# picamera2: sudo apt install -y python3-picamera2 python3-libcamera
+# opencv:    sudo apt install -y python3-opencv  (or pip install above)
+# redis:     sudo apt install -y redis-server

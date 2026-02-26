@@ -1,14 +1,14 @@
 [Unit]
 Description=NeuroKernel ZeroMQ Bridge
-After=network.target neurolinux-core.service
-Wants=neurolinux-core.service
+After=network.target neurolinux-agent.service
+Wants=neurolinux-agent.service
 
 [Service]
 Type=simple
-User=pi
+User=neuro
 Environment=NIS_PROTOCOL_URL=http://localhost:8000
-Environment=HARDWARE_API_URL=http://localhost:8080
-ExecStart=/usr/bin/python3 /usr/lib/neurolinux/agents/zmq_bridge.py
+Environment=HARDWARE_API_URL=http://localhost:8085
+ExecStart=/usr/bin/python3 /opt/neurolinux/agents/zmq_bridge.py
 Restart=always
 RestartSec=5
 

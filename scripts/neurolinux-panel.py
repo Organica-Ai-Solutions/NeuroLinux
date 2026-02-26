@@ -39,15 +39,7 @@ class NeuroLinuxPanel:
         self.chat_history = []
         self.running = True
         self.selected_service = 0
-        self.services = [
-            {"name": "nis-protocol", "type": "systemd", "display": "NIS Protocol API"},
-            {"name": "docker", "type": "systemd", "display": "Docker Engine"},
-            {"name": "neurolinux", "type": "docker", "display": "NeuroLinux Container"},
-            {"name": "neurolinux-redis", "type": "docker", "display": "Redis (Docker)"},
-            {"name": "ssh", "type": "systemd", "display": "SSH Server"},
-        ]
-        self.selected_agent = 0
-        self.agents_list = []
+        self.services = ["neurolinux-agent", "nis-protocol", "neurokernel"]
         self.status_cache = {}
         self.last_update = 0
         
@@ -154,43 +146,60 @@ class NeuroLinuxPanel:
         elif self.current_tab == 6:
             self.draw_system(start_y, height, width)
             
+    # NeuroLinux Agent API (port 8085) and NIS Protocol (port 8000)
+    AGENT_URL = "http://localhost:8085"
+    NIS_URL   = "http://localhost:8000"
+
     def get_api_metrics(self):
-        """Fetch real metrics from NeuroLinux Core API"""
+        """Fetch metrics from NeuroLinux Agent /system endpoint."""
         if not HAS_REQUESTS:
             return None
         try:
-            resp = requests.get("http://localhost:8080/v4/system/metrics", timeout=2)
-            return resp.json()
+            resp = requests.get(f"{self.AGENT_URL}/system", timeout=2)
+            d = resp.json()
+            # Normalize to match expected keys
+            return {
+                "cpu_usage":    d.get("cpu_percent", 0),
+                "memory_usage": d.get("memory_percent", 0),
+                "disk_usage":   d.get("disk_percent", 0),
+                "temperature":  d.get("temperature", 0),
+                "uptime":       d.get("uptime_seconds", 0),
+            }
         except:
             return None
-            
+
     def get_api_agents(self):
-        """Fetch agents from API"""
+        """Fetch agents list from NIS Protocol."""
         if not HAS_REQUESTS:
             return []
         try:
-            resp = requests.get("http://localhost:8080/v4/agents", timeout=2)
-            return resp.json()
+            resp = requests.get(f"{self.NIS_URL}/api/agents/status", timeout=2)
+            d = resp.json()
+            if isinstance(d, list):
+                return d
+            agents = d.get("agents", [])
+            return agents if isinstance(agents, list) else []
         except:
             return []
-            
+
     def get_api_can_status(self):
-        """Fetch CAN status from API"""
-        if not HAS_REQUESTS:
-            return None
-        try:
-            resp = requests.get("http://localhost:8080/v4/can/status", timeout=2)
-            return resp.json()
-        except:
-            return None
-            
+        """CAN bus status — no direct endpoint; detect via /dev filesystem."""
+        return None  # CAN status is read from /dev in draw_can_bus fallback
+
     def get_api_camera_status(self):
-        """Fetch camera status from API"""
+        """Fetch camera status from NeuroLinux Agent."""
         if not HAS_REQUESTS:
             return None
         try:
-            resp = requests.get("http://localhost:8080/v4/camera/status", timeout=2)
-            return resp.json()
+            resp = requests.get(f"{self.AGENT_URL}/camera/status", timeout=2)
+            d = resp.json()
+            # Normalize to expected keys
+            return {
+                "detected":  d.get("available", d.get("detected", False)),
+                "model":     d.get("model", d.get("device", "Unknown")),
+                "device":    d.get("device", "/dev/video0"),
+                "streaming": d.get("streaming", False),
+            }
         except:
             return None
 
@@ -273,11 +282,18 @@ class NeuroLinuxPanel:
         self.stdscr.addstr(y, 2, "Services", curses.A_BOLD)
         y += 1
         
-        for svc in self.services[:4]:  # Show first 4 on dashboard
-            status = self.get_service_status(svc["type"], svc["name"])
+        services = [
+            ("NeuroLinux Agent", "systemd", "neurolinux-agent"),
+            ("NIS Protocol",     "systemd", "nis-protocol"),
+            ("NeuroKernel",      "systemd", "neurokernel"),
+            ("Camera Service",   "systemd", "camera-cosmos-pipeline"),
+        ]
+        
+        for name, svc_type, svc_name in services:
+            status = self.get_service_status(svc_type, svc_name)
             is_ok = status in ["running", "active"]
             color = self.GREEN if is_ok else self.RED
-            self.stdscr.addstr(y, 4, f"{svc['display']}: ")
+            self.stdscr.addstr(y, 4, f"{name}: ")
             self.stdscr.addstr(y, 22, status, color)
             y += 1
             
@@ -333,22 +349,20 @@ class NeuroLinuxPanel:
             y += 2
             
             self.stdscr.addstr(y, 4, "Service", curses.A_UNDERLINE)
-            self.stdscr.addstr(y, 28, "Type", curses.A_UNDERLINE)
-            self.stdscr.addstr(y, 38, "Status", curses.A_UNDERLINE)
+            self.stdscr.addstr(y, 30, "Status", curses.A_UNDERLINE)
             y += 1
             
             for i, svc in enumerate(self.services):
-                status = self.get_service_status(svc["type"], svc["name"])
-                color = self.GREEN if status in ["active", "running"] else self.RED
+                status = self.get_service_status("systemd", svc)
+                color = self.GREEN if status == "active" else self.RED
                 
                 # Highlight selected service
                 if i == self.selected_service:
                     self.stdscr.addstr(y, 2, ">", curses.A_BOLD)
-                    self.stdscr.addstr(y, 4, svc["display"][:22], curses.A_REVERSE)
+                    self.stdscr.addstr(y, 4, f"{svc}", curses.A_REVERSE)
                 else:
-                    self.stdscr.addstr(y, 4, svc["display"][:22])
-                self.stdscr.addstr(y, 28, svc["type"][:8])
-                self.stdscr.addstr(y, 38, status, color)
+                    self.stdscr.addstr(y, 4, f"{svc}")
+                self.stdscr.addstr(y, 30, status, color)
                 y += 1
             
             y += 1
@@ -424,9 +438,9 @@ class NeuroLinuxPanel:
         
         if HAS_REQUESTS:
             try:
-                resp = requests.get("http://localhost:8080/v4/can/messages?limit=5", timeout=2)
+                resp = requests.get(f"{self.AGENT_URL}/system", timeout=2)
                 data = resp.json()
-                messages = data.get('messages', [])
+                messages = data.get('can_messages', [])
                 
                 if messages:
                     for msg in messages[-5:]:
@@ -495,7 +509,7 @@ class NeuroLinuxPanel:
                 y += 1
             
             y += 1
-            self.stdscr.addstr(y, 2, "Commands: [t] Test camera [s] Snapshot [v] Open stream in browser")
+            self.stdscr.addstr(y, 2, "Commands: [t] Test camera [s] Snapshot [v] Video stream")
         elif os.path.exists("/dev/video0"):
             self.stdscr.addstr(y, 4, "Status: ", curses.A_BOLD)
             self.stdscr.addstr(y, 12, "Detected (API unavailable)", self.YELLOW)
@@ -513,36 +527,29 @@ class NeuroLinuxPanel:
         y += 2
         
         # Get agents from API
-        self.agents_list = self.get_api_agents()
+        agents = self.get_api_agents()
         
-        if self.agents_list:
+        if agents:
             # Header
             self.stdscr.addstr(y, 4, "Name", curses.A_UNDERLINE)
             self.stdscr.addstr(y, 25, "Type", curses.A_UNDERLINE)
             self.stdscr.addstr(y, 38, "Status", curses.A_UNDERLINE)
-            self.stdscr.addstr(y, 50, "Actions", curses.A_UNDERLINE)
             y += 1
             
-            for i, agent in enumerate(self.agents_list):
+            for agent in agents:
                 name = agent.get('name', 'Unknown')[:18]
                 agent_type = agent.get('type', 'unknown')[:10]
                 status = agent.get('status', 'unknown')
                 
                 status_color = self.GREEN if status == 'active' else (self.YELLOW if status == 'idle' else self.RED)
                 
-                # Highlight selected agent
-                if i == self.selected_agent:
-                    self.stdscr.addstr(y, 2, ">", curses.A_BOLD)
-                    self.stdscr.addstr(y, 4, name, curses.A_REVERSE)
-                else:
-                    self.stdscr.addstr(y, 4, name)
+                self.stdscr.addstr(y, 4, name)
                 self.stdscr.addstr(y, 25, agent_type)
                 self.stdscr.addstr(y, 38, status, status_color)
-                self.stdscr.addstr(y, 50, "[p]ause [r]esume", curses.A_DIM)
                 y += 1
                 
             y += 1
-            self.stdscr.addstr(y, 4, f"Total: {len(self.agents_list)} agents | Up/Down to select")
+            self.stdscr.addstr(y, 4, f"Total: {len(agents)} agents")
             y += 2
         
         # NIS Protocol status
@@ -551,17 +558,18 @@ class NeuroLinuxPanel:
         
         if HAS_REQUESTS:
             try:
-                resp = requests.get("http://localhost:8080/health", timeout=2)
+                resp = requests.get(f"{self.NIS_URL}/health", timeout=2)
                 data = resp.json()
-                
+
+                status = data.get('status', 'unknown')
+                color = self.GREEN if status == 'healthy' else self.YELLOW
                 self.stdscr.addstr(y, 4, "Status:   ")
-                self.stdscr.addstr(y, 14, "healthy", self.GREEN)
+                self.stdscr.addstr(y, 14, status, color)
                 y += 1
                 self.stdscr.addstr(y, 4, f"Version:  {data.get('version', 'unknown')}")
                 y += 1
-                self.stdscr.addstr(y, 4, f"Routes:   {data.get('modular_routes', 0)}")
-                y += 1
-                self.stdscr.addstr(y, 4, f"Pattern:  {data.get('pattern', 'unknown')}")
+                routes = data.get('routes_loaded', data.get('modular_routes', 0))
+                self.stdscr.addstr(y, 4, f"Routes:   {routes}")
                 y += 1
             except:
                 self.stdscr.addstr(y, 4, "Status:   ")
@@ -636,14 +644,27 @@ class NeuroLinuxPanel:
         
         if HAS_REQUESTS:
             try:
-                import urllib.parse
-                encoded = urllib.parse.quote(message)
-                resp = requests.post(f"http://localhost:8080/v4/nis/chat?message={encoded}", timeout=10)
+                # Try NIS Protocol chat first, fall back to agent chat
+                resp = requests.post(
+                    f"{self.NIS_URL}/chat/reflective",
+                    json={"message": message, "context": "neurolinux-panel"},
+                    timeout=15
+                )
                 data = resp.json()
-                response = data.get('response', 'No response')
+                response = data.get('response', data.get('message', 'No response'))
                 self.chat_history.append({'role': 'ai', 'text': response})
-            except Exception as e:
-                self.chat_history.append({'role': 'ai', 'text': f'Error: {str(e)}'})
+            except Exception:
+                try:
+                    resp = requests.post(
+                        f"{self.AGENT_URL}/agent/chat",
+                        json={"message": message},
+                        timeout=15
+                    )
+                    data = resp.json()
+                    response = data.get('response', data.get('text', 'No response'))
+                    self.chat_history.append({'role': 'ai', 'text': response})
+                except Exception as e:
+                    self.chat_history.append({'role': 'ai', 'text': f'Error: {str(e)}'})
         else:
             self.chat_history.append({'role': 'ai', 'text': 'Install requests module for AI chat'})
         
@@ -665,31 +686,11 @@ class NeuroLinuxPanel:
         
         for label, value in info:
             self.stdscr.addstr(y, 4, f"{label}: ")
-            self.stdscr.addstr(y, 20, value[:width-25] if value else "N/A")
+            self.stdscr.addstr(y, 20, value)
             y += 1
-        
+            
         y += 1
-        self.stdscr.addstr(y, 2, "Network", curses.A_BOLD)
-        y += 1
-        
-        ip = subprocess.getoutput("hostname -I | awk '{print $1}'")
-        gateway = subprocess.getoutput("ip route | grep default | awk '{print $3}'")
-        dns = subprocess.getoutput("cat /etc/resolv.conf | grep nameserver | head -1 | awk '{print $2}'")
-        
-        self.stdscr.addstr(y, 4, f"IP Address: {ip}")
-        y += 1
-        self.stdscr.addstr(y, 4, f"Gateway:    {gateway}")
-        y += 1
-        self.stdscr.addstr(y, 4, f"DNS:        {dns}")
-        y += 2
-        
-        self.stdscr.addstr(y, 2, "Power Commands", curses.A_BOLD)
-        y += 1
-        self.stdscr.addstr(y, 4, "[r] Reboot system", self.YELLOW)
-        y += 1
-        self.stdscr.addstr(y, 4, "[p] Power off", self.RED)
-        y += 1
-        self.stdscr.addstr(y, 4, "[u] Update packages (apt upgrade)", self.GREEN)
+        self.stdscr.addstr(y, 2, "Commands: [r] Reboot [p] Poweroff [u] Update")
         
     def draw_footer(self, height, width):
         """Draw footer with help"""
@@ -760,8 +761,6 @@ class NeuroLinuxPanel:
                 self.test_camera()
             elif key == ord('s') and self.current_tab == 3:
                 self.take_snapshot()
-            elif key == ord('v') and self.current_tab == 3:
-                self.open_video_stream()
             # Services tab commands
             elif key == curses.KEY_UP and self.current_tab == 1:
                 self.selected_service = max(0, self.selected_service - 1)
@@ -770,9 +769,9 @@ class NeuroLinuxPanel:
             elif key == ord('r') and self.current_tab == 1:
                 self.restart_service_selected()
             elif key == ord('s') and self.current_tab == 1:
-                self.stop_service(self.selected_service)
+                self.stop_service(self.services[self.selected_service])
             elif key == ord('a') and self.current_tab == 1:
-                self.start_service(self.selected_service)
+                self.start_service(self.services[self.selected_service])
             # AI Chat tab commands
             elif self.current_tab == 5:
                 if key == 10 or key == curses.KEY_ENTER:  # Enter key
@@ -795,118 +794,52 @@ class NeuroLinuxPanel:
                     self.send_ai_chat("help")
                 elif 32 <= key <= 126:  # Printable characters
                     self.chat_input += chr(key)
-            # Agents tab commands
-            elif key == curses.KEY_UP and self.current_tab == 4:
-                self.selected_agent = max(0, self.selected_agent - 1)
-            elif key == curses.KEY_DOWN and self.current_tab == 4:
-                if self.agents_list:
-                    self.selected_agent = min(len(self.agents_list) - 1, self.selected_agent + 1)
-            elif key == ord('p') and self.current_tab == 4:
-                self.control_agent('stop')
-            elif key == ord('r') and self.current_tab == 4:
-                self.control_agent('start')
             # System tab commands
             elif key == ord('r') and self.current_tab == 6:
                 self.system_reboot()
             elif key == ord('p') and self.current_tab == 6:
                 self.system_poweroff()
-            elif key == ord('u') and self.current_tab == 6:
-                self.system_update()
         except:
             pass
-    
-    def control_agent(self, action):
-        """Control an agent via API"""
-        if not self.agents_list or not HAS_REQUESTS:
-            return
-        agent = self.agents_list[self.selected_agent]
-        agent_id = agent.get('id', '')
-        if agent_id:
-            try:
-                requests.post(f"http://localhost:8080/v4/agents/{agent_id}/control",
-                             json={"action": action}, timeout=5)
-            except:
-                pass
-    
-    def system_update(self):
-        """Update the system"""
-        curses.endwin()
-        print("Updating system...")
-        subprocess.run(["sudo", "apt", "update"])
-        subprocess.run(["sudo", "apt", "upgrade", "-y"])
-        print("Update complete. Press Enter to continue...")
-        input()
-        self.stdscr = curses.initscr()
             
     def can_connect(self):
-        """Connect to CAN bus via API"""
-        if HAS_REQUESTS:
-            try:
-                requests.post("http://localhost:8080/v4/can/connect", timeout=5)
-            except:
-                pass
-                
+        """CAN connect — no agent endpoint; use systemctl."""
+        subprocess.Popen(["sudo", "ip", "link", "set", "can0", "up", "type", "can", "bitrate", "500000"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def can_disconnect(self):
-        """Disconnect from CAN bus via API"""
-        if HAS_REQUESTS:
-            try:
-                requests.post("http://localhost:8080/v4/can/disconnect", timeout=5)
-            except:
-                pass
-                
+        """CAN disconnect — bring down can0 interface."""
+        subprocess.Popen(["sudo", "ip", "link", "set", "can0", "down"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def can_send_test(self):
-        """Send a test CAN message"""
-        if HAS_REQUESTS:
-            try:
-                requests.post("http://localhost:8080/v4/can/send?msg_id=256&data=01020304", timeout=5)
-            except:
-                pass
+        """Send a test CAN message via cansend utility."""
+        subprocess.Popen(["cansend", "can0", "000#0102030405060708"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 
     def take_snapshot(self):
-        """Take a camera snapshot via direct command (most reliable on Pi)"""
+        """Take a camera snapshot"""
         curses.endwin()
-        
-        # Use direct rpicam-still command - most reliable
-        print("Taking snapshot...")
-        result = subprocess.run(["rpicam-still", "-o", "/tmp/snapshot.jpg", "-t", "1000"], capture_output=True)
-        if result.returncode == 0:
-            print("Snapshot saved to /tmp/snapshot.jpg")
-            # Try to open with image viewer
-            subprocess.run(["xdg-open", "/tmp/snapshot.jpg"], 
-                          start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            # Try libcamera-still as fallback
-            result = subprocess.run(["libcamera-still", "-o", "/tmp/snapshot.jpg", "-t", "1000"], capture_output=True)
-            if result.returncode == 0:
-                print("Snapshot saved to /tmp/snapshot.jpg")
-            else:
-                print(f"Error: Camera not available or not configured")
-        time.sleep(2)
+        subprocess.run(["rpicam-still", "-o", "/tmp/snapshot.jpg", "-t", "1000"])
+        print("Snapshot saved to /tmp/snapshot.jpg")
+        time.sleep(1)
         self.stdscr = curses.initscr()
         
     def restart_service_selected(self):
-        """Restart the selected service"""
-        svc = self.services[self.selected_service]
-        if svc["type"] == "systemd":
-            subprocess.run(["sudo", "systemctl", "restart", svc["name"]], capture_output=True)
-        elif svc["type"] == "docker":
-            subprocess.run(["docker", "restart", svc["name"]], capture_output=True)
-    
-    def stop_service(self, svc_index):
-        """Stop a service"""
-        svc = self.services[svc_index]
-        if svc["type"] == "systemd":
-            subprocess.run(["sudo", "systemctl", "stop", svc["name"]], capture_output=True)
-        elif svc["type"] == "docker":
-            subprocess.run(["docker", "stop", svc["name"]], capture_output=True)
-    
-    def start_service(self, svc_index):
-        """Start a service"""
-        svc = self.services[svc_index]
-        if svc["type"] == "systemd":
-            subprocess.run(["sudo", "systemctl", "start", svc["name"]], capture_output=True)
-        elif svc["type"] == "docker":
-            subprocess.run(["docker", "start", svc["name"]], capture_output=True)
+        """Restart the selected service via systemctl."""
+        service = self.services[self.selected_service]
+        subprocess.Popen(["sudo", "systemctl", "restart", service],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def stop_service(self, service_name):
+        """Stop a service via systemctl."""
+        subprocess.Popen(["sudo", "systemctl", "stop", service_name],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def start_service(self, service_name):
+        """Start a service via systemctl."""
+        subprocess.Popen(["sudo", "systemctl", "start", service_name],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         
     def system_reboot(self):
         """Reboot the system"""
@@ -938,39 +871,9 @@ class NeuroLinuxPanel:
                           f"echo '{json.dumps(config)}' > {config_file}"])
                           
     def test_camera(self):
-        """Test camera with preview"""
+        """Test camera"""
         curses.endwin()
-        print("Opening camera preview for 5 seconds...")
-        result = subprocess.run(["rpicam-hello", "-t", "5000"], capture_output=True)
-        if result.returncode != 0:
-            print(f"Camera test failed: {result.stderr.decode() if result.stderr else 'Unknown error'}")
-            time.sleep(2)
-        self.stdscr = curses.initscr()
-    
-    def start_video_stream(self):
-        """Start video streaming via API"""
-        if HAS_REQUESTS:
-            try:
-                requests.post("http://localhost:8080/v4/camera/stream/start", timeout=5)
-            except:
-                pass
-    
-    def open_video_stream(self):
-        """Open video stream in browser"""
-        curses.endwin()
-        stream_url = "http://localhost:8080/v4/camera/stream"
-        print(f"Opening video stream: {stream_url}")
-        # Try to open in browser
-        try:
-            subprocess.run(["chromium-browser", "--new-window", stream_url], 
-                          start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except:
-            try:
-                subprocess.run(["firefox", stream_url], 
-                              start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except:
-                print(f"Could not open browser. Stream available at: {stream_url}")
-                time.sleep(2)
+        subprocess.run(["rpicam-hello", "-t", "3000"])
         self.stdscr = curses.initscr()
 
 
@@ -1017,19 +920,19 @@ def simple_status():
     print(f"  Camera:      {camera}")
     print()
     
-    # API check
+    # API check — neurolinux-agent on port 8085
     if HAS_REQUESTS:
         try:
-            resp = requests.get("http://localhost:8080/v4/system/metrics", timeout=2)
+            resp = requests.get("http://localhost:8085/system", timeout=2)
             data = resp.json()
             print("METRICS (live):")
-            print(f"  CPU:    {data.get('cpu_usage', 0):.1f}%")
-            print(f"  Memory: {data.get('memory_usage', 0):.1f}%")
-            print(f"  Disk:   {data.get('disk_usage', 0):.1f}%")
-            print(f"  Temp:   {data.get('temperature', 0):.1f}°C")
-            print(f"  Agents: {data.get('active_agents', 0)}/{data.get('total_agents', 0)} active")
+            print(f"  CPU:    {data.get('cpu_percent', 0):.1f}%")
+            print(f"  Memory: {data.get('memory_percent', 0):.1f}%")
+            print(f"  Disk:   {data.get('disk_percent', 0):.1f}%")
+            print(f"  Temp:   {data.get('temperature', 0):.1f}C")
+            print(f"  Uptime: {data.get('uptime', 'unknown')}")
         except:
-            print("METRICS: API not responding")
+            print("METRICS: agent not responding (start neurolinux-agent)")
     print()
     print("="*50)
     
@@ -1046,11 +949,16 @@ def simple_status():
                 continue
             
             if HAS_REQUESTS:
-                import urllib.parse
-                encoded = urllib.parse.quote(cmd)
-                resp = requests.post(f"http://localhost:8080/v4/nis/chat?message={encoded}", timeout=15)
-                data = resp.json()
-                print(data.get('response', 'No response'))
+                # Try NIS Protocol chat first, fall back to agent chat
+                try:
+                    resp = requests.post("http://localhost:8000/chat/reflective",
+                                         json={"message": cmd, "context": "cli"}, timeout=15)
+                    data = resp.json()
+                except Exception:
+                    resp = requests.post("http://localhost:8085/agent/chat",
+                                         json={"message": cmd}, timeout=15)
+                    data = resp.json()
+                print(data.get('response', data.get('text', 'No response')))
                 print()
             else:
                 print("Install 'requests' module for AI commands")

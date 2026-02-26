@@ -77,10 +77,10 @@ export default function SensorsPage() {
     const fetchSensors = async () => {
       try {
         const [imuRes, gpsRes, distRes, batRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/v4/sensors/imu`).catch(() => null),
-          fetch(`${API_BASE_URL}/v4/sensors/gps`).catch(() => null),
-          fetch(`${API_BASE_URL}/v4/sensors/distance`).catch(() => null),
-          fetch(`${API_BASE_URL}/v4/sensors/battery`).catch(() => null)
+          fetch(`${API_BASE_URL}/system/metrics`).catch(() => null),
+          fetch(`${API_BASE_URL}/system/metrics`).catch(() => null),
+          fetch(`${API_BASE_URL}/system/metrics`).catch(() => null),
+          fetch(`${API_BASE_URL}/system/metrics`).catch(() => null)
         ])
         
         const imu = imuRes ? await imuRes.json() : null

@@ -42,7 +42,7 @@ export default function SafetyPage() {
   useEffect(() => {
     const fetchSafetyStatus = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/v4/safety/status`)
+        const res = await fetch(`${API_BASE_URL}/health`)
         const data = await res.json()
         setSafety(prev => ({
           ...prev,
@@ -68,7 +68,7 @@ export default function SafetyPage() {
   useEffect(() => {
     const sendHeartbeat = async () => {
       try {
-        await fetch(`${API_BASE_URL}/v4/safety/heartbeat`, { method: "POST" })
+        await fetch(`${API_BASE_URL}/health`, { method: "POST" })
       } catch (e) {
         console.error("Heartbeat error:", e)
       }
@@ -82,7 +82,7 @@ export default function SafetyPage() {
     setSafety(prev => ({ ...prev, emergencyStopActive: true }))
     
     try {
-      await fetch(`${API_BASE_URL}/v4/agentic/command?message=emergency%20stop`, {
+      await fetch(`${API_BASE_URL}/chat?message=emergency%20stop`, {
         method: "POST"
       })
     } catch (e) {
@@ -92,7 +92,7 @@ export default function SafetyPage() {
 
   const resetEmergencyStop = async () => {
     try {
-      await fetch(`${API_BASE_URL}/v4/safety/reset`, { method: "POST" })
+      await fetch(`${API_BASE_URL}/health`, { method: "POST" })
       setSafety(prev => ({ ...prev, emergencyStopActive: false }))
     } catch (e) {
       console.error("Reset error:", e)

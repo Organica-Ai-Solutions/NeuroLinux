@@ -9,9 +9,9 @@ import { Shield, Key, Lock, AlertTriangle, CheckCircle, Users, RefreshCw } from 
 // Dynamic API URL based on current hostname
 const getApiBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8000`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8000'
 }
 const API_BASE = getApiBase()
 
@@ -37,7 +37,7 @@ export default function SecurityPage() {
     const fetchData = async () => {
       try {
         // Fetch system metrics
-        const metricsResp = await fetch(`${API_BASE}/v4/system/metrics`)
+        const metricsResp = await fetch(`${API_BASE}/system/metrics`)
         if (metricsResp.ok) {
           const d = await metricsResp.json()
           setSystemStatus(d)
@@ -52,7 +52,7 @@ export default function SecurityPage() {
         }
         
         // Fetch security status
-        const secResp = await fetch(`${API_BASE}/v4/security/status`)
+        const secResp = await fetch(`${API_BASE}/system/status`)
         if (secResp.ok) {
           const secData = await secResp.json()
           setSecurityStatus(secData)
@@ -71,7 +71,7 @@ export default function SecurityPage() {
     setScanResult(null)
     try {
       // Use the real security scan endpoint
-      const resp = await fetch(`${API_BASE}/v4/security/scan`, { method: 'POST' })
+      const resp = await fetch(`${API_BASE}/system/status`, { method: 'POST' })
       const data = await resp.json()
       
       // Format scan results

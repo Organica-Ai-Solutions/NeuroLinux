@@ -239,7 +239,7 @@ export default function DocsPage() {
                     </div>
                     <p className="text-muted-foreground mb-2">Send natural language command</p>
                     <pre className="bg-muted p-2 rounded text-xs">
-{`curl -X POST "http://NeuroLinux.local:8080/v4/agentic/command?message=status"`}
+{`curl -X POST "http://NeuroLinux.local:8000/v4/agentic/command?message=status"`}
                     </pre>
                   </div>
 
@@ -250,7 +250,7 @@ export default function DocsPage() {
                     </div>
                     <p className="text-muted-foreground mb-2">System health check</p>
                     <pre className="bg-muted p-2 rounded text-xs">
-{`curl "http://NeuroLinux.local:8080/health"`}
+{`curl "http://NeuroLinux.local:8000/health"`}
                     </pre>
                   </div>
 
@@ -269,7 +269,7 @@ export default function DocsPage() {
                     </div>
                     <p className="text-muted-foreground mb-2">Send CAN message</p>
                     <pre className="bg-muted p-2 rounded text-xs">
-{`curl -X POST "http://NeuroLinux.local:8080/v4/can/send?msg_id=512&data=01FF0064"`}
+{`curl -X POST "http://NeuroLinux.local:8000/v4/can/send?msg_id=512&data=01FF0064"`}
                     </pre>
                   </div>
 

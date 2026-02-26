@@ -7,21 +7,22 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Package, Download, Star, Search, Plus, RefreshCw, CheckCircle, Loader2 } from "lucide-react"
 
-const getApiBase = () => {
+const getNsBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8006`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8006'
 }
 
 interface PackageInfo {
+  id: string
   name: string
   version: string
   description: string
-  downloads: number
-  stars: number
+  size_mb: number
+  type: string
   installed: boolean
-  category: string
+  registry: string
 }
 
 export default function NeuroStorePage() {
@@ -30,20 +31,25 @@ export default function NeuroStorePage() {
   const [installing, setInstalling] = useState<string | null>(null)
   const [filter, setFilter] = useState<string>('all')
   const [loading, setLoading] = useState(true)
+  const [diskFreeGb, setDiskFreeGb] = useState<number | null>(null)
 
-  // Fetch packages from API
   useEffect(() => {
     const fetchPackages = async () => {
       try {
-        const API_BASE = getApiBase()
-        const resp = await fetch(`${API_BASE}/v4/packages`, { signal: AbortSignal.timeout(5000) })
-        if (resp.ok) {
-          const data = await resp.json()
-          setPackages(data)
-        }
+        const NS = getNsBase()
+        const [catResp, instResp, storResp] = await Promise.all([
+          fetch(`${NS}/catalog`, { signal: AbortSignal.timeout(6000) }),
+          fetch(`${NS}/installed`, { signal: AbortSignal.timeout(6000) }),
+          fetch(`${NS}/storage`, { signal: AbortSignal.timeout(6000) }),
+        ])
+        const catalog = catResp.ok ? await catResp.json() : []
+        const instData = instResp.ok ? await instResp.json() : { packages: [] }
+        const installedIds = new Set((instData.packages ?? []).map((p: PackageInfo) => p.id))
+        const storData = storResp.ok ? await storResp.json() : {}
+        setDiskFreeGb(storData.disk_free_gb ?? null)
+        setPackages(catalog.map((p: PackageInfo) => ({ ...p, installed: installedIds.has(p.id) })))
       } catch (error) {
         console.error('Failed to fetch packages:', error)
-        // Show empty state instead of mock data
       } finally {
         setLoading(false)
       }
@@ -57,27 +63,23 @@ export default function NeuroStorePage() {
     const matchesFilter = filter === 'all' || 
                          (filter === 'installed' && pkg.installed) ||
                          (filter === 'available' && !pkg.installed) ||
-                         pkg.category === filter
+                         pkg.type === filter
     return matchesSearch && matchesFilter
   })
 
   const installedCount = packages.filter(p => p.installed).length
-  const totalDownloads = packages.reduce((sum, p) => sum + p.downloads, 0)
+  const totalSizeMb = packages.filter(p => p.installed).reduce((sum, p) => sum + (p.size_mb ?? 0), 0)
 
-  const handleInstall = async (pkgName: string) => {
-    setInstalling(pkgName)
+  const handleInstall = async (pkgId: string) => {
+    setInstalling(pkgId)
     try {
-      const API_BASE = getApiBase()
-      const pkg = packages.find(p => p.name === pkgName)
+      const NS = getNsBase()
+      const pkg = packages.find(p => p.id === pkgId)
       const action = pkg?.installed ? 'uninstall' : 'install'
-      const resp = await fetch(`${API_BASE}/v4/packages/${action}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ package: pkgName })
-      })
+      const resp = await fetch(`${NS}/${action}/${pkgId}`, { method: 'POST' })
       if (resp.ok) {
-        setPackages(prev => prev.map(p => 
-          p.name === pkgName ? { ...p, installed: !p.installed } : p
+        setPackages(prev => prev.map(p =>
+          p.id === pkgId ? { ...p, installed: !p.installed } : p
         ))
       }
     } catch (error) {
@@ -113,7 +115,7 @@ export default function NeuroStorePage() {
           />
         </div>
         <div className="flex gap-2">
-          {['all', 'installed', 'agent', 'module', 'hardware'].map(f => (
+          {['all', 'installed', 'available', 'model', 'agent', 'tool'].map(f => (
             <Button 
               key={f} 
               variant={filter === f ? 'default' : 'outline'} 
@@ -156,11 +158,11 @@ export default function NeuroStorePage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Downloads</CardTitle>
+            <CardTitle className="text-sm font-medium">Disk Free</CardTitle>
             <Download className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{(totalDownloads / 1000).toFixed(1)}K</div>
+            <div className="text-2xl font-bold">{diskFreeGb != null ? `${diskFreeGb.toFixed(0)}GB` : `${totalSizeMb}MB`}</div>
           </CardContent>
         </Card>
       </div>
@@ -171,23 +173,24 @@ export default function NeuroStorePage() {
           ({filteredPackages.length})
         </h3>
         {filteredPackages.map((pkg) => (
-          <Card key={pkg.name}>
+          <Card key={pkg.id}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <div>
                 <CardTitle className="flex items-center gap-2">
                   <Package className="h-5 w-5" />
                   {pkg.name}
                   <Badge variant="outline">v{pkg.version}</Badge>
-                  {pkg.installed && <Badge variant="secondary">Installed</Badge>}
+                  <Badge variant="secondary" className="capitalize">{pkg.type}</Badge>
+                  {pkg.installed && <Badge className="bg-green-500/20 text-green-400 hover:bg-green-500/20">Installed</Badge>}
                 </CardTitle>
                 <CardDescription>{pkg.description}</CardDescription>
               </div>
               <Button 
                 variant={pkg.installed ? "outline" : "default"}
-                onClick={() => handleInstall(pkg.name)}
-                disabled={installing === pkg.name}
+                onClick={() => handleInstall(pkg.id)}
+                disabled={installing === pkg.id}
               >
-                {installing === pkg.name ? (
+                {installing === pkg.id ? (
                   <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Installing...</>
                 ) : pkg.installed ? (
                   <><CheckCircle className="mr-2 h-4 w-4" /> Installed</>
@@ -200,11 +203,11 @@ export default function NeuroStorePage() {
               <div className="flex gap-4 text-sm text-muted-foreground">
                 <span className="flex items-center gap-1">
                   <Download className="h-4 w-4" />
-                  {pkg.downloads.toLocaleString()}
-                </span>
                 <span className="flex items-center gap-1">
-                  <Star className="h-4 w-4" />
-                  {pkg.stars}
+                  <Download className="h-4 w-4" />
+                  {pkg.size_mb} MB
+                </span>
+                <span className="font-mono text-xs text-muted-foreground">{pkg.id}</span>
                 </span>
               </div>
             </CardContent>

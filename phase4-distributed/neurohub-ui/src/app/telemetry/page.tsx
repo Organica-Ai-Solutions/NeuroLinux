@@ -26,9 +26,9 @@ interface Metrics {
 // Dynamic API URL based on current hostname
 const getApiBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8000`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8000'
 }
 const API_BASE = getApiBase()
 
@@ -39,7 +39,7 @@ export default function TelemetryPage() {
 
   const fetchMetrics = async () => {
     try {
-      const resp = await fetch(`${API_BASE}/v4/system/metrics`)
+      const resp = await fetch(`${API_BASE}/system/metrics`)
       const data = await resp.json()
       setMetrics(data)
       setHistory(prev => [...prev.slice(-29), data])

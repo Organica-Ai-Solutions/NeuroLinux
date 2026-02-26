@@ -47,6 +47,7 @@ import { Badge } from "@/components/ui/badge"
 const mainNavItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Cosmos Cookoff", url: "/cosmos", icon: FlaskConical, badge: "H100" },
+  { title: "xArm Control", url: "/arm", icon: Bot, badge: "LIVE" },
   { title: "Chat", url: "/chat", icon: MessageSquare },
   { title: "Voice Control", url: "/voice", icon: Mic, badge: "NEW" },
   { title: "Robotics", url: "/robotics", icon: Gamepad2, badge: "NEW" },

@@ -18,7 +18,10 @@ import base64
 import io
 import logging
 import os
+import sys
 import time
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, AsyncGenerator
 
 import httpx
@@ -76,23 +79,44 @@ class CameraBackend:
             except Exception as e:
                 logger.warning("picamera2 not available: %s", e)
 
-        # Fallback: OpenCV v4l2
+        # Fallback 1: rpicam-still subprocess (Pi 5 — rp1-cfe nodes not readable by OpenCV)
+        try:
+            import subprocess as _sp
+            result = _sp.run(
+                ["rpicam-still", "-o", "/tmp/_cam_test.jpg", "--timeout", "2000", "-n"],
+                capture_output=True, timeout=8
+            )
+            if result.returncode == 0:
+                self.backend = "rpicam-still"
+                logger.info("Camera: rpicam-still subprocess fallback (%dx%d)", CAMERA_WIDTH, CAMERA_HEIGHT)
+                return True
+        except Exception as e:
+            logger.warning("rpicam-still not available: %s", e)
+
+        # Fallback 2: OpenCV v4l2 (USB cameras only — skip rp1-cfe nodes)
         try:
             import cv2
-            device = 0 if CAMERA_DEVICE in ("libcamera", "") else int(CAMERA_DEVICE.replace("/dev/video", ""))
-            cap = cv2.VideoCapture(device)
-            cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
-            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
-            cap.set(cv2.CAP_PROP_FPS, CAMERA_FPS)
-            if not cap.isOpened():
-                raise RuntimeError("Cannot open camera")
-            self.camera = cap
-            self.backend = "opencv"
-            logger.info("Camera: OpenCV v4l2 (%dx%d)", CAMERA_WIDTH, CAMERA_HEIGHT)
-            return True
+            # On Pi 5, /dev/video0-7 are rp1-cfe ISP nodes (not readable by OpenCV).
+            # Only try if an explicit non-libcamera device was set.
+            if CAMERA_DEVICE not in ("libcamera", ""):
+                device = int(CAMERA_DEVICE.replace("/dev/video", ""))
+                cap = cv2.VideoCapture(device)
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
+                cap.set(cv2.CAP_PROP_FPS, CAMERA_FPS)
+                if cap.isOpened():
+                    ret, _ = cap.read()  # verify frames actually come out
+                    if ret:
+                        self.camera = cap
+                        self.backend = "opencv"
+                        logger.info("Camera: OpenCV v4l2 /dev/video%d", device)
+                        return True
+                    cap.release()
         except Exception as e:
-            logger.error("No camera backend available: %s", e)
-            return False
+            logger.warning("OpenCV v4l2 not available: %s", e)
+
+        logger.error("No camera backend available")
+        return False
 
     def capture_frame_rgb(self) -> Optional[np.ndarray]:
         """Capture one frame as numpy RGB array."""
@@ -112,6 +136,8 @@ class CameraBackend:
 
     def capture_jpeg(self, quality: int = 85) -> Optional[bytes]:
         """Capture frame as JPEG bytes."""
+        if self.backend == "rpicam-still":
+            return self._capture_jpeg_rpicam(quality)
         frame = self.capture_frame_rgb()
         if frame is None:
             return None
@@ -125,6 +151,26 @@ class CameraBackend:
             logger.warning("JPEG encode error: %s", e)
             return None
 
+    def _capture_jpeg_rpicam(self, quality: int = 85) -> Optional[bytes]:
+        """Capture JPEG via rpicam-still subprocess (Pi 5 libcamera fallback)."""
+        import subprocess as _sp, tempfile as _tf, os as _os
+        tmp = f"/tmp/_rpicam_{os.getpid()}.jpg"
+        try:
+            r = _sp.run(
+                ["rpicam-still", "-o", tmp, "--timeout", "1500", "-n",
+                 "--width", str(CAMERA_WIDTH), "--height", str(CAMERA_HEIGHT),
+                 "--quality", str(quality)],
+                capture_output=True, timeout=6
+            )
+            if r.returncode == 0 and _os.path.exists(tmp):
+                with open(tmp, "rb") as f:
+                    data = f.read()
+                _os.unlink(tmp)
+                return data if len(data) > 100 else None
+        except Exception as e:
+            logger.warning("rpicam-still capture error: %s", e)
+        return None
+
     def stop(self):
         if self.camera:
             try:
@@ -134,6 +180,7 @@ class CameraBackend:
                     self.camera.release()
             except Exception:
                 pass
+        self.camera = None
         self.backend = "none"
 
 
@@ -143,6 +190,45 @@ _camera = CameraBackend()
 _last_cosmos_time: float = 0.0
 _last_cosmos_result: dict = {}
 _cosmos_task_running: bool = False
+_last_frame_time: float = 0.0
+_capture_executor = ThreadPoolExecutor(max_workers=2)
+
+
+def _capture_jpeg_safe(quality: int = 85, timeout: float = 3.0) -> Optional[bytes]:
+    """Capture JPEG with a hard timeout to prevent hanging on frozen camera."""
+    import concurrent.futures
+    future = _capture_executor.submit(_camera.capture_jpeg, quality)
+    try:
+        return future.result(timeout=timeout)
+    except concurrent.futures.TimeoutError:
+        logger.warning("Camera capture timed out — camera may be frozen")
+        return None
+    except Exception as e:
+        logger.warning("Camera capture error: %s", e)
+        return None
+
+
+async def _camera_watchdog():
+    """Restart camera service if no frames for 60s (handles picamera2 freeze)."""
+    global _last_frame_time
+    await asyncio.sleep(30)  # grace period on startup
+    while True:
+        await asyncio.sleep(20)
+        if _last_frame_time > 0 and (time.time() - _last_frame_time) > 60:
+            logger.error("Camera watchdog: no frames for 60s — restarting camera backend")
+            try:
+                _camera.stop()
+                await asyncio.sleep(2)
+                ok = await asyncio.get_event_loop().run_in_executor(None, _camera.start)
+                if ok:
+                    _last_frame_time = time.time()
+                    logger.info("Camera watchdog: camera restarted successfully")
+                else:
+                    logger.error("Camera watchdog: restart failed — exiting for systemd restart")
+                    sys.exit(1)
+            except Exception as e:
+                logger.error("Camera watchdog restart error: %s — exiting", e)
+                sys.exit(1)
 
 
 async def _cosmos_vision_loop():
@@ -181,9 +267,12 @@ async def _cosmos_vision_loop():
 
 @app.on_event("startup")
 async def startup():
+    global _last_frame_time
     ok = _camera.start()
     if ok:
+        _last_frame_time = time.time()
         asyncio.create_task(_cosmos_vision_loop())
+        asyncio.create_task(_camera_watchdog())
         logger.info("Camera pipeline ready on port %d", PORT)
     else:
         logger.warning("Camera not available — stream endpoints will return 503")
@@ -209,17 +298,25 @@ async def health():
 @app.get("/snapshot", summary="Single JPEG snapshot")
 async def snapshot():
     """Capture a single JPEG frame from the Pi Camera."""
-    jpeg = _camera.capture_jpeg(quality=90)
+    global _last_frame_time
+    jpeg = await asyncio.get_event_loop().run_in_executor(
+        _capture_executor, lambda: _capture_jpeg_safe(quality=90, timeout=4.0)
+    )
     if jpeg is None:
-        return JSONResponse(status_code=503, content={"error": "Camera not available"})
+        return JSONResponse(status_code=503, content={"error": "Camera not available or frozen"})
+    _last_frame_time = time.time()
     return StreamingResponse(io.BytesIO(jpeg), media_type="image/jpeg")
 
 
 @app.get("/snapshot/base64", summary="Snapshot as base64 JSON")
 async def snapshot_b64():
-    jpeg = _camera.capture_jpeg(quality=80)
+    global _last_frame_time
+    jpeg = await asyncio.get_event_loop().run_in_executor(
+        _capture_executor, lambda: _capture_jpeg_safe(quality=80, timeout=4.0)
+    )
     if jpeg is None:
-        return JSONResponse(status_code=503, content={"error": "Camera not available"})
+        return JSONResponse(status_code=503, content={"error": "Camera not available or frozen"})
+    _last_frame_time = time.time()
     return {
         "image_base64": base64.b64encode(jpeg).decode(),
         "mime": "image/jpeg",
@@ -230,10 +327,14 @@ async def snapshot_b64():
 
 async def _mjpeg_generator() -> AsyncGenerator[bytes, None]:
     """Generate MJPEG frames at camera FPS."""
+    global _last_frame_time
     BOUNDARY = b"--frame"
     while True:
-        jpeg = _camera.capture_jpeg(quality=75)
+        jpeg = await asyncio.get_event_loop().run_in_executor(
+            _capture_executor, lambda: _capture_jpeg_safe(quality=75, timeout=2.0)
+        )
         if jpeg:
+            _last_frame_time = time.time()
             yield (
                 BOUNDARY + b"\r\n"
                 b"Content-Type: image/jpeg\r\n"

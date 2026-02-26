@@ -89,54 +89,82 @@ class NISProtocolAPI {
   // Dashboard — uses Agent API /system for real Pi data
   async getDashboard(): Promise<DashboardData> {
     try {
-      // Try agent API first (always available on port 8085)
       const sys = await this.fetch<{
-        cpu_pct: number; mem_pct: number; disk: string; temp: string;
-        xarm: { detected: boolean }; camera: { detected: boolean };
-        services: Record<string, string>; hostname: string; uptime: string;
+        cpu_pct: number;
+        mem_pct: number;
+        disk_pct: number;
+        disk: string;
+        temp: string;
+        temp_c: number;
+        uptime: string;
+        uptime_sec: number;
+        hostname: string;
+        xarm: { detected: boolean; port: string; simulation: boolean };
+        camera: { detected: boolean };
+        services: Record<string, string>;
+        timestamp: number;
       }>('/system');
 
       const activeServices = Object.values(sys.services ?? {}).filter((v) => v === 'active').length;
-      const hasXarm = sys.xarm?.detected ? 1 : 0;
+      const hasXarm   = sys.xarm?.detected   ? 1 : 0;
       const hasCamera = sys.camera?.detected ? 1 : 0;
 
       return {
         system: {
-          cpu_usage: sys.cpu_pct ?? 0,
-          memory_usage: sys.mem_pct ?? 0,
-          disk_usage: 46, // parsed from sys.disk if needed
-          network_in: 0,
-          network_out: 0,
+          cpu_usage:     sys.cpu_pct    ?? 0,
+          memory_usage:  sys.mem_pct    ?? 0,
+          disk_usage:    sys.disk_pct   ?? 0,
+          network_in:    0,
+          network_out:   0,
           active_agents: activeServices,
-          total_agents: Object.keys(sys.services ?? {}).length,
+          total_agents:  Object.keys(sys.services ?? {}).length,
           active_devices: hasXarm + hasCamera,
-          total_devices: 2,
-          uptime: 0,
+          total_devices:  2,
+          uptime:        sys.uptime_sec ?? 0,
         },
         agents: Object.entries(sys.services ?? {}).map(([name, status]) => ({
-          id: name,
-          name: name.replace('neurolinux-', '').replace('-', ' '),
-          type: 'service',
-          status: status === 'active' ? 'active' : status === 'activating' ? 'idle' : 'error',
+          id:         name,
+          name:       name.replace('neurolinux-', '').replace(/-/g, ' '),
+          type:       'service',
+          status:     status === 'active'     ? 'active'
+                    : status === 'activating' ? 'idle'
+                    : 'error',
           lastActive: new Date().toISOString(),
         })),
         devices: [
           ...(sys.xarm?.detected ? [{
-            id: 'xarm', name: 'Hiwonder xArm 1S', platform: 'USB Serial',
-            status: 'online' as const, ip: 'local', lastSeen: new Date().toISOString(),
+            id: 'xarm',
+            name: `xArm 1S (${sys.xarm.simulation ? 'SIM' : sys.xarm.port ?? 'physical'})`,
+            platform: 'Serial',
+            status: 'online' as const,
+            ip: 'local',
+            lastSeen: new Date().toISOString(),
           }] : []),
           ...(sys.camera?.detected ? [{
-            id: 'camera', name: 'Pi Camera 3', platform: 'CSI',
+            id: 'camera', name: 'Pi Camera', platform: 'CSI',
             status: 'online' as const, ip: 'local', lastSeen: new Date().toISOString(),
           }] : []),
         ],
-        recentActivity: [{
-          id: '1', type: 'system', message: `${sys.hostname} — ${sys.uptime} — Temp: ${sys.temp}`,
-          timestamp: new Date().toISOString(),
-        }],
+        recentActivity: [
+          {
+            id: '1', type: 'system',
+            message: `${sys.hostname} — up ${sys.uptime} — CPU ${sys.cpu_pct}% — ${sys.temp}`,
+            timestamp: new Date().toISOString(),
+          },
+          {
+            id: '2', type: 'hardware',
+            message: `Disk: ${sys.disk} — Mem: ${sys.mem_pct}%`,
+            timestamp: new Date().toISOString(),
+          },
+          {
+            id: '3', type: 'services',
+            message: `Services: ${activeServices}/${Object.keys(sys.services ?? {}).length} active`,
+            timestamp: new Date().toISOString(),
+          },
+        ],
       };
-    } catch {
-      console.warn('Agent API unavailable, returning empty dashboard');
+    } catch (err) {
+      console.warn('Agent /system unavailable:', err);
       return {
         system: {
           cpu_usage: 0, memory_usage: 0, disk_usage: 0,

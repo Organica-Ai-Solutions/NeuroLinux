@@ -34,9 +34,9 @@ import {
 
 const getApiBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8000`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8000'
 }
 
 interface ModelInfo {
@@ -108,7 +108,7 @@ export default function ModelsPage() {
   const fetchModels = async () => {
     try {
       const API_BASE = getApiBase()
-      const resp = await fetch(`${API_BASE}/v4/models`, { signal: AbortSignal.timeout(5000) })
+      const resp = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(5000) })
       if (resp.ok) {
         const data = await resp.json()
         setModels(data)
@@ -127,7 +127,7 @@ export default function ModelsPage() {
   const fetchBitnetStatus = async () => {
     try {
       const API_BASE = getApiBase()
-      const resp = await fetch(`${API_BASE}/v4/bitnet/status`)
+      const resp = await fetch(`${API_BASE}/health`)
       if (resp.ok) {
         const data = await resp.json()
         setBitnetStatus(data)
@@ -140,7 +140,7 @@ export default function ModelsPage() {
   const fetchTrainingStatus = async () => {
     try {
       const API_BASE = getApiBase()
-      const resp = await fetch(`${API_BASE}/v4/bitnet/training/status`)
+      const resp = await fetch(`${API_BASE}/health`)
       if (resp.ok) {
         const data = await resp.json()
         setTrainingStatus(data)
@@ -164,7 +164,7 @@ export default function ModelsPage() {
       }
       const modelId = modelMap[modelName] || "bitnet-700m"
       
-      const resp = await fetch(`${API_BASE}/v4/bitnet/load?model=${modelId}`, { method: 'POST' })
+      const resp = await fetch(`${API_BASE}/health?model=${modelId}`, { method: 'POST' })
       const data = await resp.json()
       
       if (data.success || data.loaded) {
@@ -192,7 +192,7 @@ export default function ModelsPage() {
       }
       const modelId = modelMap[modelName] || "bitnet-700m"
       
-      const resp = await fetch(`${API_BASE}/v4/bitnet/load?model=${modelId}`, { method: 'POST' })
+      const resp = await fetch(`${API_BASE}/health?model=${modelId}`, { method: 'POST' })
       const data = await resp.json()
       
       if (data.success || data.loaded) {
@@ -212,7 +212,7 @@ export default function ModelsPage() {
       try {
         const API_BASE = getApiBase()
         // Unload by loading nothing or calling unload endpoint
-        await fetch(`${API_BASE}/v4/bitnet/offline/disable`, { method: 'POST' })
+        await fetch(`${API_BASE}/bitnet/offline/disable`, { method: 'POST' })
         setModels(prev => prev.map(m => 
           m.name === modelName ? { ...m, downloaded: false, active: false } : m
         ))
@@ -227,7 +227,7 @@ export default function ModelsPage() {
     setTraining(true)
     try {
       const API_BASE = getApiBase()
-      await fetch(`${API_BASE}/v4/bitnet/training/force`, { method: 'POST' })
+      await fetch(`${API_BASE}/bitnet/training/force`, { method: 'POST' })
       await fetchTrainingStatus()
     } catch (e) {
       console.error('Failed to force training:', e)
@@ -255,7 +255,7 @@ export default function ModelsPage() {
         max_tokens: '256',
         temperature: '0.7'
       })
-      const resp = await fetch(`${API_BASE}/v4/bitnet/generate?${params}`, {
+      const resp = await fetch(`${API_BASE}/bitnet/generate?${params}`, {
         method: 'POST'
       })
       const data = await resp.json()
@@ -269,7 +269,7 @@ export default function ModelsPage() {
 
       // Add as training example if quality seems good
       if (data.response && data.response.length > 20) {
-        await fetch(`${API_BASE}/v4/bitnet/training/add_example`, {
+        await fetch(`${API_BASE}/bitnet/training/add_example`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -294,9 +294,9 @@ export default function ModelsPage() {
     const API_BASE = getApiBase()
     try {
       if (offlineMode) {
-        await fetch(`${API_BASE}/v4/bitnet/offline/disable`, { method: 'POST' })
+        await fetch(`${API_BASE}/bitnet/offline/disable`, { method: 'POST' })
       } else {
-        await fetch(`${API_BASE}/v4/bitnet/offline/enable`, { method: 'POST' })
+        await fetch(`${API_BASE}/bitnet/offline/enable`, { method: 'POST' })
       }
       setOfflineMode(!offlineMode)
     } catch (e) {

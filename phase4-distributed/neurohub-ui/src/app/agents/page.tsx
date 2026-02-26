@@ -37,9 +37,9 @@ import { CreateAgentWizard, EmbodimentWizard } from "@/components/wizards"
 // API endpoints
 const getNisBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8000`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8000'
 }
 
 const agentIcons: Record<string, React.ElementType> = {
@@ -79,17 +79,25 @@ export default function AgentsPage() {
     const NIS_BASE = getNisBase()
     try {
       setError(null)
-      const resp = await fetch(`${NIS_BASE}/v4/agents`, { signal: AbortSignal.timeout(5000) })
-      if (resp.ok) {
-        const data = await resp.json()
-        setAgents(data)
-        if (data.length > 0 && !selectedAgent) setSelectedAgent(data[0])
+      const [listResp, statusResp] = await Promise.all([
+        fetch(`${NIS_BASE}/agents/list`, { signal: AbortSignal.timeout(5000) }),
+        fetch(`${NIS_BASE}/agents/status`, { signal: AbortSignal.timeout(5000) }),
+      ])
+      if (listResp.ok) {
+        const listData = await listResp.json()
+        const statusData = statusResp.ok ? await statusResp.json() : {}
+        const agentList: Agent[] = (listData.agents ?? []).map((a: Agent) => ({
+          ...a,
+          status: statusData?.agent_status?.agents?.[a.id]?.status ?? a.status ?? 'idle',
+        }))
+        setAgents(agentList)
+        if (agentList.length > 0 && !selectedAgent) setSelectedAgent(agentList[0])
       } else {
         setError('Failed to fetch agents from NIS Protocol')
       }
     } catch (err) {
       console.error("Failed to fetch agents:", err)
-      setError('NIS Protocol not available on port 8080')
+      setError('NIS Protocol not available')
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -109,7 +117,7 @@ export default function AgentsPage() {
     }
     const NIS_BASE = getNisBase()
     try {
-      const resp = await fetch(`${NIS_BASE}/v4/agents/create`, {
+      const resp = await fetch(`${NIS_BASE}/agents/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newAgentName, type: 'embodiment' })
@@ -130,7 +138,7 @@ export default function AgentsPage() {
     const NIS_BASE = getNisBase()
     try {
       // Try the control endpoint
-      const resp = await fetch(`${NIS_BASE}/v4/agents/${agentId}/control`, {
+      const resp = await fetch(`${NIS_BASE}/agents/${agentId}/control`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action })
@@ -139,7 +147,7 @@ export default function AgentsPage() {
         await fetchAgents()
       } else {
         // Fallback: update agent status directly
-        const statusResp = await fetch(`${NIS_BASE}/v4/agents/${agentId}`, {
+        const statusResp = await fetch(`${NIS_BASE}/agents/${agentId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: action === 'stop' ? 'idle' : 'active' })
@@ -159,7 +167,7 @@ export default function AgentsPage() {
     if (!confirm('Delete this agent?')) return
     const NIS_BASE = getNisBase()
     try {
-      const resp = await fetch(`${NIS_BASE}/v4/agents/${agentId}`, { method: 'DELETE' })
+      const resp = await fetch(`${NIS_BASE}/agents/${agentId}`, { method: 'DELETE' })
       if (resp.ok) {
         setSelectedAgent(null)
         await fetchAgents()
@@ -409,7 +417,7 @@ export default function AgentsPage() {
                 <Button variant="outline" size="sm" onClick={async () => {
                   const NIS_BASE = getNisBase()
                   try {
-                    const resp = await fetch(`${NIS_BASE}/v4/agents/${selectedAgent.id}/logs`)
+                    const resp = await fetch(`${NIS_BASE}/agents/${selectedAgent.id}/logs`)
                     if (resp.ok) {
                       const data = await resp.json()
                       const logs = data.logs || data.entries || []

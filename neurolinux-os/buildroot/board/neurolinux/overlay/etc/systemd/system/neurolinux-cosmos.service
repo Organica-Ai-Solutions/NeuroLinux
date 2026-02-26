@@ -1,0 +1,23 @@
+[Unit]
+Description=NeuroLinux Cosmos Agent (Vision-Language Reasoning :8009)
+After=network.target neurolinux-agent.service neurolinux-vision.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/neurolinux
+Environment=COSMOS_AGENT_PORT=8009
+Environment=NIS_PROTOCOL_URL=http://192.168.1.160:8000
+Environment=COSMOS_REASON_URL=http://192.168.1.160:8100
+Environment=COSMOS_PREDICT_URL=http://192.168.1.160:8200
+Environment=COSMOS_TRANSFER_URL=http://192.168.1.160:8300
+Environment=PRELOAD_COSMOS=false
+ExecStart=/opt/neurolinux/venv/bin/python /opt/neurolinux/src/agents/cosmos_agent.py
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

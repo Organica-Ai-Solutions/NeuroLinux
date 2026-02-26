@@ -1,7 +1,7 @@
 [Unit]
 Description=NeuroLinux Kernel - AI Agent Runtime
-After=network-online.target
-Wants=network-online.target
+After=network-online.target neurolinux-agent.service
+Wants=network-online.target neurolinux-agent.service
 StartLimitIntervalSec=60
 StartLimitBurst=3
 
@@ -13,6 +13,9 @@ WorkingDirectory=/opt/neurolinux
 Environment=PYTHONPATH=/opt/neurolinux
 Environment=NEUROLINUX_HOME=/opt/neurolinux
 Environment=NEUROLINUX_DATA=/var/lib/neurolinux
+# Agent on 8085, NIS Protocol on 8000
+Environment=HARDWARE_API_URL=http://localhost:8085
+Environment=NIS_PROTOCOL_URL=http://localhost:8000
 ExecStart=/usr/bin/python3 -m neurokernel.main
 Restart=on-failure
 RestartSec=5

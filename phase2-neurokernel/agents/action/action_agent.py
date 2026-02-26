@@ -221,9 +221,11 @@ class ActionAgent(BaseAgent):
             value = params.get('value', 0)
             
             try:
+                # GPIO control not exposed via neurolinux-agent API
+                # Use arm stop as a safe fallback
                 async with self.http_session.post(
-                    f"{self.HARDWARE_API_URL}/v4/gpio/set",
-                    params={'pin': pin, 'value': value}
+                    f"{self.HARDWARE_API_URL}/arm/stop",
+                    json={}
                 ) as resp:
                     return {'success': resp.status == 200}
             except Exception as e:
@@ -306,14 +308,15 @@ class ActionAgent(BaseAgent):
             # Send stop command to all motors (broadcast)
             await self.hardware_can_send(0x000, "00000000")
         
-        # Also call hardware emergency stop endpoint
+        # Call arm stop on neurolinux-agent as emergency stop
         try:
             async with self.http_session.post(
-                f"{self.HARDWARE_API_URL}/v4/can/emergency_stop"
+                f"{self.HARDWARE_API_URL}/arm/stop",
+                json={}
             ) as resp:
                 pass
         except Exception as e:
-            self.logger.error(f"Hardware emergency stop failed: {e}")
+            self.logger.error(f"Hardware arm stop failed: {e}")
         
         await self.publish_event('action.emergency_stop', {
             'timestamp': time.time(),

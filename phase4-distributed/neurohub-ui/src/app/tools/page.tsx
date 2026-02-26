@@ -18,9 +18,9 @@ import {
 
 const getApiBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8000`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8000'
 }
 
 interface Tool {
@@ -60,7 +60,7 @@ export default function ToolsPage() {
   const fetchTools = async () => {
     try {
       const API_BASE = getApiBase()
-      const resp = await fetch(`${API_BASE}/v4/mcp/tools`)
+      const resp = await fetch(`${API_BASE}/mcp/tools`)
       const data = await resp.json()
       setTools(data.tools || [])
       setMcpStatus('online')
@@ -78,7 +78,7 @@ export default function ToolsPage() {
     
     try {
       const API_BASE = getApiBase()
-      let url = `${API_BASE}/v4/mcp/invoke?tool=${toolName}`
+      let url = `${API_BASE}/mcp/invoke?tool=${toolName}`
       
       if (toolName === 'shell_execute' && command) {
         url += `&command=${encodeURIComponent(command)}`
@@ -247,7 +247,7 @@ export default function ToolsPage() {
                   setSelectedTool(action.tool)
                   
                   const API_BASE = getApiBase()
-                  let url = `${API_BASE}/v4/mcp/invoke?tool=${action.tool}`
+                  let url = `${API_BASE}/mcp/invoke?tool=${action.tool}`
                   if (action.cmd) url += `&command=${encodeURIComponent(action.cmd)}`
                   if (action.path) url += `&path=${encodeURIComponent(action.path)}`
                   

@@ -58,8 +58,8 @@ Wants=neurolinux-core.service
 Type=simple
 User=pi
 Environment=NIS_PROTOCOL_URL=http://localhost:8000
-Environment=HARDWARE_API_URL=http://localhost:8080
-ExecStart=/usr/bin/python3 /usr/lib/neurolinux/agents/zmq_bridge.py
+Environment=HARDWARE_API_URL=http://localhost:8085
+ExecStart=/usr/bin/python3 /opt/neurolinux/agents/zmq_bridge.py
 Restart=always
 RestartSec=5
 

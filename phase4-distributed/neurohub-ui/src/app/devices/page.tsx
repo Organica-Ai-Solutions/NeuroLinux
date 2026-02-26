@@ -41,9 +41,9 @@ const statusColors: Record<string, string> = {
 // Dynamic API URL
 const getApiBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8000`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8000'
 }
 
 // Federation service for device discovery
@@ -174,7 +174,7 @@ export default function DevicesPage() {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const sendDeviceCommand = async (device: Device, command: string) => {
     try {
-      const resp = await fetch(`http://${device.ip}:8080/v4/nis/chat`, {
+      const resp = await fetch(`http://${device.ip}:8000/v4/nis/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: command })
@@ -514,7 +514,7 @@ export default function DevicesPage() {
                 </Button>
                 <Button variant="outline" size="sm" onClick={async () => {
                   if (confirm('Reboot this device?')) {
-                    const apiBase = typeof window !== 'undefined' ? `http://${window.location.hostname}:8080` : 'http://localhost:8080'
+                    const apiBase = typeof window !== 'undefined' ? `http://${window.location.hostname}:8000` : 'http://localhost:8000'
                     await fetch(`${apiBase}/v4/nis/chat?message=reboot`, { method: 'POST' })
                     alert('Reboot command sent')
                   }
@@ -524,7 +524,7 @@ export default function DevicesPage() {
                 </Button>
                 <Button variant="destructive" size="sm" onClick={async () => {
                   if (confirm('Shutdown this device? This will power off the system.')) {
-                    const apiBase2 = typeof window !== 'undefined' ? `http://${window.location.hostname}:8080` : 'http://localhost:8080'
+                    const apiBase2 = typeof window !== 'undefined' ? `http://${window.location.hostname}:8000` : 'http://localhost:8000'
                     await fetch(`${apiBase2}/v4/nis/chat?message=shutdown`, { method: 'POST' })
                     alert('Shutdown command sent')
                   }

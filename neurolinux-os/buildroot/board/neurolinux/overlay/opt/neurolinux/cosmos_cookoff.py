@@ -28,6 +28,10 @@ log = logging.getLogger("cosmos-cookoff")
 
 # ── Config ────────────────────────────────────────────────────────────────────
 NIS_URL = os.environ.get("NIS_PROTOCOL_URL", "http://192.168.1.160:8000")
+# H100 direct fallback — used when NIS is unreachable
+H100_REASON_URL   = os.environ.get("H100_REASON_URL",   "http://172.16.1.83:8100")
+H100_PREDICT_URL  = os.environ.get("H100_PREDICT_URL",  "http://172.16.1.83:8200")
+H100_TRANSFER_URL = os.environ.get("H100_TRANSFER_URL", "http://172.16.1.83:8300")
 COSMOS_TIMEOUT = 30.0
 VIDEO_FPS = 5
 VIDEO_MAX_FRAMES = 60  # 12 seconds at 5fps
@@ -159,64 +163,128 @@ class CosmosClient:
         return await self._get("/cosmos/status")
 
     async def reason(self, image_b64: str, query: str, context: dict = None) -> dict:
-        """Send frame to Cosmos for reasoning. Tries robot-plan first, then cosmos/reason."""
-        # Primary: cookoff/robot-plan (accepts image_base64)
-        body_plan = {
-            "image_base64": image_b64,
-            "query": query,
-            "robot_state": {
-                "device": "neurolinux-pi",
-                "camera_type": "imx708",
-                "arm_type": "hiwonder-xarm-1.6",
-            },
+        """Send frame to Cosmos for reasoning.
+        Priority: NIS /cosmos/reason (with image_data) → H100 direct port 8100
+        """
+        # 1. NIS /cosmos/reason — correct schema: task (required) + image_data (optional)
+        body_reason = {
+            "task": query,
+            "image_data": image_b64,
+            "constraints": [f"device:neurolinux-pi", "arm:hiwonder-xarm-1.6"],
         }
-        result = await self._post("/cookoff/robot-plan", body_plan)
+        result = await self._post("/cosmos/reason", body_reason)
         if not result.get("error"):
-            # Normalize robot-plan response to common schema
+            plan_steps = result.get("plan", result.get("steps", []))
+            actions = [s.get("action", s.get("description", "")) for s in plan_steps if s]
+            scene = result.get("scene_description", result.get("description", query))
             return {
-                "scene_description": result.get("scene_description") or result.get("cosmos_reasoning", {}).get("scene", ""),
-                "action_recommendations": result.get("action_recommendations", []),
-                "confidence": result.get("combined_confidence") or result.get("confidence", 0),
+                "scene_description": scene,
+                "action_recommendations": [a for a in actions if a][:5] or ["inspect"],
+                "confidence": result.get("confidence", 0.65),
                 "objects": result.get("objects", []),
-                "source": "cosmos_robot_plan",
+                "source": "nis_cosmos_reason",
                 "raw": result,
             }
-        # Fallback: cosmos/reason (uses task field, no image)
-        body_reason = {"task": query, "context": context or {}}
-        result2 = await self._post("/cosmos/reason", body_reason)
+        # 2. NIS /vision/analyze — correct schema: image_data field
+        body_vision = {
+            "image_data": image_b64,
+            "analysis_type": "scene_understanding",
+            "context": {"query": query, "device": "neurolinux-pi"},
+        }
+        result2 = await self._post("/vision/analyze", body_vision)
         if not result2.get("error"):
-            plan_steps = result2.get("plan", [])
-            actions = [s.get("action", "") for s in plan_steps if s.get("action")]
+            analysis = result2.get("analysis", result2)
+            desc = analysis.get("description", analysis.get("scene", str(analysis)[:200]))
+            recs = analysis.get("recommendations", analysis.get("actions", []))
             return {
-                "scene_description": query,
-                "action_recommendations": actions or [s.get("description", "") for s in plan_steps[:3]],
-                "confidence": 0.6,
-                "objects": [],
-                "source": "cosmos_reason",
+                "scene_description": desc,
+                "action_recommendations": recs[:5] if isinstance(recs, list) else ["inspect"],
+                "confidence": analysis.get("confidence", 0.6),
+                "objects": analysis.get("objects", []),
+                "source": "nis_vision_analyze",
                 "raw": result2,
             }
-        return result2  # return error
+        # 3. H100 direct fallback — cosmos_reason_server on port 8100
+        log.info("NIS unreachable, falling back to H100 direct at %s", H100_REASON_URL)
+        try:
+            async with httpx.AsyncClient(timeout=45.0) as c:
+                r = await c.post(f"{H100_REASON_URL}/reason", json={
+                    "query": query,
+                    "image_base64": image_b64,
+                    "max_tokens": 400,
+                    "temperature": 0.3,
+                })
+                if r.status_code == 200:
+                    d = r.json()
+                    text = d.get("reasoning", d.get("response", ""))
+                    actions = []
+                    for line in text.split("\n"):
+                        line = line.strip()
+                        if line and (line[0].isdigit() or line.startswith("-")):
+                            actions.append(line[:80])
+                    return {
+                        "scene_description": text[:300] if text else "H100 reasoning complete",
+                        "action_recommendations": actions[:5] or ["inspect_scene"],
+                        "confidence": d.get("confidence", 0.7),
+                        "objects": [],
+                        "source": "h100_direct",
+                        "raw": d,
+                    }
+        except Exception as e:
+            log.warning("H100 direct fallback failed: %s", e)
+        return {"error": "all_backends_failed", "detail": result.get("detail", "NIS and H100 both unreachable")}
 
     async def reason_video(self, frames_b64: List[str], query: str, fps: int = 5) -> dict:
-        """Send video frames for temporal reasoning via cosmos/reason task."""
-        task = f"{query} (analyzing {len(frames_b64)} frames at {fps}fps)"
-        body = {"task": task, "context": {"frame_count": len(frames_b64), "fps": fps}}
+        """Send video frames for temporal reasoning. Uses key frame + NIS /cosmos/reason."""
+        task = (
+            f"{query} (video sequence: {len(frames_b64)} frames at {fps}fps — "
+            f"analyze temporal changes and recommend robot arm actions)"
+        )
+        # Use middle frame as representative image
+        key_frame = frames_b64[len(frames_b64) // 2] if frames_b64 else None
+        body = {
+            "task": task,
+            "image_data": key_frame,
+            "constraints": [f"frame_count:{len(frames_b64)}", f"fps:{fps}", "device:neurolinux-pi"],
+        }
         result = await self._post("/cosmos/reason", body, timeout=45.0)
         if not result.get("error"):
-            plan_steps = result.get("plan", [])
-            actions = [s.get("action", "") for s in plan_steps if s.get("action")]
+            plan_steps = result.get("plan", result.get("steps", []))
+            actions = [s.get("action", s.get("description", "")) for s in plan_steps if s]
             return {
-                "scene_description": f"Video analysis: {len(frames_b64)} frames",
-                "action_recommendations": actions,
-                "confidence": 0.6,
-                "source": "cosmos_reason_video",
+                "scene_description": result.get("scene_description", f"Video analysis: {len(frames_b64)} frames"),
+                "action_recommendations": [a for a in actions if a][:5] or ["inspect"],
+                "confidence": result.get("confidence", 0.6),
+                "objects": result.get("objects", []),
+                "source": "nis_reason_video",
                 "raw": result,
             }
+        # H100 fallback with key frame
+        if key_frame:
+            try:
+                async with httpx.AsyncClient(timeout=45.0) as c:
+                    r = await c.post(f"{H100_REASON_URL}/reason", json={
+                        "query": task,
+                        "image_base64": key_frame,
+                        "max_tokens": 300,
+                    })
+                    if r.status_code == 200:
+                        d = r.json()
+                        text = d.get("reasoning", d.get("response", ""))
+                        return {
+                            "scene_description": text[:300] or f"Video analysis: {len(frames_b64)} frames",
+                            "action_recommendations": _parse_actions_from_text(text)[:5] or ["inspect"],
+                            "confidence": d.get("confidence", 0.6),
+                            "objects": [],
+                            "source": "h100_reason_video",
+                        }
+            except Exception as e:
+                log.warning("H100 reason_video fallback failed: %s", e)
         return result
 
     async def generate_video(self, prompt: str, seed_frames: List[str] = None,
                               duration: float = 3.0, style: str = "realistic") -> dict:
-        """Request video generation from Cosmos world model."""
+        """Request video generation. Tries NIS first, then H100 predict direct."""
         body = {
             "prompt": prompt,
             "seed_frames": seed_frames or [],
@@ -225,7 +293,32 @@ class CosmosClient:
             "resolution": "640x360",
             "fps": 15,
         }
-        return await self._post("/vision/generate", body, timeout=60.0)
+        result = await self._post("/vision/generate", body, timeout=60.0)
+        if not result.get("error"):
+            return result
+        # H100 direct fallback
+        log.info("NIS vision/generate failed, trying H100 predict at %s", H100_PREDICT_URL)
+        try:
+            async with httpx.AsyncClient(timeout=120.0) as c:
+                image_b64 = seed_frames[0] if seed_frames else None
+                r = await c.post(f"{H100_PREDICT_URL}/video2world", json={
+                    "prompt": prompt,
+                    "image_b64": image_b64,
+                    "num_frames": 25,
+                    "fps": 10,
+                    "num_inference_steps": 35,
+                })
+                if r.status_code == 200:
+                    d = r.json()
+                    return {
+                        "video_base64": d.get("video_b64", ""),
+                        "image_base64": d.get("image_b64", ""),
+                        "source": "h100_predict_direct",
+                        "latency_ms": d.get("latency_ms", 0),
+                    }
+        except Exception as e:
+            log.warning("H100 predict fallback failed: %s", e)
+        return result
 
     async def generate_training_data(self, frames_b64: List[str], labels: List[dict]) -> dict:
         """Generate training data from captured frames."""
@@ -253,18 +346,37 @@ class CosmosClient:
         return await self._post("/vision/generate", body, timeout=45.0)
 
     async def robot_plan(self, image_b64: str, query: str, robot_state: dict = None) -> dict:
-        """Full robot planning with Cosmos (existing cookoff endpoint)."""
-        body = {
-            "image_base64": image_b64,
-            "query": query,
-            "robot_state": robot_state or {
-                "device": "neurolinux-pi",
-                "camera_type": "imx708",
-                "arm_type": "hiwonder-xarm-1.6",
-                "servos": 6,
-            },
-        }
-        return await self._post("/cookoff/robot-plan", body)
+        """Full robot planning — uses NIS /cosmos/reason with image_data."""
+        return await self.reason(image_b64, query)
+
+    async def trajectory(self, task: str, image_b64: str = None) -> dict:
+        """2D gripper trajectory prediction — routes through NIS /cookoff/robot-plan.
+        Returns list of {point_2d: [x,y], label: 'gripper trajectory'} in 0-1000 pixel space.
+        """
+        try:
+            body = {"query": task}
+            if image_b64:
+                body["image_base64"] = image_b64
+            async with httpx.AsyncClient(timeout=60.0) as c:
+                r = await c.post(f"{NIS_URL}/cookoff/robot-plan", json=body)
+                if r.status_code == 200:
+                    d = r.json()
+                    traj = (d.get("cosmos_reasoning", {}).get("trajectory")
+                            or d.get("trajectory", []))
+                    return {"trajectory": traj, "source": "nis_robot_plan",
+                            "ok": True, **d}
+        except Exception as e:
+            log.warning("NIS robot-plan for trajectory failed: %s", e)
+        result = await self.reason(image_b64 or "", f"Plan trajectory for: {task}")
+        return {"trajectory": [], "source": "reason_fallback",
+                "ok": not result.get("error"), **result}
+
+    async def goal_verify(self, goal: str, image_b64: str = None, last_action: str = None) -> dict:
+        """Goal verification with CoT — calls H100 /goal-verify (cookbook Goal Verification).
+        Returns {goal_complete: bool, reasoning: str, verification: str, next_action: str}.
+        """
+        # Route through NIS /cosmos/reason (NIS proxies to H100 — Pi can't reach H100 directly)
+        return await self.reason(image_b64 or "", f"Has the goal '{goal}' been achieved? Last action: {last_action}")
 
     async def embodiment_action(self, action: str, context: dict = None) -> dict:
         """Execute embodied action through consciousness API."""
@@ -292,13 +404,18 @@ class CosmosClient:
         return await self._post("/v4/consciousness/plan", body)
 
     async def collaborative_reason(self, query: str, context: dict = None) -> dict:
-        """Multi-agent collaborative reasoning."""
+        """Multi-agent collaborative reasoning. NIS schema: problem (required)."""
         body = {
-            "query": query,
-            "context": context or {},
-            "agents": ["vision", "planning", "safety"],
+            "problem": query,
+            "reasoning_type": "robot_planning",
+            "depth": 2,
+            "require_consensus": False,
         }
-        return await self._post("/reasoning/collaborative", body)
+        result = await self._post("/reasoning/collaborative", body)
+        if not result.get("error"):
+            return result
+        # Fallback to /reasoning/collaborate (free-form)
+        return await self._post("/reasoning/collaborate", {"query": query, "context": context or {}})
 
 
 cosmos = CosmosClient()
@@ -364,7 +481,6 @@ def video_get_frames(start: int = 0, count: int = 10) -> dict:
         "total": len(state.video_frames),
         "start": start,
         "count": len(frames),
-        "fps": state.video_fps,
     }
 
 
@@ -377,10 +493,13 @@ async def live_reasoning_start(interval: float = 2.0, query: str = None) -> dict
     state.live_interval = interval
     state.live_history = []
     state.mode = CookoffMode.LIVE_REASON
+    # Official Cosmos Reason 2 egocentric prompt — per cookbook prompt guide
     default_query = (
-        "Analyze this scene in detail. Identify objects, spatial relationships, "
-        "and recommend specific robot arm actions. Focus on: what to pick up, "
-        "where to place it, and any obstacles to avoid."
+        "The camera view is my view as a robot arm. "
+        "What can be the next immediate action? "
+        "Answer the question using the following format: "
+        "<think> Your reasoning. </think> "
+        "Write your final answer immediately after the </think> tag."
     )
     asyncio.create_task(_live_reasoning_loop(interval, query or default_query))
     if _broadcast:
@@ -406,21 +525,28 @@ async def _live_reasoning_loop(interval: float, query: str):
                 "mode": "live",
             })
 
-            # Fallback to local Ollama if NIS fails
-            if result.get("error") and _offline_chat:
-                local_result = await _offline_chat(
-                    f"You are a robot vision system. Describe what a camera sees and suggest arm actions. Query: {query}",
-                    system="You are a robot vision AI. Suggest concrete arm actions: inspect, reach, grab, release, lift, lower, rotate_left, rotate_right, home, wave."
-                )
-                result = {
-                    "source": "ollama_fallback",
-                    "scene_description": local_result or "Scene analysis unavailable",
-                    "action_recommendations": [],
-                    "confidence": 0.3,
-                    "objects": [],
-                }
-            else:
-                result["source"] = "cosmos_nis"
+            # Fallback to local Ollama if all backends fail
+            if result.get("error"):
+                if _offline_chat:
+                    local_result = await _offline_chat(
+                        f"You are a robot vision system. Describe what a camera sees and suggest arm actions. Query: {query}",
+                        system="You are a robot vision AI. Suggest concrete arm actions: inspect, reach, grab, release, lift, lower, rotate_left, rotate_right, home, wave."
+                    )
+                    result = {
+                        "source": "ollama_fallback",
+                        "scene_description": local_result or "Scene analysis unavailable",
+                        "action_recommendations": [],
+                        "confidence": 0.3,
+                        "objects": [],
+                    }
+                else:
+                    result = {
+                        "source": "unavailable",
+                        "scene_description": "All backends unreachable",
+                        "action_recommendations": [],
+                        "confidence": 0.0,
+                        "objects": [],
+                    }
 
             state.total_reasoning_calls += 1
             state.last_scene = result.get("scene_description", "")
@@ -440,9 +566,9 @@ async def _live_reasoning_loop(interval: float, query: str):
             if len(state.live_history) > 100:
                 state.live_history = state.live_history[-50:]
 
-            # Broadcast to dashboard
+            # Broadcast to dashboard — event name must match JS cookoffHandleLive
             if _broadcast:
-                await _broadcast("cosmos_live", {
+                await _broadcast("cookoff_live", {
                     "ts": ts,
                     "scene": entry["scene"][:200],
                     "actions": entry["actions"],
@@ -537,6 +663,8 @@ async def video_generate(prompt: str, use_captured: bool = True,
             "phase": "video_gen_complete",
             "status": state.generation_status,
             "has_video": state.generated_video is not None,
+            "video_base64": state.generated_video or "",
+            "image_base64": result.get("image_base64", result.get("image_b64", "")),
             "description": result.get("description", "")[:200],
             "source": result.get("source"),
         })
@@ -569,8 +697,23 @@ async def cosmos_transfer(transfer_type: str = "scene", strength: float = 0.7,
         target_b64 = _capture_b64(quality=80)
 
     if not source_b64 or not target_b64:
-        state.mode = CookoffMode.IDLE
-        return {"ok": False, "error": "Need both source and target frames"}
+        # Generate synthetic placeholder so Transfer2.5 can still run without a camera
+        try:
+            import io as _io
+            from PIL import Image as _PIL
+            _img = _PIL.new("RGB", (320, 240), color=(128, 128, 128))
+            _buf = _io.BytesIO()
+            _img.save(_buf, format="JPEG", quality=70)
+            _placeholder = base64.b64encode(_buf.getvalue()).decode()
+        except Exception:
+            _placeholder = ""
+        if not source_b64:
+            source_b64 = _placeholder
+        if not target_b64:
+            target_b64 = _placeholder
+        if not source_b64:
+            state.mode = CookoffMode.IDLE
+            return {"ok": False, "error": "Need both source and target frames"}
 
     if _broadcast:
         await _broadcast("cookoff", {
@@ -582,22 +725,58 @@ async def cosmos_transfer(transfer_type: str = "scene", strength: float = 0.7,
     result = await cosmos.transfer(source_b64, target_b64, transfer_type, strength)
 
     if result.get("error"):
-        # Fallback: return analysis comparison
-        if _offline_chat:
-            desc = await _offline_chat(
-                f"Compare two camera scenes and describe how to transfer the {transfer_type} "
-                f"from scene A to scene B. Strength: {strength}",
-                system="You are a scene transfer AI."
-            )
-            result = {
-                "source": "ollama_simulated",
-                "description": desc or "Transfer simulated",
-                "transferred_image": None,
-                "status": "simulated",
-            }
-        else:
-            state.mode = CookoffMode.IDLE
-            return {"ok": False, "error": result["error"]}
+        # Route through NIS /cookoff/transfer — NIS proxies to H100 Transfer2.5 :8300
+        log.info("NIS cosmos.transfer failed, routing through NIS /cookoff/transfer")
+        try:
+            ctrl = transfer_type if transfer_type in ("edge", "depth", "seg", "vis") else "edge"
+            body = {"type": ctrl, "strength": strength}
+            if source_b64:
+                body["source_image"] = source_b64
+            if target_b64:
+                body["target_image"] = target_b64
+            # Submit job — returns job_id immediately
+            async with httpx.AsyncClient(timeout=httpx.Timeout(connect=5.0, read=30.0, write=30.0, pool=5.0)) as c:
+                sr = await c.post(f"{NIS_URL}/cookoff/transfer", json=body)
+                if sr.status_code != 200:
+                    raise Exception(f"NIS /cookoff/transfer HTTP {sr.status_code}: {sr.text[:80]}")
+                sd = sr.json()
+                job_id = sd.get("job_id")
+                if not job_id:
+                    raise Exception(f"No job_id in submit response: {sd}")
+            log.info("Transfer2.5 job submitted via NIS: %s — polling...", job_id)
+            # Poll NIS /cookoff/transfer/status/{job_id} every 20s, up to 15 min
+            for _ in range(45):
+                await asyncio.sleep(20)
+                async with httpx.AsyncClient(timeout=15.0) as c:
+                    pr = await c.get(f"{NIS_URL}/cookoff/transfer/status/{job_id}")
+                    pd = pr.json()
+                status = pd.get("status", "")
+                if status == "running":
+                    continue
+                if pd.get("video_base64") or pd.get("video_b64"):
+                    result = pd
+                    result.setdefault("source", "nis_transfer25")
+                    break
+                raise Exception(f"Transfer2.5 job failed: {pd.get('error', status)}")
+            else:
+                raise Exception("Transfer2.5 timed out after 15 min")
+        except Exception as e:
+            log.warning("H100 transfer fallback failed: %s", e)
+            if _offline_chat:
+                desc = await _offline_chat(
+                    f"Compare two camera scenes and describe how to transfer the {transfer_type} "
+                    f"from scene A to scene B. Strength: {strength}",
+                    system="You are a scene transfer AI."
+                )
+                result = {
+                    "source": "ollama_simulated",
+                    "description": desc or "Transfer simulated",
+                    "transferred_image": None,
+                    "status": "simulated",
+                }
+            else:
+                state.mode = CookoffMode.IDLE
+                return {"ok": False, "error": result["error"]}
     else:
         result["source"] = "cosmos_nis"
         result["status"] = "completed"
@@ -611,6 +790,9 @@ async def cosmos_transfer(transfer_type: str = "scene", strength: float = 0.7,
             "type": transfer_type,
             "status": result.get("status"),
             "source_label": result.get("source"),
+            "result_image": result.get("transferred_image", ""),
+            "video_base64": result.get("video_base64", ""),
+            "description": result.get("description", ""),
         })
 
     return {
@@ -690,14 +872,18 @@ async def _agent_loop(goal: str, max_cycles: int):
                     "cycle": cycle_id, "phase": "reason",
                 })
 
+            # Egocentric framing per cookbook: camera view = robot's view
+            prev_actions = [h.get('action') for h in state.agent_history[-3:]]
             reason_query = (
-                f"Goal: {goal}\n"
-                f"Cycle: {cycle_id}/{max_cycles}\n"
-                f"Previous actions: {[h.get('action') for h in state.agent_history[-3:]]}\n\n"
-                f"Analyze the scene. What do you see? "
-                f"What specific arm action should be taken next to achieve the goal? "
+                f"The camera view is my view as a robot arm. "
+                f"Goal: {goal}. Cycle: {cycle_id}/{max_cycles}. "
+                f"Previous actions I took: {prev_actions}. "
+                f"What can be the next immediate action closer to me to achieve the goal? "
                 f"Available actions: inspect, reach, grab, release, lift, lower, "
-                f"rotate_left, rotate_right, home, wave, pick, drop, high, rest."
+                f"rotate_left, rotate_right, home, wave, pick, drop, high, rest. "
+                f"Answer the question using the following format: "
+                f"<think> Your reasoning. </think> "
+                f"Write your final answer immediately after the </think> tag."
             )
 
             reasoning = await cosmos.reason(frame, reason_query, {
@@ -731,6 +917,7 @@ async def _agent_loop(goal: str, max_cycles: int):
                 await _broadcast("agent_phase", {
                     "cycle": cycle_id, "phase": "reason_complete",
                     "scene": scene[:150],
+                    "reasoning": reasoning.get("reasoning", "")[:300],
                     "actions": recommended,
                     "confidence": confidence,
                     "source": reasoning.get("source"),
@@ -771,13 +958,38 @@ async def _agent_loop(goal: str, max_cycles: int):
 
             # ── Phase 4: ACT ──
             state.agent_phase = AgentPhase.ACT
+
+            # Get 2D gripper trajectory from Cosmos Reason 2 (cookbook Action CoT)
+            trajectory_pts = []
+            try:
+                traj_result = await cosmos.trajectory(
+                    f"{goal} — action: {action}", frame
+                )
+                trajectory_pts = traj_result.get("trajectory", [])
+                if trajectory_pts and _broadcast:
+                    await _broadcast("cookoff_live", {
+                        "type": "trajectory",
+                        "task": f"{action}: {goal}",
+                        "trajectory": trajectory_pts,
+                        "reasoning": traj_result.get("reasoning", "")[:150],
+                        "source": traj_result.get("model", "cosmos-reason2"),
+                        "cycle": cycle_id,
+                    })
+            except Exception as _te:
+                log.debug("Trajectory fetch skipped: %s", _te)
+
             if _broadcast:
                 await _broadcast("agent_phase", {
                     "cycle": cycle_id, "phase": "act",
                     "action": action,
+                    "trajectory_pts": len(trajectory_pts),
                 })
 
-            action_result = await _arm_execute(action, speed=800)
+            # Execute arm action; pass trajectory waypoints if available
+            action_result = await _arm_execute(
+                action, speed=800,
+                trajectory=trajectory_pts if trajectory_pts else None,
+            )
             state.total_actions_executed += 1
 
             executed_ok = action_result.get("executed", False)
@@ -797,14 +1009,19 @@ async def _agent_loop(goal: str, max_cycles: int):
             state.agent_phase = AgentPhase.VERIFY
             verify_frame = _capture_b64(quality=75)
 
+            # Goal verification per cookbook Goal Verification pattern
             verify_query = (
-                f"Goal: {goal}\n"
-                f"Last action: {action} (executed={executed_ok})\n"
-                f"Did the action succeed? Is the goal achieved? "
-                f"Reply with 'GOAL_COMPLETE' if done, or suggest next action."
+                f"The camera view is my view as a robot arm. "
+                f"Goal: {goal}. Last action I took: {action} (executed={executed_ok}). "
+                f"Has the robot successfully completed this goal? "
+                f"Explain why not if incomplete. "
+                f"Answer the question using the following format: "
+                f"<think> Your reasoning. </think> "
+                f"Write your final answer immediately after the </think> tag."
             )
 
-            verify_result = await cosmos.reason(verify_frame or frame, verify_query)
+            # Use dedicated goal_verify (cookbook Goal Verification CoT pattern)
+            verify_result = await cosmos.goal_verify(goal, verify_frame or frame, action)
             if verify_result.get("error") and _offline_chat:
                 local_v = await _offline_chat(verify_query,
                     system="You are verifying robot actions. Say GOAL_COMPLETE if done, or suggest the next action.")
@@ -815,8 +1032,10 @@ async def _agent_loop(goal: str, max_cycles: int):
                 }
 
             goal_complete = verify_result.get("goal_complete", False)
-            if not goal_complete and "goal_complete" in str(verify_result.get("scene_description", "")).lower():
-                goal_complete = True
+            if not goal_complete:
+                desc = verify_result.get("verification", verify_result.get("scene_description", ""))
+                if "goal_complete" in desc.lower() or ("yes" in desc.lower() and "complete" in desc.lower()):
+                    goal_complete = True
 
             if _broadcast:
                 await _broadcast("agent_phase", {

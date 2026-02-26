@@ -28,9 +28,9 @@ import { Progress } from "@/components/ui/progress"
 // Dynamic API URL based on current hostname
 const getApiBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8000`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8000'
 }
 const API_BASE = getApiBase()
 
@@ -60,7 +60,7 @@ interface SettingsState {
 }
 
 const defaultSettings: SettingsState = {
-  apiEndpoint: 'http://localhost:8080',
+  apiEndpoint: 'http://localhost:8000',
   nisEndpoint: 'http://localhost:8000',
   wsEndpoint: 'ws://localhost:8000/ws',
   autoRefresh: true,

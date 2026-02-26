@@ -30,13 +30,15 @@ apt-get update -q
 echo "→ Installing core packages..."
 apt-get install -y -q \
     python3-pip python3-venv python3-dev \
-    libcamera-apps python3-picamera2 \
+    libcamera-apps python3-picamera2 python3-libcamera \
     python3-opencv \
     libgpiod-dev python3-libgpiod \
     minicom screen \
     i2c-tools \
     git curl wget jq \
     v4l-utils \
+    redis-server \
+    avahi-daemon \
     2>/dev/null || true
 
 # ── 3. Enable Pi hardware interfaces ──────────────────────────────────────────
@@ -51,7 +53,7 @@ raspi-config nonint do_serial_hw 0 2>/dev/null || true
 raspi-config nonint do_serial_cons 1 2>/dev/null || true
 
 # ── 4. User & permissions ────────────────────────────────────────────────────
-NEURO_USER="${NEURO_USER:-pi}"
+NEURO_USER="${NEURO_USER:-neuro}"
 if id "$NEURO_USER" &>/dev/null; then
     # xArm serial access
     usermod -aG dialout,tty,video,i2c "$NEURO_USER"
@@ -117,15 +119,18 @@ echo "→ Setting up NIS Protocol client..."
 # Create .env for NeuroLinux Core
 cat > /opt/neurolinux/.env << ENVEOF
 # NeuroLinux Core Configuration
-# Edit this file to point to your NIS Protocol server
-NIS_PROTOCOL_URL=http://localhost:8000
-NIS_PROTOCOL_WS_URL=ws://localhost:8000
-COSMOS_REASON_URL=${COSMOS_REASON_URL:-http://localhost:8100}
-COSMOS_PREDICT_URL=${COSMOS_PREDICT_URL:-http://localhost:8200}
-COSMOS_TRANSFER_URL=${COSMOS_TRANSFER_URL:-http://localhost:8300}
+# NIS Protocol runs on the dev PC (192.168.1.160:8000)
+NIS_PROTOCOL_URL=http://192.168.1.160:8000
+NIS_PROTOCOL_WS_URL=ws://192.168.1.160:8000
+H100_REASON_URL=http://172.16.1.83:8100
+H100_PREDICT_URL=http://172.16.1.83:8200
+H100_TRANSFER_URL=http://172.16.1.83:8300
 XARM_PORT=${XARM_PORT:-/dev/ttyUSB0}
 XARM_MODEL=${XARM_MODEL:-1.6}
 CAMERA_ENABLED=true
+NEUROLINUX_PORT=8085
+PYTHONUNBUFFERED=1
+PYTHONPATH=/opt/neurolinux
 NEUROLINUX_VERSION=0.6.0
 ENVEOF
 echo "Created /opt/neurolinux/.env"
@@ -140,14 +145,40 @@ NEUROLINUX_VERSION="0.6.0"
 CFGEOF
 echo "Config written to $CONFIG"
 
-# ── 11. Enable & start services ──────────────────────────────────────────────
-echo "→ Enabling services..."
-systemctl enable neurolinux-core 2>/dev/null || true
-systemctl enable camera 2>/dev/null || true
-# Start core now
-systemctl start neurolinux-core 2>/dev/null || true
+# ── 11. Install nodejs + build NeuroHub UI ──────────────────────────────────
+echo "→ Installing nodejs + npm..."
+curl -fsSL https://deb.nodesource.com/setup_20.x | bash - 2>/dev/null || true
+apt-get install -y -q nodejs 2>/dev/null || true
+NODE_VER=$(node --version 2>/dev/null || echo "missing")
+echo "Node.js: $NODE_VER"
 
-# ── 12. Done ─────────────────────────────────────────────────────────────────
+if [ -d "/opt/neurolinux/neurohub-ui" ] && command -v node &>/dev/null; then
+    echo "→ Building NeuroHub UI (Next.js)..."
+    cd /opt/neurolinux/neurohub-ui
+    npm install 2>&1 | tail -3 || true
+    npm run build 2>&1 | tail -5 || true
+    # Copy static assets for standalone
+    if [ -d ".next/standalone" ]; then
+        cp -r .next/static .next/standalone/.next/static 2>/dev/null || true
+        cp -r public .next/standalone/public 2>/dev/null || true
+        echo "NeuroHub UI: built (standalone)"
+    else
+        echo "NeuroHub UI: built (next start mode)"
+    fi
+    cd /opt/neurolinux
+fi
+
+# ── 12. Enable & start services ──────────────────────────────────────────────
+echo "→ Enabling services..."
+for svc in redis-server avahi-daemon camera neurolinux-agent neurolinux-core neurohub-ui kiosk; do
+    systemctl enable ${svc}.service 2>/dev/null || true
+done
+# Start core services now
+for svc in redis-server avahi-daemon neurolinux-agent neurolinux-core neurohub-ui; do
+    systemctl start ${svc}.service 2>/dev/null || true
+done
+
+# ── 13. Done ─────────────────────────────────────────────────────────────────
 touch "$DONE_FLAG"
 
 echo ""
@@ -156,7 +187,8 @@ echo "  NeuroLinux First Boot Complete!"
 echo "============================================"
 echo "  Camera:  $CAMERA_MODEL"
 echo "  xArm:    ${XARM_PORT:-not detected}"
-echo "  API:     http://neurolinux-pi.local:8080"
-echo "  Status:  curl http://neurolinux-pi.local:8080/v4/health"
+echo "  Agent:   http://neurolinux-pi.local:8085/health"
+echo "  Core:    http://neurolinux-pi.local:8080/health"
+echo "  UI:      http://neurolinux-pi.local:3000"
 echo "============================================"
 exit 0

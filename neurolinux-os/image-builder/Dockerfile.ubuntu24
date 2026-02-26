@@ -1,0 +1,75 @@
+# =============================================================================
+#  NeuroLinux Image Builder — Ubuntu 24.04 LTS Edition
+#  Stage 1: Build NeuroHub UI (Next.js) on x86_64 — fast, no QEMU
+#  Stage 2: Build Ubuntu 24.04 Pi image via QEMU arm64 chroot
+#
+#  Output: /output/neurolinux-ubuntu24-pi5-v0.8.0-YYYYMMDD.img.xz
+#  Flash:  Raspberry Pi Imager → Use Custom → select .img.xz
+# =============================================================================
+
+# ── Stage 1: Build NeuroHub UI (optional — skipped if neurohub-ui/ absent) ────
+FROM node:20-alpine AS ui-builder
+
+WORKDIR /app
+# Create a minimal stub so the COPY below always succeeds even without source
+RUN mkdir -p .next/standalone .next/static public
+RUN echo '{"name":"neurohub-stub"}' > package.json
+# If neurohub-ui/ was copied into the build context by prepare-overlay.sh, use it
+COPY neurohub-ui* ./src-optional/
+RUN if [ -f src-optional/package.json ]; then \
+        cp -r src-optional/. . && \
+        npm ci --prefer-offline 2>&1 | tail -5 && \
+        npm run build 2>&1 | tail -10; \
+    else \
+        echo 'NeuroHub UI source not found — using stub (agent serves its own UI)'; \
+    fi
+
+# ── Stage 2: Ubuntu 24.04 Pi Image Builder ────────────────────────────────────
+FROM ubuntu:22.04 AS image-builder
+
+LABEL maintainer="Organica AI Solutions"
+LABEL description="NeuroLinux Pi5 Ubuntu 24.04 Image Builder (QEMU arm64 chroot)"
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV NEUROLINUX_VERSION=0.8.0
+
+RUN apt-get update -q && apt-get install -y -q \
+    wget curl xz-utils \
+    fdisk parted kpartx e2fsprogs dosfstools \
+    qemu-user-static binfmt-support \
+    rsync zip pv bc \
+    coreutils gnupg \
+    python3 python3-pip \
+    openssl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN update-binfmts --enable qemu-aarch64 2>/dev/null || true
+
+WORKDIR /build
+
+COPY build-ubuntu24.sh      /build/build-ubuntu24.sh
+COPY customize-ubuntu24.sh  /build/customize-ubuntu24.sh
+
+# ── Copy the full NeuroLinux overlay ─────────────────────────────────────────
+COPY overlay/ /build/overlay/
+
+# ── Copy pre-built NeuroHub UI from Stage 1 ──────────────────────────────────
+RUN mkdir -p /build/overlay/opt/neurohub-ui/.next/static /build/overlay/opt/neurohub-ui/public
+COPY --from=ui-builder /app/.next/standalone/   /build/overlay/opt/neurohub-ui/
+COPY --from=ui-builder /app/.next/static/       /build/overlay/opt/neurohub-ui/.next/static/
+COPY --from=ui-builder /app/public/             /build/overlay/opt/neurohub-ui/public/
+
+RUN chmod +x /build/build-ubuntu24.sh /build/customize-ubuntu24.sh && \
+    find /build/overlay/usr/bin/ -type f -exec chmod +x {} \; 2>/dev/null || true && \
+    find /build/overlay/usr/local/bin/ -type f -exec chmod +x {} \; 2>/dev/null || true && \
+    find /build/overlay/opt/neurolinux/ -name '*.sh' -exec chmod +x {} \; 2>/dev/null || true
+
+RUN mkdir -p /output /tmp/neurolinux-build
+
+RUN echo "=== NeuroHub UI bundle ===" && \
+    du -sh /build/overlay/opt/neurohub-ui/ 2>/dev/null || echo "(no UI)" && \
+    echo "=== Overlay Python files ===" && \
+    find /build/overlay/opt/neurolinux -name '*.py' 2>/dev/null | wc -l && \
+    echo "=== Ready to build Ubuntu 24.04 Pi image ==="
+
+ENTRYPOINT ["/build/build-ubuntu24.sh"]

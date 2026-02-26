@@ -1,0 +1,20 @@
+[Unit]
+Description=NeuroLinux Vision Agent (YOLO Object Detection)
+After=network.target neurolinux-agent.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/neurolinux
+Environment=YOLO_MODEL_PATH=/opt/neurolinux/models/yolov8n.pt
+Environment=PORT=8001
+Environment=PRELOAD_MODEL=true
+ExecStart=/opt/neurolinux/venv/bin/python /opt/neurolinux/src/agents/vision_agent.py
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
