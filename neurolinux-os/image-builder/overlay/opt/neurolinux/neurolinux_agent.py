@@ -1270,6 +1270,7 @@ async def skills_reload():
 
 # ── HTTP Routes ───────────────────────────────────────────────────────────────
 @app.get("/health")
+@app.get("/status")
 async def health():
     usb = []
     try:
@@ -1281,7 +1282,7 @@ async def health():
                 if '00000483' in evt and '00005750' in evt:
                     dev = '/dev/' + os.path.basename(_hr)
                     if os.path.exists(dev):
-                        usb.append(dev)  # Return hidraw path as "port"
+                        usb.append(dev)
             except Exception:
                 continue
         if not usb:
@@ -1291,11 +1292,24 @@ async def health():
         pass
     cam = get_camera_info()
     offline = get_offline_status() if OFFLINE_LLM_OK else {}
+    port = get_xarm_port()
+    _load_touch_poses()
     return {
-        "status": "ok", "version": VERSION, "service": "neurolinux-agent",
-        "nis_url": NIS_URL, "xarm": usb[0] if usb else None,
-        "camera": cam, "skills_loaded": len(skills.get_all()),
-        "ws_clients": len(bus._clients), "offline_llm": offline,
+        "status": "ok",
+        "version": VERSION,
+        "service": "neurolinux-agent",
+        "timestamp": __import__("time").time(),
+        "xarm": bool(port),
+        "xarm_simulation": False,
+        "xarm_port": "USB HID" if port and "hidraw" in port else (port or "disconnected"),
+        "camera": cam.get("type", "none") if isinstance(cam, dict) else str(cam),
+        "camera_available": cam.get("available", False) if isinstance(cam, dict) else False,
+        "touch_poses": list(_touch_poses.keys()),
+        "touch_poses_count": len(_touch_poses),
+        "skills_loaded": len(skills.get_all()),
+        "ws_clients": len(bus._clients),
+        "offline_llm": offline,
+        "nis_url": NIS_URL,
     }
 
 @app.get("/sessions")
@@ -1948,7 +1962,13 @@ async def arm_save_touch_pose(request: Request):
 async def arm_touch_poses():
     """List all saved named positions (touch poses)."""
     _load_touch_poses()
-    return JSONResponse({"touch_poses": _touch_poses, "count": len(_touch_poses)})
+    # Return both 'poses' and 'touch_poses' keys for backward compatibility
+    return JSONResponse({
+        "ok": True,
+        "poses": _touch_poses,
+        "touch_poses": _touch_poses,
+        "count": len(_touch_poses),
+    })
 
 
 @app.post("/arm/train")
@@ -2037,12 +2057,33 @@ async def arm_status():
     """Return arm connection status and all saved named positions."""
     port = get_xarm_port()
     _load_touch_poses()
+    state = get_servo_state()
+    # Read current positions from hardware if possible
+    hw_pos = {}
+    if port and "hidraw" in port:
+        try:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if arm.connect():
+                try:
+                    hw_pos = {str(k): v for k, v in (arm.get_positions() or {}).items()
+                              if v is not None}
+                finally:
+                    arm.disconnect()
+        except Exception:
+            pass
     return JSONResponse({
+        # Fields matching the old Pi agent format (backward compat)
         "connected": bool(port),
+        "simulation": False,
+        "port": "USB HID" if port and "hidraw" in port else (port or "disconnected"),
+        "positions": hw_pos or state.get("positions", {}),
+        # New extended fields
         "device": port,
         "touch_poses": list(_touch_poses.keys()),
+        "touch_poses_count": len(_touch_poses),
         "training_mode": _training_mode,
-        "servo_state": get_servo_state(),
+        "servo_state": state,
     })
 
 
