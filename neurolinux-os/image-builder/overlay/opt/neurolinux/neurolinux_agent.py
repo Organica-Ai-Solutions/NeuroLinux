@@ -1869,47 +1869,78 @@ async def arm_stop():
 @app.post("/arm/save_touch_pose")
 async def arm_save_touch_pose(request: Request):
     """
-    Save current arm position as a named touch pose.
-    Body: { "name": "pick_table" }
-    The arm's CURRENT physical position is captured (hardware readback preferred,
-    falls back to software-tracked state).
+    Save a named touch pose. Three modes:
+      1. Body positions provided  → {"name": "pick_table", "positions": {"1": 500, "6": 300}}
+         Saves the given servo-unit values directly (used by tune_pick.py and calibration scripts).
+      2. No positions in body     → {"name": "pick_table"}
+         Reads current PHYSICAL arm position from hardware (HID readback), falls back
+         to software-tracked state.
+      3. Multiple poses           → {"poses": {"pick_table": {"1":500,...}, "home": {...}}}
+         Bulk-save multiple named positions in one request (used by load_calibration).
+    All values must be in servo units (0–1000).
     """
     body = await request.json()
+
+    # ── Bulk-save path ────────────────────────────────────────────────────────
+    if "poses" in body:
+        saved = {}
+        for pname, pvals in body["poses"].items():
+            _touch_poses[pname] = {str(k): int(v) for k, v in pvals.items()}
+            saved[pname] = _touch_poses[pname]
+        _save_touch_poses()
+        log.info("Bulk-saved %d touch poses: %s", len(saved), list(saved.keys()))
+        return JSONResponse({"ok": True, "saved": saved, "count": len(saved)})
+
+    # ── Single-pose path ──────────────────────────────────────────────────────
     name = body.get("name", "").strip()
     if not name:
-        raise HTTPException(status_code=400, detail="name required")
+        raise HTTPException(status_code=400, detail="'name' or 'poses' required")
 
-    # Try to read current positions from hardware
-    port = get_xarm_port()
     positions: dict = {}
-    if port and "hidraw" in port:
-        try:
-            from xarm_hid import XArmHID
-            arm = XArmHID(dev=port)
-            if arm.connect():
-                try:
-                    hw_pos = arm.get_positions()  # Returns {servo_id: value}
-                    if hw_pos:
-                        positions = {str(k): v for k, v in hw_pos.items()}
-                finally:
-                    arm.disconnect()
-        except Exception:
-            pass
 
-    # Fallback: software-tracked state (in servo units if available)
+    # Priority 1: caller supplied explicit positions (servo units)
+    if "positions" in body:
+        positions = {str(k): int(v) for k, v in body["positions"].items()}
+        source = "body"
+    else:
+        # Priority 2: hardware readback (HID)
+        port = get_xarm_port()
+        if port and "hidraw" in port:
+            try:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                if arm.connect():
+                    try:
+                        hw_pos = arm.get_positions()
+                        if hw_pos:
+                            positions = {str(k): int(v) for k, v in hw_pos.items()}
+                            source = "hardware"
+                    finally:
+                        arm.disconnect()
+            except Exception:
+                pass
+
+        # Priority 3: software-tracked state
+        if not positions:
+            state = get_servo_state()
+            sw_pos = state.get("positions", {})
+            if sw_pos:
+                positions = {str(k): int(v) for k, v in sw_pos.items()}
+                source = "software_state"
+
     if not positions:
-        state = get_servo_state()
-        sw_pos = state.get("positions", {})
-        positions = {str(k): v for k, v in sw_pos.items()} if sw_pos else {}
+        raise HTTPException(
+            status_code=503,
+            detail="Cannot determine arm position. Either provide 'positions' in body, "
+                   "connect the arm via USB, or move the arm first."
+        )
 
-    if not positions:
-        raise HTTPException(status_code=503, detail="Cannot read arm position — connect arm first")
-
-    _touch_poses[name] = {k: int(v) for k, v in positions.items()}
+    _touch_poses[name] = positions
     _save_touch_poses()
-    log.info("Saved touch pose '%s': %s", name, _touch_poses[name])
-    await bus.broadcast("hardware", {"type": "arm", "action": "save_pose", "name": name})
-    return JSONResponse({"ok": True, "name": name, "positions": _touch_poses[name]})
+    log.info("Saved touch pose '%s' [%s]: %s", name, source, positions)
+    await bus.broadcast("hardware", {"type": "arm", "action": "save_pose",
+                                      "name": name, "source": source})
+    return JSONResponse({"ok": True, "name": name, "positions": positions, "source": source})
 
 
 @app.get("/arm/touch_poses")
@@ -1962,6 +1993,44 @@ async def arm_train_stop():
                           "message": "Training stopped. Servos re-engaged."})
 
 
+@app.post("/arm/load_calibration")
+async def arm_load_calibration(request: Request):
+    """
+    Push a full calibration set to the Pi without SSH.
+    Body: { "poses": { "home": {"1":500,...}, "pick_table": {...}, ... } }
+    Merges with any existing touch poses (does not delete unmentioned poses).
+
+    Typical use:
+      python push_calibration.py --pi 192.168.1.163
+    """
+    body = await request.json()
+    poses = body.get("poses", {})
+    if not poses:
+        raise HTTPException(status_code=400, detail="'poses' dict required")
+
+    _load_touch_poses()   # Reload latest from disk first
+    merged = dict(_touch_poses)
+    for pname, pvals in poses.items():
+        merged[pname] = {str(k): int(v) for k, v in pvals.items()}
+
+    _touch_poses.clear()
+    _touch_poses.update(merged)
+    _save_touch_poses()
+
+    log.info("Loaded calibration: %d poses total, %d new/updated",
+             len(merged), len(poses))
+    await bus.broadcast("hardware", {
+        "type": "arm", "action": "calibration_loaded",
+        "poses": list(poses.keys()), "total": len(merged),
+    })
+    return JSONResponse({
+        "ok": True,
+        "loaded": list(poses.keys()),
+        "total_poses": len(merged),
+        "all_poses": list(merged.keys()),
+    })
+
+
 @app.get("/arm/status")
 async def arm_status():
     """Return arm connection status and all saved named positions."""
@@ -1992,35 +2061,85 @@ async def camera_status_ep():
 
 async def _pick_and_place_pipeline(speed_ms: int = 900) -> dict:
     """
-    Execute a full pick-and-place sequence using calibrated named positions.
-    Steps: home → inspect → pick_table → lift_grip → place_bin → home
-    Returns a step-by-step result dict.
+    Full pick-and-place sequence with gripper control.
+
+    Step  Action          Description
+    ----  --------------- -----------------------------------------------
+      1   home            Return to home (neutral, gripper open)
+      2   inspect         Survey workspace from above
+      3   open_gripper    Ensure gripper is fully open before descent
+      4   pick_table      Lower arm to object (gripper open, aligned)
+      5   close_gripper   Grip the object (S1 → 550)
+      6   lift_grip       Raise arm while maintaining grip
+      7   place_bin       Move to bin (still gripping)
+      8   open_gripper    Release object into bin
+      9   home            Return home
+
+    Returns step-by-step result dict with ok/fail status per step.
     """
-    sequence = [
-        ("home",       "Return to home"),
-        ("inspect",    "Inspect workspace"),
-        ("pick_table", "Lower to pick position"),
-        ("lift_grip",  "Lift with grip"),
-        ("place_bin",  "Place in bin"),
-        ("home",       "Return home"),
+    # Each entry: ("type", "value", "description")
+    # type = "pose" | "gripper_open" | "gripper_close"
+    SEQUENCE = [
+        ("pose",         "home",          "Return to home"),
+        ("pose",         "inspect",       "Inspect workspace from above"),
+        ("gripper_open", None,            "Open gripper — ready to pick"),
+        ("pose",         "pick_table",    "Lower to object (aligned)"),
+        ("gripper_close",None,            "Grip object"),
+        ("pose",         "lift_grip",     "Lift object"),
+        ("pose",         "place_bin",     "Move to bin (maintaining grip)"),
+        ("gripper_open", None,            "Release object into bin"),
+        ("pose",         "home",          "Return home"),
     ]
+
     steps = []
     all_ok = True
-    for pose, desc in sequence:
-        result = await _arm_move_to_touch_pose(pose)
-        steps.append({"pose": pose, "description": desc,
-                       "ok": result["ok"],
-                       "detail": result.get("error", result.get("source", "ok"))})
-        if not result["ok"]:
-            all_ok = False
-            log.warning("Pick-and-place failed at '%s': %s", pose, result.get("error"))
-            break
-        await asyncio.sleep(0.8)
+
+    for step_type, value, desc in SEQUENCE:
+        if step_type == "pose":
+            result = await _arm_move_to_touch_pose(value)
+            steps.append({
+                "pose": value, "type": "pose", "description": desc,
+                "ok": result["ok"],
+                "detail": result.get("error", result.get("source", "ok")),
+            })
+            if not result["ok"]:
+                all_ok = False
+                log.warning("Pick-and-place failed at pose '%s': %s", value, result.get("error"))
+                break
+            await asyncio.sleep(speed_ms / 1000.0)
+
+        elif step_type == "gripper_open":
+            r = await _arm_group_move_raw({"1": 100}, duration_ms=500)
+            steps.append({
+                "pose": "gripper_open", "type": "gripper", "description": desc,
+                "ok": r["ok"],
+                "detail": r.get("error", "ok"),
+            })
+            if not r["ok"]:
+                all_ok = False
+                log.warning("Pick-and-place: gripper open failed: %s", r.get("error"))
+                break
+            await asyncio.sleep(0.6)
+
+        elif step_type == "gripper_close":
+            r = await _arm_group_move_raw({"1": 550}, duration_ms=500)
+            steps.append({
+                "pose": "gripper_close", "type": "gripper", "description": desc,
+                "ok": r["ok"],
+                "detail": r.get("error", "ok"),
+            })
+            if not r["ok"]:
+                all_ok = False
+                log.warning("Pick-and-place: gripper close failed: %s", r.get("error"))
+                break
+            await asyncio.sleep(0.6)
+
+    failed_step = next((s["pose"] for s in steps if not s["ok"]), None)
     return {
         "ok": all_ok,
         "steps": steps,
-        "summary": "Pick-and-place complete" if all_ok else
-                   f"Failed at '{next(s['pose'] for s in steps if not s['ok'])}'",
+        "total": len(steps),
+        "summary": "Pick-and-place complete" if all_ok else f"Failed at '{failed_step}'",
     }
 
 
