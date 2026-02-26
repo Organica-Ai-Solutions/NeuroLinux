@@ -1718,8 +1718,9 @@ async def _arm_group_move_raw(positions: dict, duration_ms: int = 800) -> dict:
             if not arm.connect():
                 return {"ok": False, "error": "HID connect failed"}
             try:
-                for sid, val in positions.items():
-                    arm.set_position(int(sid), int(val), int(duration_ms))
+                # Use set_positions() so all servos move simultaneously
+                arm.set_positions({int(k): int(v) for k, v in positions.items()},
+                                  int(duration_ms))
             finally:
                 arm.disconnect()
         else:

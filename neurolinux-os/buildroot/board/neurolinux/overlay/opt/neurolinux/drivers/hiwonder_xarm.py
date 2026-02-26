@@ -45,16 +45,32 @@ try:
         CommunicationProtocol,
     )
 except ImportError:
-    # Allow standalone usage
-    from src.neurolinux.robot_abstraction import (
-        RobotInterface,
-        RobotCategory,
-        RobotCapabilities,
-        RobotState,
-        RobotCommand,
-        ControlMode,
-        CommunicationProtocol,
-    )
+    try:
+        from src.neurolinux.robot_abstraction import (
+            RobotInterface,
+            RobotCategory,
+            RobotCapabilities,
+            RobotState,
+            RobotCommand,
+            ControlMode,
+            CommunicationProtocol,
+        )
+    except ImportError:
+        # On Raspberry Pi the full NIS package is not installed — stub the base class
+        class RobotInterface:
+            pass
+        class RobotCategory:
+            ARM = "arm"
+        class RobotCapabilities:
+            pass
+        class RobotState:
+            pass
+        class RobotCommand:
+            pass
+        class ControlMode:
+            POSITION = "position"
+        class CommunicationProtocol:
+            SERIAL = "serial"
 
 logger = logging.getLogger("neurolinux.drivers.hiwonder_xarm")
 
@@ -81,28 +97,27 @@ SERVO_MIN_POS = 0
 SERVO_MAX_POS = 1000
 SERVO_CENTER = 500
 
-# xArm 1S / 1.6 joint configuration (both use LX-16A bus servos, 6DOF)
-# xArm 1.6: Same protocol, may use 9600 or 115200 baud depending on controller
+# xArm 1S joint configuration — CONFIRMED by physical testing
+# S1=Gripper, S2=Shoulder, S3=Elbow, S4=Wrist Yaw, S5=Wrist Pitch, S6=Base Rotation
 XARM_JOINTS = {
-    1: {"name": "base",     "min": 0,   "max": 1000, "home": 500, "angle_range": 240},
-    2: {"name": "shoulder", "min": 100, "max": 900,  "home": 500, "angle_range": 240},
-    3: {"name": "elbow",    "min": 100, "max": 900,  "home": 500, "angle_range": 240},
-    4: {"name": "wrist_rot","min": 0,   "max": 1000, "home": 500, "angle_range": 240},
-    5: {"name": "wrist_ud", "min": 100, "max": 900,  "home": 500, "angle_range": 240},
-    6: {"name": "gripper",  "min": 100, "max": 600,  "home": 350, "angle_range": 120},
+    1: {"name": "gripper",    "min": 100, "max": 650, "home": 500, "angle_range": 120},
+    2: {"name": "shoulder",   "min": 200, "max": 800, "home": 500, "angle_range": 240},
+    3: {"name": "elbow",      "min": 400, "max": 900, "home": 400, "angle_range": 240},
+    4: {"name": "wrist_yaw",  "min": 100, "max": 600, "home": 500, "angle_range": 240},
+    5: {"name": "wrist_pitch","min": 50,  "max": 850, "home": 400, "angle_range": 240},
+    6: {"name": "base",       "min": 100, "max": 900, "home": 350, "angle_range": 240},
 }
 
-# Named positions for common actions
+# Named positions matching servo_calibration_result.json (servo units 0-1000)
 NAMED_POSITIONS = {
-    "home": {1: 500, 2: 500, 3: 500, 4: 500, 5: 500, 6: 350},
-    "ready": {1: 500, 2: 600, 3: 400, 4: 500, 5: 450, 6: 350},
-    "park": {1: 500, 2: 800, 3: 200, 4: 500, 5: 300, 6: 350},
-    "reach_forward": {1: 500, 2: 400, 3: 600, 4: 500, 5: 500, 6: 350},
-    "reach_left": {1: 250, 2: 400, 3: 600, 4: 500, 5: 500, 6: 350},
-    "reach_right": {1: 750, 2: 400, 3: 600, 4: 500, 5: 500, 6: 350},
-    "pick_table": {1: 500, 2: 350, 3: 700, 4: 500, 5: 600, 6: 100},
-    "grip_open": {6: 100},
-    "grip_close": {6: 550},
+    "home":       {1: 500, 2: 500, 3: 400, 4: 500, 5: 400, 6: 350},
+    "inspect":    {1: 500, 2: 625, 3: 485, 4: 500, 5: 335, 6: 500},
+    "pick_table": {1: 500, 2: 258, 3: 733, 4: 500, 5: 850, 6: 500},
+    "lift_grip":  {1: 550, 2: 625, 3: 485, 4: 500, 5: 335, 6: 500},
+    "place_bin":  {1: 550, 2: 370, 3: 720, 4: 380, 5: 680, 6: 240},
+    "ready":      {1: 500, 2: 484, 3: 433, 4: 500, 5: 432, 6: 350},
+    "grip_open":  {1: 100},
+    "grip_close": {1: 550},
 }
 
 
@@ -977,3 +992,89 @@ class CosmosXArmBridge:
             "avg_time_s": sum(h["time"] for h in self._history) / len(self._history),
             "last_command": self._history[-1]["command"] if self._history else None,
         }
+
+
+# =============================================================================
+# SYNCHRONOUS WRAPPER — used directly by neurolinux_agent.py serial path
+# =============================================================================
+
+class HiwonderXArm:
+    """
+    Synchronous wrapper around the serial xArm protocol.
+    Used by neurolinux_agent.py when the arm is connected via USB-TTL serial
+    (as opposed to USB HID which uses xarm_hid.XArmHID instead).
+
+    Port is typically /dev/ttyUSB0 or /dev/ttyAMA0 at 115200 baud.
+    Position units: degrees (0-240).  Converted from servo units (0-1000) by caller.
+    """
+
+    BAUD = 115200
+
+    def __init__(self, port: str = "/dev/ttyUSB0"):
+        self._port = port
+        self._serial = None
+
+    def connect(self) -> bool:
+        try:
+            import serial as _serial
+            self._serial = _serial.Serial(self._port, self.BAUD, timeout=0.5)
+            logger.info("HiwonderXArm serial connected: %s", self._port)
+            return True
+        except Exception as e:
+            logger.warning("HiwonderXArm serial connect failed (%s): %s", self._port, e)
+            self._serial = None
+            return False
+
+    def disconnect(self):
+        if self._serial:
+            try:
+                self._serial.close()
+            except Exception:
+                pass
+            self._serial = None
+
+    def _send(self, packet: bytes):
+        if self._serial and self._serial.is_open:
+            self._serial.write(packet)
+            self._serial.flush()
+
+    def move_servo(self, servo_id: int, angle_deg: float, duration_ms: int = 1000):
+        """
+        Move a single servo to angle_deg (0-240) over duration_ms milliseconds.
+        Converts degrees to servo units (0-1000) internally.
+        """
+        pos = max(0, min(1000, int(angle_deg * 1000 / 240)))
+        duration_ms = max(0, min(30000, int(duration_ms)))
+        params = struct.pack('<HH', pos, duration_ms)
+        length = len(params) + 3
+        chk = _checksum(servo_id, length, CMD_SERVO_MOVE, params)
+        packet = SERVO_HEADER + bytes([servo_id, length, CMD_SERVO_MOVE]) + params + bytes([chk])
+        self._send(packet)
+        logger.debug("move_servo S%d → %d units (%g°) in %dms",
+                     servo_id, pos, angle_deg, duration_ms)
+
+    def move_all(self, positions_deg: Dict[int, float], duration_ms: int = 1000):
+        """
+        Move multiple servos simultaneously.
+        positions_deg: {servo_id: angle_degrees}
+        """
+        for sid, deg in positions_deg.items():
+            self.move_servo(int(sid), float(deg), duration_ms)
+
+    def set_positions(self, positions_units: Dict[int, int], duration_ms: int = 1000):
+        """
+        Move multiple servos using servo units (0-1000) directly.
+        positions_units: {servo_id: servo_unit}
+        """
+        for sid, val in positions_units.items():
+            angle_deg = int(val) * 240 / 1000
+            self.move_servo(int(sid), angle_deg, duration_ms)
+
+    def home(self, duration_ms: int = 1200):
+        """Move to calibrated home position."""
+        self.set_positions(NAMED_POSITIONS["home"], duration_ms)
+
+    def grip(self, close: bool, duration_ms: int = 600):
+        """Open or close gripper (S1)."""
+        pos = NAMED_POSITIONS["grip_close"] if close else NAMED_POSITIONS["grip_open"]
+        self.set_positions(pos, duration_ms)

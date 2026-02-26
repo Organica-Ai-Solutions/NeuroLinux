@@ -72,14 +72,16 @@ BASE_LEFT     = 100   # far left / bin side
 BASE_CENTER   = 350   # centered facing forward
 BASE_RIGHT    = 800   # far right
 
-# Safe servo unit ranges (min, max) — stays within mechanical limits
+# Safe servo unit ranges (min, max) — set to allow all calibrated positions.
+# Expanded from conservative defaults to match physically-tested touch poses
+# in servo_calibration_result.json (wave_up: S2=834, S3=154; reach_right: S1=859).
 SERVO_UNIT_LIMITS = {
-    1: (100, 650),   # Gripper
-    2: (200, 800),   # Shoulder
-    3: (400, 900),   # Elbow
-    4: (100, 600),   # Wrist Yaw
-    5: (50,  850),   # Wrist Pitch
-    6: (100, 900),   # Base Rotation
+    1: (100, 900),   # Gripper    (100=open, 550=grip, 900=max)
+    2: (150, 900),   # Shoulder   (wave_up=834, pick_table=258)
+    3: (100, 900),   # Elbow      (wave_up=154, pick_table=733)
+    4: (100, 900),   # Wrist Yaw  (place_bin=380)
+    5: (50,  900),   # Wrist Pitch(wave_up=225, pick_table=850)
+    6: (100, 900),   # Base Rotation (place_bin=240)
 }
 
 # Degree limits derived from unit limits
