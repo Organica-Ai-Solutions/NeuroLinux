@@ -2,31 +2,34 @@
 """
 Hiwonder xArm HID Driver
 ========================
-Controls the Hiwonder xArm 1S/1.6/2S via USB HID interface.
+Controls the Hiwonder xArm 1S / 1.6 via USB HID interface.
 
-Hardware: Hiwonder xArm, VID:0483 PID:5750, /dev/hidraw*
+Hardware: Hiwonder xArm, VID:0x0483, PID:0x5750, /dev/hidraw*
 Protocol: LX-16A serial bus servo protocol over 64-byte USB HID reports
 
-Servo mapping (xArm 1.6 / 6DOF):
-  ID 1 = Base Rotate       (0-240°, center=120°)
-  ID 2 = Shoulder           (0-240°, center=120°)
-  ID 3 = Elbow              (0-240°, center=120°)
-  ID 4 = Wrist Pitch        (0-240°, center=120°)
-  ID 5 = Wrist Roll         (0-240°, center=120°)
-  ID 6 = Gripper            (0-240°, 0°=closed, 120°=open)
+Servo mapping — CONFIRMED BY PHYSICAL TESTING on Hiwonder xArm 1S:
+  ID 1 = Gripper        servo units: 100=open, 500=neutral, 550=closed-on-object
+  ID 2 = Shoulder       low value=lean-forward, high value=upright
+  ID 3 = Elbow          low value=extended, high value=folded
+  ID 4 = Wrist Yaw      500=center
+  ID 5 = Wrist Pitch    low=tilt-up, high=tilt-down
+  ID 6 = Base Rotation  100=far-left/bin, 350=center, 800=far-right
 
-Position encoding: 0-1000 raw = 0-240° physical
-  angle_deg -> raw_pos = int(angle_deg * 1000 / 240)
-  raw_pos  -> angle_deg = raw_pos * 240 / 1000
+Position encoding (two representations, both used in this codebase):
+  Servo units (0-1000):  native HID protocol value, used by set_position()
+  Degrees (0-240):       human-readable, used by move()
+  Conversion:
+    angle_deg  = servo_units * 240 / 1000
+    servo_units = int(angle_deg * 1000 / 240)
 
-LX-16A Commands:
-  0x01  SERVO_MOVE_TIME_WRITE    [id, 7, 0x01, pos_l, pos_h, t_l, t_h, ck]
-  0x09  SERVO_MOVE_STOP          [id, 3, 0x09, ck]
-  0x1C  SERVO_POS_READ           [id, 3, 0x1C, ck]  (needs read response)
-  0x1A  SERVO_VOLT_READ          [id, 3, 0x1A, ck]
-  0x1B  SERVO_TEMP_READ          [id, 3, 0x1B, ck]
-  0x1F  SERVO_LOAD_UNLOAD        [id, 4, 0x1F, enable, ck]  1=enabled
-  0x20  SERVO_MOVE_ALL_TIME      [0xFE, len, 0x20, count, (id, pl, ph)×n, tl, th, ck]
+LX-16A Commands used:
+  0x01  SERVO_MOVE_TIME_WRITE  [id, 7, 0x01, pos_l, pos_h, t_l, t_h, ck]
+  0x09  SERVO_MOVE_STOP        [id, 3, 0x09, ck]
+  0x1C  SERVO_POS_READ         [id, 3, 0x1C, ck]  → response: [0x55,0x55,id,5,0x1C,pl,ph,ck]
+  0x1A  SERVO_VOLT_READ        [id, 3, 0x1A, ck]
+  0x1B  SERVO_TEMP_READ        [id, 3, 0x1B, ck]
+  0x1F  SERVO_LOAD_UNLOAD      [id, 4, 0x1F, enable, ck]  1=torque-on, 0=torque-off
+  0x20  SERVO_MOVE_ALL_TIME    [0xFE, len, 0x20, count, (id,pl,ph)×n, tl, th, ck]
 
 Copyright 2026 Organica AI Solutions - Apache License 2.0
 """
@@ -52,14 +55,36 @@ CMD_TORQUE       = 0x1F
 CMD_MOVE_ALL     = 0x20
 BROADCAST_ID     = 0xFE
 
-# Safe home position (degrees) for each servo 1-6
-HOME_ANGLES = [0, 0, 0, 0, 0, 0]
+# Home position in SERVO UNITS (0-1000) — physically calibrated neutral pose
+# S1(Gripper)=500 neutral, S2-S4=500 center, S5=400 wrist-up, S6=350 center
+HOME_UNITS = {1: 500, 2: 500, 3: 400, 4: 500, 5: 400, 6: 350}
+HOME_ANGLES = [u * 240 / 1000 for u in [HOME_UNITS[i] for i in range(1, 7)]]  # degrees
 
-# Servo angle limits (min, max degrees)
-SERVO_LIMITS = {
-    1: (0, 240), 2: (0, 240), 3: (0, 240),
-    4: (0, 240), 5: (0, 240), 6: (0, 240),
+# Gripper servo ID and unit values (confirmed by physical testing)
+GRIPPER_ID    = 1
+GRIPPER_OPEN  = 100   # fully open
+GRIPPER_CLOSE = 550   # closed on a typical object
+GRIPPER_NEUTRAL = 500 # neutral / no-load
+
+# Base rotation servo ID and positions
+BASE_ID       = 6
+BASE_LEFT     = 100   # far left / bin side
+BASE_CENTER   = 350   # centered facing forward
+BASE_RIGHT    = 800   # far right
+
+# Safe servo unit ranges (min, max) — stays within mechanical limits
+SERVO_UNIT_LIMITS = {
+    1: (100, 650),   # Gripper
+    2: (200, 800),   # Shoulder
+    3: (400, 900),   # Elbow
+    4: (100, 600),   # Wrist Yaw
+    5: (50,  850),   # Wrist Pitch
+    6: (100, 900),   # Base Rotation
 }
+
+# Degree limits derived from unit limits
+SERVO_LIMITS = {k: (v[0]*240//1000, v[1]*240//1000)
+                for k, v in SERVO_UNIT_LIMITS.items()}
 
 
 def _find_xarm_hidraw() -> Optional[str]:
@@ -200,16 +225,24 @@ class XArmHID:
         log.debug("TX [%s] %s", self._dev, packet.hex())
         return _hid_write(self._fd, packet)
 
-    def move(self, servo_id: int, angle_deg: float, time_ms: int = 500) -> bool:
-        """Move servo to angle (0-240 degrees) over time_ms milliseconds."""
-        # Clamp to limits
-        lo, hi = SERVO_LIMITS.get(servo_id, (0, 240))
-        angle_deg = max(lo, min(hi, angle_deg))
-        pos = int(angle_deg * 1000 / 240)
-        pos = max(0, min(1000, pos))
+    def set_position(self, servo_id: int, pos: int, time_ms: int = 500) -> bool:
+        """
+        Move servo using SERVO UNITS (0-1000).  Primary control method.
+        This is the canonical method used by the NIS Protocol calibration system.
+        pos: 0-1000 servo units (center=500 for rotation servos)
+        """
+        lo, hi = SERVO_UNIT_LIMITS.get(servo_id, (0, 1000))
+        pos = max(lo, min(hi, int(pos)))
         return self._write(servo_id, CMD_MOVE_SERVO,
                            pos & 0xFF, (pos >> 8) & 0xFF,
                            time_ms & 0xFF, (time_ms >> 8) & 0xFF)
+
+    def move(self, servo_id: int, angle_deg: float, time_ms: int = 500) -> bool:
+        """Move servo using DEGREES (0-240). Convenience wrapper around set_position."""
+        lo, hi = SERVO_LIMITS.get(servo_id, (0, 240))
+        angle_deg = max(lo, min(hi, float(angle_deg)))
+        pos = int(angle_deg * 1000 / 240)
+        return self.set_position(servo_id, pos, time_ms)
 
     def move_all(self, angles: Dict[int, float], time_ms: int = 500) -> bool:
         """Move multiple servos simultaneously.
@@ -240,75 +273,151 @@ class XArmHID:
         return self._write(servo_id, CMD_STOP_SERVO)
 
     def torque(self, servo_id: int, enable: bool) -> bool:
-        """Enable or disable servo torque (holding force)."""
+        """Enable or disable servo torque on a single servo."""
         return self._write(servo_id, CMD_TORQUE, 1 if enable else 0)
 
-    def read_pos(self, servo_id: int) -> Optional[float]:
-        """Read servo position, returns degrees or None."""
+    def torque_off(self, servo_ids: tuple = (1, 2, 3, 4, 5, 6)) -> bool:
+        """Release torque on servos (compliant / training mode)."""
+        ok = True
+        for sid in servo_ids:
+            ok = self.torque(sid, False) and ok
+        log.info("xArm torque OFF for servos %s", servo_ids)
+        return ok
+
+    def torque_on(self, servo_ids: tuple = (1, 2, 3, 4, 5, 6)) -> bool:
+        """Re-engage torque on servos."""
+        ok = True
+        for sid in servo_ids:
+            ok = self.torque(sid, True) and ok
+        log.info("xArm torque ON for servos %s", servo_ids)
+        return ok
+
+    def read_pos(self, servo_id: int) -> Optional[int]:
+        """
+        Read servo position. Returns SERVO UNITS (0-1000) or None on failure.
+        Note: readback can take up to 450 ms — do not call in a motion loop.
+        """
         if not self._connected or self._fd is None:
             return None
         self._write(servo_id, CMD_READ_POS)
         time.sleep(0.05)
-        data = _hid_read(self._fd, timeout_s=0.2)
+        data = _hid_read(self._fd, timeout_s=0.5)
         if not data or len(data) < 8:
             return None
         # Response: [0x55, 0x55, id, 5, 0x1C, pos_l, pos_h, ck]
-        if data[0] == 0x55 and data[1] == 0x55 and data[2] == servo_id and data[4] == CMD_READ_POS:
-            pos = data[5] | (data[6] << 8)
-            return pos * 240 / 1000
+        if (data[0] == 0x55 and data[1] == 0x55
+                and data[2] == servo_id and data[4] == CMD_READ_POS):
+            return data[5] | (data[6] << 8)
         return None
 
-    def home(self, time_ms: int = 1000) -> bool:
-        """Move all servos to home position."""
-        log.info("xArm -> HOME")
-        return self.move_all({i+1: a for i, a in enumerate(HOME_ANGLES)}, time_ms)
+    def get_positions(self) -> Dict[int, Optional[int]]:
+        """
+        Read current positions of all 6 servos.
+        Returns {servo_id: servo_unit_0_to_1000}.
+        Slow (~300-450 ms total) — use for calibration only.
+        """
+        return {i: self.read_pos(i) for i in range(1, 7)}
+
+    def read_all_positions(self) -> Dict[int, Optional[int]]:
+        """Alias for get_positions() — backwards compatibility."""
+        return self.get_positions()
+
+    def home(self, time_ms: int = 1200) -> bool:
+        """Move all servos to calibrated home position (servo units)."""
+        log.info("xArm -> HOME %s", HOME_UNITS)
+        return self.set_positions(HOME_UNITS, time_ms)
+
+    def set_positions(self, positions: Dict[int, int], time_ms: int = 800) -> bool:
+        """
+        Move multiple servos simultaneously using SERVO UNITS (0-1000).
+        positions: {servo_id: servo_unit}
+        This is the primary multi-servo control used by the calibration system.
+        """
+        count = len(positions)
+        if count == 0:
+            return True
+        params_list = []
+        for sid, val in positions.items():
+            lo, hi = SERVO_UNIT_LIMITS.get(int(sid), (0, 1000))
+            val = max(lo, min(hi, int(val)))
+            params_list += [int(sid), val & 0xFF, (val >> 8) & 0xFF]
+        params = bytes([count] + params_list +
+                       [time_ms & 0xFF, (time_ms >> 8) & 0xFF])
+        length = len(params) + 3
+        body = bytes([BROADCAST_ID, length, CMD_MOVE_ALL]) + params
+        header = bytes([0x55, 0x55])
+        ck = _lx16a_checksum(header + body)
+        packet = header + body + bytes([ck])
+        return _hid_write(self._fd, packet + bytes(max(0, HID_REPORT_SIZE - len(packet))))
+
+    def move_all(self, angles: Dict[int, float], time_ms: int = 500) -> bool:
+        """
+        Move multiple servos using DEGREES (0-240).
+        Converts to servo units then calls set_positions().
+        """
+        positions = {}
+        for sid, ang in angles.items():
+            lo, hi = SERVO_LIMITS.get(int(sid), (0, 240))
+            ang = max(lo, min(hi, float(ang)))
+            positions[int(sid)] = max(0, min(1000, int(ang * 1000 / 240)))
+        return self.set_positions(positions, time_ms)
 
     def grip(self, close: bool, time_ms: int = 600) -> bool:
-        """Control gripper. close=True grabs, close=False releases."""
-        angle = 0 if close else 120
-        log.info("Gripper -> %s", "CLOSE" if close else "OPEN")
-        return self.move(6, angle, time_ms)
+        """
+        Control gripper (S1).
+        close=True  → S1 = GRIPPER_CLOSE (550) — grab object
+        close=False → S1 = GRIPPER_OPEN  (100) — release
+        """
+        val = GRIPPER_CLOSE if close else GRIPPER_OPEN
+        log.info("Gripper S1 -> %s (%d)", "CLOSE" if close else "OPEN", val)
+        return self.set_position(GRIPPER_ID, val, time_ms)
 
     def wave(self) -> bool:
-        """Wave hello animation."""
+        """Wave hello using base rotation (S6)."""
         log.info("xArm -> WAVE")
-        sequence = [
-            ({1: 0, 2: 90, 3: 90, 4: 90, 5: 0, 6: 60}, 800),   # reach up
-            ({2: 60}, 400),                                         # wave down
-            ({2: 120}, 400),                                        # wave up
-            ({2: 60}, 400),                                         # wave down
-            ({2: 120}, 400),                                        # wave up
-            ({1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}, 800),         # home
+        # Wave using base rotation (S6) — confirmed correct servo for our arm
+        seq = [
+            ({6: BASE_CENTER - 150}, 400),   # rotate left
+            ({6: BASE_CENTER + 150}, 400),   # rotate right
+            ({6: BASE_CENTER - 150}, 400),   # rotate left
+            ({6: BASE_CENTER + 150}, 400),   # rotate right
+            (HOME_UNITS, 800),               # return home
         ]
-        for angles, t in sequence:
-            self.move_all(angles, t)
+        for positions, t in seq:
+            self.set_positions(positions, t)
             time.sleep(t / 1000 + 0.1)
         return True
 
     def pick_sequence(self) -> bool:
-        """Basic pick-and-place ready position."""
-        log.info("xArm -> PICK position")
-        positions = [
-            ({1: 0, 2: 60, 3: 90, 4: 60, 5: 0, 6: 120}, 1000),  # reach forward, gripper open
-            ({3: 45}, 600),                                          # lower
-            ({6: 0}, 500),                                           # close gripper
-            ({2: 90, 3: 90}, 800),                                   # lift
+        """
+        Full pick-and-place in servo units. Uses calibrated positions.
+        For the full 9-step pipeline with gripper see /arm/pick_and_place on the Pi.
+        """
+        log.info("xArm -> PICK sequence (servo units)")
+        sequence = [
+            ({1: 500, 2: 500, 3: 400, 4: 500, 5: 400, 6: 350}, 1000),  # home
+            ({1: 500, 2: 625, 3: 485, 4: 500, 5: 335, 6: 500},  800),  # inspect
+            ({1: GRIPPER_OPEN},                                   500),  # open gripper
+            ({1: 500, 2: 258, 3: 733, 4: 500, 5: 850, 6: 500},  900),  # pick_table
+            ({1: GRIPPER_CLOSE},                                  500),  # close gripper
+            ({1: 550, 2: 625, 3: 485, 4: 500, 5: 335, 6: 500},  900),  # lift_grip
+            ({1: 550, 2: 370, 3: 720, 4: 380, 5: 680, 6: 240},  900),  # place_bin
+            ({1: GRIPPER_OPEN},                                   500),  # release
+            (HOME_UNITS,                                          1000), # home
         ]
-        for angles, t in positions:
-            self.move_all(angles, t)
+        for positions, t in sequence:
+            self.set_positions(positions, t)
             time.sleep(t / 1000 + 0.15)
         return True
-
-    def read_all_positions(self) -> Dict[int, Optional[float]]:
-        """Read positions of all 6 servos."""
-        return {i: self.read_pos(i) for i in range(1, 7)}
 
     def status(self) -> dict:
         """Return arm status dict."""
         return {
             "connected": self._connected,
             "device": self._dev,
-            "positions": self.read_all_positions() if self._connected else {},
+            "positions": self.get_positions() if self._connected else {},
+            "home_units": HOME_UNITS,
+            "gripper": {"open": GRIPPER_OPEN, "close": GRIPPER_CLOSE},
         }
 
 
@@ -325,7 +434,26 @@ def get_arm() -> Optional[XArmHID]:
     return _arm
 
 
+def arm_set_position(servo_id: int, value: int, time_ms: int = 500) -> Tuple[bool, str]:
+    """Move single servo by servo units (0-1000)."""
+    arm = get_arm()
+    if not arm:
+        return False, "xArm not found"
+    ok = arm.set_position(servo_id, value, time_ms)
+    return ok, arm.device if ok else "set_position failed"
+
+
+def arm_set_positions(positions: Dict[int, int], time_ms: int = 500) -> Tuple[bool, str]:
+    """Move multiple servos by servo units simultaneously."""
+    arm = get_arm()
+    if not arm:
+        return False, "xArm not found"
+    ok = arm.set_positions(positions, time_ms)
+    return ok, arm.device if ok else "set_positions failed"
+
+
 def arm_move(servo_id: int, angle_deg: float, time_ms: int = 500) -> Tuple[bool, str]:
+    """Move single servo by degrees (0-240)."""
     arm = get_arm()
     if not arm:
         return False, "xArm not found (check USB connection)"
@@ -334,6 +462,7 @@ def arm_move(servo_id: int, angle_deg: float, time_ms: int = 500) -> Tuple[bool,
 
 
 def arm_move_all(angles: Dict[int, float], time_ms: int = 500) -> Tuple[bool, str]:
+    """Move multiple servos by degrees."""
     arm = get_arm()
     if not arm:
         return False, "xArm not found"
