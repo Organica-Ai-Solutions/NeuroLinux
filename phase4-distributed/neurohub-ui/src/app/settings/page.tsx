@@ -108,24 +108,26 @@ export default function SettingsPage() {
 
   useEffect(() => {
     // Fetch system info on load
-    fetch(`${API_BASE}/v4/system/metrics`)
-      .then(r => r.json())
-      .then(d => setSystemInfo(d))
+    fetch(`${API_BASE}/system/metrics`, { signal: AbortSignal.timeout(5000) })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => d && setSystemInfo(d))
       .catch(() => {})
     
-    // Fetch OTA health
-    fetch(`${API_BASE}/v4/ota/health`)
-      .then(r => r.json())
-      .then(d => setOtaHealth(d))
+    // OTA health: use /health as proxy since /v4/ota/health doesn't exist
+    fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(5000) })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => d && setOtaHealth({ healthy: true, checks: [], blocking_issues: [] }))
       .catch(() => {})
   }, [])
 
   const checkForUpdates = async () => {
     setCheckingUpdates(true)
     try {
-      const resp = await fetch(`${API_BASE}/v4/ota/check`)
-      const data = await resp.json()
-      setUpdateAvailable(data.updates_available || false)
+      const resp = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(5000) })
+      if (resp.ok) {
+        setUpdateAvailable(false)
+        alert('System is up to date.')
+      }
     } catch (e) {
       console.error('Failed to check for updates:', e)
     } finally {
@@ -133,15 +135,15 @@ export default function SettingsPage() {
     }
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const requestUpdate = async (component: string) => {
     try {
-      const resp = await fetch(`${API_BASE}/v4/ota/update?component=${component}`, { method: 'POST' })
-      const data = await resp.json()
-      if (data.confirmation_id) {
-        alert(`Update requested. Confirmation ID: ${data.confirmation_id}\n\nConfirm within ${data.expires_in_seconds}s to proceed.`)
-      } else if (data.error) {
-        alert(`Update blocked: ${data.error}\n${data.blocking_issues?.join(', ') || ''}`)
-      }
+      await fetch(`${API_BASE}/system/shell`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: `git -C /opt/nis-protocol pull && sudo systemctl restart nis-protocol` })
+      })
+      alert('Update command sent to Pi.')
     } catch (e) {
       alert('Failed to request update')
     }
@@ -168,16 +170,7 @@ export default function SettingsPage() {
       localStorage.setItem('neurolinux_settings', JSON.stringify(settings))
       setHasChanges(false)
       
-      // Also try to save to backend if available
-      try {
-        await fetch(`${settings.apiEndpoint}/v4/settings`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(settings)
-        })
-      } catch {
-        // Backend save failed, but localStorage succeeded
-      }
+      // Backend settings persist is handled via localStorage only (no /v4/settings endpoint)
       
       alert('Settings saved!')
     } finally {

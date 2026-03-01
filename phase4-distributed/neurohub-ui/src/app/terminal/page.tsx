@@ -45,19 +45,17 @@ export default function TerminalPage() {
     }
   }, [history])
 
-  // Fetch audit log
-  useEffect(() => {
-    const fetchAudit = async () => {
-      try {
-        const resp = await fetch(`${getNisBase()}/routes?limit=1`)
-        const data = await resp.json()
-        setAuditLog([])
-      } catch (e) {
-        console.error('Failed to fetch audit log:', e)
-      }
-    }
-    fetchAudit()
-  }, [])
+  // Populate audit log from executed commands
+  const addAuditEntry = (cmd: string, success: boolean) => {
+    setAuditLog(prev => [{
+      id: Date.now().toString(),
+      timestamp: new Date().toISOString(),
+      command: cmd,
+      action: cmd.split(' ')[0],
+      safety_level: ['sudo','rm','kill','shutdown'].some(d => cmd.includes(d)) ? 'critical' : 'safe',
+      success
+    }, ...prev.slice(0, 49)])
+  }
 
   // Handle up/down arrow for command history
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -106,14 +104,14 @@ export default function TerminalPage() {
       
       // Parse the response
       const output = data.response || data.error || JSON.stringify(data)
-      
-      // Split multi-line output
+      addAuditEntry(cmd, true)
       const lines = output.split('\n')
       setHistory(prev => [
         ...prev,
         ...lines.map((line: string) => ({ type: 'output', text: line }))
       ])
     } catch (error) {
+      addAuditEntry(cmd, false)
       setHistory(prev => [...prev, { type: 'error', text: `Error: ${error}` }])
     } finally {
       setLoading(false)

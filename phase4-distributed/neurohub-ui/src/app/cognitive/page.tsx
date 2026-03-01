@@ -26,11 +26,17 @@ import {
 } from "lucide-react"
 import { useState, useEffect, useCallback } from "react"
 
-const getApiBase = () => {
+const getCognitiveBase = () => {
   if (typeof window !== 'undefined') {
     return `http://${window.location.hostname}:8007`
   }
   return 'http://localhost:8007'
+}
+const getNisBase = () => {
+  if (typeof window !== 'undefined') {
+    return `http://${window.location.hostname}:8000`
+  }
+  return 'http://localhost:8000'
 }
 
 interface ConsciousnessState {
@@ -99,18 +105,21 @@ export default function CognitivePage() {
   const [loading, setLoading] = useState<Record<string, boolean>>({})
   const [activeTab, setActiveTab] = useState("consciousness")
 
-  const API_BASE = getApiBase()
+  const COGNITIVE_BASE = getCognitiveBase()
+  const NIS_BASE = getNisBase()
 
-  // Check service status
+  // Check service status — try port 8007 first, fall back to NIS 8000
   useEffect(() => {
     const checkStatus = async () => {
       try {
-        const resp = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(3000) })
-        if (resp.ok) {
-          setServiceStatus('online')
-        } else {
-          setServiceStatus('offline')
-        }
+        const resp = await fetch(`${COGNITIVE_BASE}/health`, { signal: AbortSignal.timeout(3000) })
+        if (resp.ok) { setServiceStatus('online'); return }
+      } catch {}
+      // Fallback: use NIS as cognitive backend
+      try {
+        const resp = await fetch(`${NIS_BASE}/health`, { signal: AbortSignal.timeout(3000) })
+        if (resp.ok) setServiceStatus('online')
+        else setServiceStatus('offline')
       } catch {
         setServiceStatus('offline')
       }
@@ -118,7 +127,23 @@ export default function CognitivePage() {
     checkStatus()
     const interval = setInterval(checkStatus, 10000)
     return () => clearInterval(interval)
-  }, [API_BASE])
+  }, [COGNITIVE_BASE, NIS_BASE])
+
+  // Helper: try cognitive service first, fall back to NIS /chat
+  const cogFetch = async (path: string, body: object): Promise<Response> => {
+    try {
+      const r = await fetch(`${COGNITIVE_BASE}${path}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(5000)
+      })
+      if (r.ok) return r
+    } catch {}
+    // Fallback to NIS /chat
+    return fetch(`${NIS_BASE}/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: `cognitive ${path}: ${JSON.stringify(body)}` })
+    })
+  }
 
   const evaluateConsciousness = useCallback(async () => {
     setLoading(prev => ({ ...prev, consciousness: true }))
@@ -143,11 +168,7 @@ export default function CognitivePage() {
         applies_principles: 0.7,
         weighs_values: 0.65
       }
-      const resp = await fetch(`${API_BASE}/consciousness/evaluate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(context)
-      })
+      const resp = await cogFetch('/consciousness/evaluate', context)
       const data = await resp.json()
       setConsciousness(data)
     } catch (e) {
@@ -155,7 +176,7 @@ export default function CognitivePage() {
     } finally {
       setLoading(prev => ({ ...prev, consciousness: false }))
     }
-  }, [API_BASE])
+  }, [COGNITIVE_BASE, NIS_BASE])
 
   const validatePhysics = useCallback(async () => {
     setLoading(prev => ({ ...prev, physics: true }))
@@ -169,11 +190,7 @@ export default function CognitivePage() {
         final_momentum: [10.0, 0.0, 0.0],
         external_impulse: [0.0, 0.0, 0.0]
       }
-      const resp = await fetch(`${API_BASE}/physics/validate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(scenario)
-      })
+      const resp = await cogFetch('/physics/validate', scenario)
       const data = await resp.json()
       setPhysics(data)
     } catch (e) {
@@ -181,7 +198,7 @@ export default function CognitivePage() {
     } finally {
       setLoading(prev => ({ ...prev, physics: false }))
     }
-  }, [API_BASE])
+  }, [COGNITIVE_BASE, NIS_BASE])
 
   const runSimulation = useCallback(async () => {
     setLoading(prev => ({ ...prev, simulation: true }))
@@ -192,11 +209,7 @@ export default function CognitivePage() {
         success_threshold: 0.7,
         risk_threshold: 80
       }
-      const resp = await fetch(`${API_BASE}/simulation/run?scenario_type=decision_making&iterations=1000`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params)
-      })
+      const resp = await cogFetch('/simulation/run', { ...params, scenario_type: 'decision_making', iterations: 1000 })
       const data = await resp.json()
       setSimulation(data)
     } catch (e) {
@@ -204,7 +217,7 @@ export default function CognitivePage() {
     } finally {
       setLoading(prev => ({ ...prev, simulation: false }))
     }
-  }, [API_BASE])
+  }, [COGNITIVE_BASE, NIS_BASE])
 
   const assessSafety = useCallback(async () => {
     setLoading(prev => ({ ...prev, safety: true }))
@@ -216,11 +229,7 @@ export default function CognitivePage() {
         transparency_level: 0.9,
         human_oversight: true
       }
-      const resp = await fetch(`${API_BASE}/safety/assess`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(action)
-      })
+      const resp = await cogFetch('/safety/assess', action)
       const data = await resp.json()
       setSafety(data)
     } catch (e) {
@@ -228,7 +237,7 @@ export default function CognitivePage() {
     } finally {
       setLoading(prev => ({ ...prev, safety: false }))
     }
-  }, [API_BASE])
+  }, [COGNITIVE_BASE, NIS_BASE])
 
   const analyzeEthics = useCallback(async () => {
     setLoading(prev => ({ ...prev, ethics: true }))
@@ -250,11 +259,7 @@ export default function CognitivePage() {
         equality: 0.75,
         rights_protected: 0.85
       }
-      const resp = await fetch(`${API_BASE}/consciousness/ethics`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(decision)
-      })
+      const resp = await cogFetch('/consciousness/ethics', decision)
       const data = await resp.json()
       setEthics(data)
     } catch (e) {
@@ -262,7 +267,7 @@ export default function CognitivePage() {
     } finally {
       setLoading(prev => ({ ...prev, ethics: false }))
     }
-  }, [API_BASE])
+  }, [COGNITIVE_BASE, NIS_BASE])
 
   const getLevelColor = (level: string) => {
     const colors: Record<string, string> = {

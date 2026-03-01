@@ -64,26 +64,27 @@ export default function SafetyPage() {
     return () => clearInterval(interval)
   }, [])
 
-  // Send heartbeat to backend
+  // Send heartbeat to backend via /chat
   useEffect(() => {
     const sendHeartbeat = async () => {
       try {
-        await fetch(`${API_BASE_URL}/health`, { method: "POST" })
+        await fetch(`${API_BASE_URL}/health`)
       } catch (e) {
         console.error("Heartbeat error:", e)
       }
     }
 
-    const interval = setInterval(sendHeartbeat, 2000)
+    const interval = setInterval(sendHeartbeat, 5000)
     return () => clearInterval(interval)
   }, [])
 
   const triggerEmergencyStop = async (reason?: string) => {
     setSafety(prev => ({ ...prev, emergencyStopActive: true }))
-    
     try {
-      await fetch(`${API_BASE_URL}/chat?message=emergency%20stop`, {
-        method: "POST"
+      await fetch(`${API_BASE_URL}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: `emergency stop${reason ? ': ' + reason : ''}` })
       })
     } catch (e) {
       console.error("Emergency stop failed:", e)
@@ -92,7 +93,7 @@ export default function SafetyPage() {
 
   const resetEmergencyStop = async () => {
     try {
-      await fetch(`${API_BASE_URL}/health`, { method: "POST" })
+      await fetch(`${API_BASE_URL}/health`)
       setSafety(prev => ({ ...prev, emergencyStopActive: false }))
     } catch (e) {
       console.error("Reset error:", e)

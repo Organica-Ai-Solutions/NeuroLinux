@@ -78,8 +78,10 @@ export default function FleetPage() {
 
   const sendCommandToDevice = async (device: Device, cmd: string) => {
     try {
-      const res = await fetch(`http://${device.ip}:${device.port}/v4/agentic/command?message=${encodeURIComponent(cmd)}`, {
-        method: "POST"
+      const res = await fetch(`http://${device.ip}:8000/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: cmd })
       })
       const data = await res.json()
       alert(`Response from ${device.name}: ${data.response || JSON.stringify(data)}`)

@@ -83,13 +83,13 @@ export const getApiForEndpoint = (endpoint: string): string => {
   return API_CONFIG.HARDWARE_API;
 };
 
-// Legacy support - default API base (hardware)
-export const getApiBase = () => API_CONFIG.HARDWARE_API;
+// Legacy support - default API base (NIS Protocol on 8000)
+export const getApiBase = () => API_CONFIG.AI_API;
 
 // AI API base
 export const getAiApiBase = () => API_CONFIG.AI_API;
 
-// Export API_BASE_URL for backward compatibility
-export const API_BASE_URL = API_CONFIG.HARDWARE_API;
+// Export API_BASE_URL for backward compatibility — points to NIS Protocol (8000)
+export const API_BASE_URL = API_CONFIG.AI_API;
 
 export default API_CONFIG;

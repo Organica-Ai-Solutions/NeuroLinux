@@ -76,42 +76,46 @@ export default function SensorsPage() {
     // Fetch real sensor data from backend
     const fetchSensors = async () => {
       try {
-        const [imuRes, gpsRes, distRes, batRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/system/metrics`).catch(() => null),
-          fetch(`${API_BASE_URL}/system/metrics`).catch(() => null),
-          fetch(`${API_BASE_URL}/system/metrics`).catch(() => null),
-          fetch(`${API_BASE_URL}/system/metrics`).catch(() => null)
-        ])
-        
-        const imu = imuRes ? await imuRes.json() : null
-        const gps = gpsRes ? await gpsRes.json() : null
-        const dist = distRes ? await distRes.json() : null
-        const bat = batRes ? await batRes.json() : null
-        
-        setSensors(prev => ({
-          imu: imu ? {
-            accel: imu.accel,
-            gyro: imu.gyro,
-            mag: prev.imu.mag,
-            temperature: imu.temperature
-          } : prev.imu,
-          gps: gps ? {
-            latitude: gps.latitude,
-            longitude: gps.longitude,
-            altitude: gps.altitude,
-            speed: gps.speed || 0,
-            satellites: gps.satellites,
-            fix: gps.fix
-          } : prev.gps,
-          distance: dist?.distances || prev.distance,
-          battery: bat ? {
-            voltage: bat.voltage,
-            current: bat.current,
-            percentage: bat.percentage,
-            charging: bat.charging
-          } : prev.battery
-        }))
-        setConnected(true)
+        // Try /sensors endpoint first (returns Pi onboard data)
+        const sensorsResp = await fetch(`${API_BASE_URL}/sensors`, {
+          signal: AbortSignal.timeout(5000)
+        }).catch(() => null)
+
+        if (sensorsResp?.ok) {
+          const d = await sensorsResp.json()
+          setSensors(prev => ({
+            imu: {
+              accel: d.accel ?? prev.imu.accel,
+              gyro: d.gyro ?? prev.imu.gyro,
+              mag: d.mag ?? prev.imu.mag,
+              temperature: d.cpu_temp ?? d.temperature ?? prev.imu.temperature,
+            },
+            gps: d.gps ?? prev.gps,
+            distance: d.distances ?? prev.distance,
+            battery: d.battery ?? prev.battery,
+          }))
+          setConnected(true)
+          return
+        }
+
+        // Fallback: /system/metrics for at least temperature
+        const metricsResp = await fetch(`${API_BASE_URL}/system/metrics`, {
+          signal: AbortSignal.timeout(5000)
+        }).catch(() => null)
+
+        if (metricsResp?.ok) {
+          const m = await metricsResp.json()
+          setSensors(prev => ({
+            ...prev,
+            imu: {
+              ...prev.imu,
+              temperature: m.temperature ?? m.cpu_temp ?? prev.imu.temperature,
+            },
+          }))
+          setConnected(true)
+        } else {
+          setConnected(false)
+        }
       } catch (e) {
         console.error("Sensor fetch error:", e)
         setConnected(false)

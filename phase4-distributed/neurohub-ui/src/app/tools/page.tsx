@@ -57,15 +57,28 @@ export default function ToolsPage() {
     fetchTools()
   }, [])
 
+  const STATIC_TOOLS: Tool[] = [
+    { name: 'shell_execute', description: 'Run a shell command on the Pi', parameters: { command: 'string' } },
+    { name: 'system_info',   description: 'Get Pi system information',       parameters: {} },
+    { name: 'process_list',  description: 'List running processes',           parameters: {} },
+    { name: 'file_read',     description: 'Read a file from the Pi',          parameters: { path: 'string' } },
+  ]
+
   const fetchTools = async () => {
     try {
       const API_BASE = getApiBase()
-      const resp = await fetch(`${API_BASE}/mcp/tools`)
-      const data = await resp.json()
-      setTools(data.tools || [])
-      setMcpStatus('online')
+      const resp = await fetch(`${API_BASE}/mcp/tools`, { signal: AbortSignal.timeout(4000) })
+      if (resp.ok) {
+        const data = await resp.json()
+        setTools(data.tools || STATIC_TOOLS)
+        setMcpStatus('online')
+      } else {
+        setTools(STATIC_TOOLS)
+        setMcpStatus('offline')
+      }
     } catch (e) {
       console.error('Failed to fetch tools:', e)
+      setTools(STATIC_TOOLS)
       setMcpStatus('offline')
     } finally {
       setLoading(false)
@@ -78,17 +91,38 @@ export default function ToolsPage() {
     
     try {
       const API_BASE = getApiBase()
-      let url = `${API_BASE}/mcp/invoke?tool=${toolName}`
-      
-      if (toolName === 'shell_execute' && command) {
-        url += `&command=${encodeURIComponent(command)}`
-      } else if (toolName === 'file_read' && path) {
-        url += `&path=${encodeURIComponent(path)}`
+
+      // Try MCP invoke first, fall back to NIS system/shell
+      let resp: Response | null = null
+      let data: Record<string, unknown> = {}
+
+      try {
+        let url = `${API_BASE}/mcp/invoke?tool=${toolName}`
+        if (toolName === 'shell_execute' && command) url += `&command=${encodeURIComponent(command)}`
+        else if (toolName === 'file_read' && path) url += `&path=${encodeURIComponent(path)}`
+        resp = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(4000) })
+        if (resp.ok) data = await resp.json()
+      } catch { /* MCP not available */ }
+
+      if (!resp?.ok) {
+        // Fall back to /system/shell
+        let cmd = command
+        if (toolName === 'system_info') cmd = 'uname -a && cat /proc/cpuinfo | head -20'
+        else if (toolName === 'process_list') cmd = 'ps aux --sort=-%cpu | head -20'
+        else if (toolName === 'file_read' && path) cmd = `cat ${path}`
+        else if (!cmd) cmd = 'echo "no command"'
+
+        const shellResp = await fetch(`${API_BASE}/system/shell`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command: cmd }),
+          signal: AbortSignal.timeout(10000),
+        })
+        data = shellResp.ok ? await shellResp.json() : { error: `HTTP ${shellResp.status}` }
+        setResult({ success: shellResp.ok, tool: toolName, result: data })
+      } else {
+        setResult(data as { success: boolean; tool: string; result?: Record<string, unknown>; error?: string })
       }
-      
-      const resp = await fetch(url, { method: 'POST' })
-      const data = await resp.json()
-      setResult(data)
     } catch (e) {
       setResult({ success: false, tool: toolName, error: String(e) })
     } finally {
@@ -245,17 +279,22 @@ export default function ToolsPage() {
                   if (action.cmd) setCommand(action.cmd)
                   if (action.path) setPath(action.path)
                   setSelectedTool(action.tool)
-                  
-                  const API_BASE = getApiBase()
-                  let url = `${API_BASE}/mcp/invoke?tool=${action.tool}`
-                  if (action.cmd) url += `&command=${encodeURIComponent(action.cmd)}`
-                  if (action.path) url += `&path=${encodeURIComponent(action.path)}`
-                  
                   setExecuting(true)
                   try {
-                    const resp = await fetch(url, { method: 'POST' })
-                    const data = await resp.json()
-                    setResult(data)
+                    const API_BASE = getApiBase()
+                    // Map tool action to shell command
+                    const cmd = action.cmd
+                      ?? (action.tool === 'system_info' ? 'uname -a && cat /proc/cpuinfo | head -10' : null)
+                      ?? (action.tool === 'process_list' ? 'ps aux --sort=-%cpu | head -15' : null)
+                      ?? (action.path ? `cat ${action.path}` : 'echo "no command"')
+                    const shellResp = await fetch(`${API_BASE}/system/shell`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ command: cmd }),
+                      signal: AbortSignal.timeout(10000),
+                    })
+                    const data = shellResp.ok ? await shellResp.json() : { error: `HTTP ${shellResp.status}` }
+                    setResult({ success: shellResp.ok, tool: action.tool, result: data })
                   } catch (e) {
                     setResult({ success: false, tool: action.tool, error: String(e) })
                   } finally {

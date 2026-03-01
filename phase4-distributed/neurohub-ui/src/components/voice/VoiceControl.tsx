@@ -105,11 +105,14 @@ export function VoiceControl() {
     setMessages(prev => [...prev, userMsg])
 
     try {
-      const res = await fetch(`${API_BASE_URL}/v4/agentic/command?message=${encodeURIComponent(command)}`, {
-        method: "POST"
+      const res = await fetch(`${API_BASE_URL}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: command }),
+        signal: AbortSignal.timeout(15000),
       })
       const data = await res.json()
-      const response = data.response || data.message || "Command executed"
+      const response = data.response || data.message || data.content || "Command executed"
 
       // Add assistant message
       const assistantMsg: VoiceMessage = {

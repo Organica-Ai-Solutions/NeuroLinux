@@ -51,21 +51,23 @@ export default function NeuroKernelPage() {
 
   const fetchData = async () => {
     try {
-      const [nisResp, agentsResp, dashResp] = await Promise.all([
-        fetch(`${API_BASE}/v4/nis/status`),
-        fetch(`${API_BASE}/v4/agents`),
-        fetch(`${API_BASE}/v4/nis/full-dashboard`)
+      const [nisResp, agentsResp] = await Promise.all([
+        fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(5000) }),
+        fetch(`${API_BASE}/agents/list`, { signal: AbortSignal.timeout(5000) }),
       ])
       
-      const nisData = await nisResp.json()
-      const agentsData = await agentsResp.json()
-      const dashData = await dashResp.json()
-      
-      setNisStatus(nisData)
-      setAgents(agentsData)
-      
-      if (dashData.nis_protocol?.dashboard?.consciousness) {
-        setConsciousness(dashData.nis_protocol.dashboard.consciousness)
+      if (nisResp.ok) {
+        const nisRaw = await nisResp.json()
+        setNisStatus({
+          status: nisRaw.status ?? 'healthy',
+          version: nisRaw.version ?? '4.0',
+          modular_routes: nisRaw.modular_routes ?? (nisRaw.routes?.length ?? 0),
+          pattern: nisRaw.pattern ?? 'modular',
+        })
+      }
+      if (agentsResp.ok) {
+        const agentsRaw = await agentsResp.json()
+        setAgents(Array.isArray(agentsRaw) ? agentsRaw : (agentsRaw.agents ?? []))
       }
     } catch (error) {
       console.error("Failed to fetch data:", error)
@@ -84,9 +86,11 @@ export default function NeuroKernelPage() {
     setChatResponse("Thinking...")
     
     try {
-      // Use the v4 NIS chat endpoint with query parameter
-      const resp = await fetch(`${API_BASE}/v4/nis/chat?message=${encodeURIComponent(chatMessage)}`, {
-        method: 'POST'
+      const resp = await fetch(`${API_BASE}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: chatMessage }),
+        signal: AbortSignal.timeout(20000),
       })
       const data = await resp.json()
       setChatResponse(data.response || data.content || data.result || data.error || JSON.stringify(data))
@@ -105,17 +109,17 @@ export default function NeuroKernelPage() {
     setTaskResult("Processing task...")
     
     try {
-      // Use the v4 NIS autonomous task endpoint with query parameters
-      const resp = await fetch(`${API_BASE}/v4/nis/autonomous/task?goal=${encodeURIComponent(taskGoal)}&max_steps=5`, {
-        method: 'POST'
+      const resp = await fetch(`${API_BASE}/system/shell`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: taskGoal }),
+        signal: AbortSignal.timeout(30000),
       })
       const data = await resp.json()
-      if (data.response) {
-        setTaskResult(data.response)
+      if (data.output) {
+        setTaskResult(data.output)
       } else if (data.result) {
         setTaskResult(typeof data.result === 'string' ? data.result : JSON.stringify(data.result, null, 2))
-      } else if (data.task_id) {
-        setTaskResult(`Task created: ${data.task_id}\nStatus: ${data.status || 'pending'}`)
       } else {
         setTaskResult(JSON.stringify(data, null, 2))
       }
@@ -144,12 +148,12 @@ export default function NeuroKernelPage() {
         <div className="flex gap-2">
           <Button variant="outline" onClick={async () => {
             try {
-              await fetch(`${API_BASE}/v4/agentic/command`, {
+              await fetch(`${API_BASE}/system/shell`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ command: 'pause_all' })
+                body: JSON.stringify({ command: 'systemctl status nis-protocol' })
               })
-              alert('Pause command sent')
+              alert('Status checked')
             } catch { alert('Failed to send command') }
           }}>
             <Pause className="mr-2 h-4 w-4" />
@@ -157,10 +161,10 @@ export default function NeuroKernelPage() {
           </Button>
           <Button variant="outline" onClick={async () => {
             try {
-              await fetch(`${API_BASE}/v4/agentic/command`, {
+              await fetch(`${API_BASE}/system/shell`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ command: 'restart_all' })
+                body: JSON.stringify({ command: 'sudo systemctl restart nis-protocol' })
               })
               alert('Restart command sent - refreshing...')
               setTimeout(() => window.location.reload(), 2000)

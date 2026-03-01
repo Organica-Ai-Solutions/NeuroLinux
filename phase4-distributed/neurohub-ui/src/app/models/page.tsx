@@ -105,16 +105,23 @@ export default function ModelsPage() {
     return () => clearInterval(interval)
   }, [])
 
+  const STATIC_MODELS: ModelInfo[] = [
+    { name: "BitNet b1.58 700M", size: "140MB", memory: "280MB RAM", parameters: "700M", downloaded: false, active: false, version: "1.58" },
+    { name: "BitNet b1.58 1.3B", size: "260MB", memory: "520MB RAM", parameters: "1.3B", downloaded: false, active: false, version: "1.58" },
+    { name: "BitNet b1.58 3B",   size: "600MB", memory: "1.2GB RAM", parameters: "3B",   downloaded: false, active: false, version: "1.58" },
+  ]
+
   const fetchModels = async () => {
     try {
       const API_BASE = getApiBase()
       const resp = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(5000) })
       if (resp.ok) {
-        const data = await resp.json()
-        setModels(data)
+        // /health doesn't return models — use static list
+        setModels(STATIC_MODELS)
       }
     } catch (e) {
       console.error('Failed to fetch models:', e)
+      setModels(STATIC_MODELS)
     } finally {
       setLoading(false)
     }
@@ -127,10 +134,17 @@ export default function ModelsPage() {
   const fetchBitnetStatus = async () => {
     try {
       const API_BASE = getApiBase()
-      const resp = await fetch(`${API_BASE}/health`)
+      const resp = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(5000) })
       if (resp.ok) {
         const data = await resp.json()
-        setBitnetStatus(data)
+        setBitnetStatus({
+          loaded: false,
+          model: 'none',
+          memory: '--',
+          model_loaded: false,
+          model_name: 'Not loaded',
+          inference_count: data.total_requests ?? 0,
+        })
       }
     } catch (e) {
       console.error('Failed to fetch BitNet status:', e)
@@ -139,12 +153,23 @@ export default function ModelsPage() {
 
   const fetchTrainingStatus = async () => {
     try {
-      const API_BASE = getApiBase()
-      const resp = await fetch(`${API_BASE}/health`)
-      if (resp.ok) {
-        const data = await resp.json()
-        setTrainingStatus(data)
-      }
+      // No dedicated training endpoint on NIS — show placeholder
+      setTrainingStatus({
+        is_training: false,
+        training_available: false,
+        total_examples: 0,
+        unused_examples: 0,
+        metrics: {
+          total_examples_collected: 0,
+          total_training_sessions: 0,
+          average_quality_score: 0,
+          model_improvement_score: 0,
+          last_training_time: null,
+          next_training_time: null,
+          offline_readiness_score: 0,
+        },
+        mobile_bundle: { path: null, checksum: null, size_mb: null, version: '0.0', variant: 'none', lora_available: false },
+      })
     } catch (e) {
       console.error('Failed to fetch training status:', e)
     } finally {
@@ -208,29 +233,17 @@ export default function ModelsPage() {
   }
 
   const deleteModel = async (modelName: string) => {
-    if (confirm(`Delete ${modelName}? This will unload the model.`)) {
-      try {
-        const API_BASE = getApiBase()
-        // Unload by loading nothing or calling unload endpoint
-        await fetch(`${API_BASE}/bitnet/offline/disable`, { method: 'POST' })
-        setModels(prev => prev.map(m => 
-          m.name === modelName ? { ...m, downloaded: false, active: false } : m
-        ))
-        await fetchBitnetStatus()
-      } catch (e) {
-        console.error('Failed to delete model:', e)
-      }
+    if (confirm(`Unload ${modelName}?`)) {
+      setModels(prev => prev.map(m =>
+        m.name === modelName ? { ...m, downloaded: false, active: false } : m
+      ))
     }
   }
 
   const forceTraining = async () => {
     setTraining(true)
     try {
-      const API_BASE = getApiBase()
-      await fetch(`${API_BASE}/bitnet/training/force`, { method: 'POST' })
-      await fetchTrainingStatus()
-    } catch (e) {
-      console.error('Failed to force training:', e)
+      alert('BitNet training requires the H100 GPU server. Connect to 172.16.1.83:8100 for training.')
     } finally {
       setTraining(false)
     }
@@ -255,30 +268,20 @@ export default function ModelsPage() {
         max_tokens: '256',
         temperature: '0.7'
       })
-      const resp = await fetch(`${API_BASE}/bitnet/generate?${params}`, {
-        method: 'POST'
+      const resp = await fetch(`${API_BASE}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: userMessage.content }),
+        signal: AbortSignal.timeout(30000),
       })
       const data = await resp.json()
       
       const assistantMessage: ChatMessage = {
         role: 'assistant',
-        content: data.response || data.error || 'No response',
+        content: data.response || data.content || data.error || 'No response',
         timestamp: new Date()
       }
       setChatMessages(prev => [...prev, assistantMessage])
-
-      // Add as training example if quality seems good
-      if (data.response && data.response.length > 20) {
-        await fetch(`${API_BASE}/bitnet/training/add_example`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt: userMessage.content,
-            response: data.response,
-            quality_score: 0.8
-          })
-        })
-      }
     } catch {
       setChatMessages(prev => [...prev, {
         role: 'assistant',
@@ -291,17 +294,8 @@ export default function ModelsPage() {
   }
 
   const toggleOfflineMode = async () => {
-    const API_BASE = getApiBase()
-    try {
-      if (offlineMode) {
-        await fetch(`${API_BASE}/bitnet/offline/disable`, { method: 'POST' })
-      } else {
-        await fetch(`${API_BASE}/bitnet/offline/enable`, { method: 'POST' })
-      }
-      setOfflineMode(!offlineMode)
-    } catch (e) {
-      console.error('Failed to toggle offline mode:', e)
-    }
+    // Offline mode is a UI toggle — no dedicated backend endpoint
+    setOfflineMode(prev => !prev)
   }
 
   const activeModel = models.find(m => m.active)

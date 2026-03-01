@@ -38,7 +38,8 @@ import {
   Gauge,
   AlertTriangle,
   Book,
-  FlaskConical
+  FlaskConical,
+  MonitorSpeaker
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -61,6 +62,7 @@ const mainNavItems = [
 
 const systemNavItems = [
   { title: "AI Integration", url: "/ai", icon: Brain, badge: "NEW" },
+  { title: "H100 Monitor", url: "/h100", icon: MonitorSpeaker, badge: "GPU" },
   { title: "NeuroKernel", url: "/neurokernel", icon: Cpu },
   { title: "NeuroGrid", url: "/neurogrid", icon: Network },
   { title: "NeuroStore", url: "/neurostore", icon: Package },
@@ -131,6 +133,11 @@ export function AppSidebar() {
                     <Link href={item.url}>
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
+                      {item.badge && (
+                        <Badge variant="secondary" className="ml-auto text-xs">
+                          {item.badge}
+                        </Badge>
+                      )}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -149,6 +156,11 @@ export function AppSidebar() {
                     <Link href={item.url}>
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
+                      {item.badge && (
+                        <Badge variant="secondary" className="ml-auto text-xs">
+                          {item.badge}
+                        </Badge>
+                      )}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

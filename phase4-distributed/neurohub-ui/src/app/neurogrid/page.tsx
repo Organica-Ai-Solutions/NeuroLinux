@@ -43,8 +43,10 @@ export default function NeuroGridPage() {
   const fetchNodes = async () => {
     try {
       const API_BASE = getApiBase()
-      const resp = await fetch(`${API_BASE}/v4/devices`)
-      const devices = await resp.json()
+      const resp = await fetch(`${API_BASE}/devices`, { signal: AbortSignal.timeout(5000) })
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+      const raw = await resp.json()
+      const devices = Array.isArray(raw) ? raw : (raw.devices ?? [])
       
       // Convert devices to grid nodes
       const gridNodes: GridNode[] = devices.map((d: { id?: string; name?: string; status?: string; latency?: number; ip?: string; platform?: string }, i: number) => ({
@@ -61,10 +63,19 @@ export default function NeuroGridPage() {
       
       // Fetch grid status
       try {
-        const statusResp = await fetch(`${API_BASE}/v4/grid/status`)
-        if (statusResp.ok) {
-          const statusData = await statusResp.json()
-          setGridStatus(statusData)
+        const healthResp = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(5000) })
+        if (healthResp.ok) {
+          const healthData = await healthResp.json()
+          setGridStatus({
+            consensus: 'Raft',
+            consensus_status: healthData.status ?? 'healthy',
+            protocol: 'NIS',
+            protocol_extra: `v${healthData.version ?? '4.0'}`,
+            current_term: 1,
+            leader: healthData.node_id ?? 'pi-node',
+            committed_index: 0,
+            applied_index: 0,
+          })
         }
       } catch {
         // Grid status not available

@@ -93,11 +93,14 @@ export default function AutomationPage() {
     for (const cmd of automation.commands) {
       setOutput(prev => [...prev, `> ${cmd}`])
       try {
-        const res = await fetch(`${API_BASE_URL}/v4/agentic/command?message=${encodeURIComponent(cmd)}`, {
-          method: "POST"
+        const res = await fetch(`${API_BASE_URL}/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: cmd }),
+          signal: AbortSignal.timeout(15000),
         })
         const data = await res.json()
-        setOutput(prev => [...prev, `  ${data.response || "OK"}`])
+        setOutput(prev => [...prev, `  ${data.response || data.content || "OK"}`])
         await new Promise(r => setTimeout(r, 1000)) // Delay between commands
       } catch (e) {
         setOutput(prev => [...prev, `  ✗ Error: ${e}`])
@@ -112,7 +115,7 @@ export default function AutomationPage() {
     setRunningAutomation(null)
     setOutput(prev => [...prev, "⚠ Automation stopped by user"])
     // Send emergency stop
-    fetch(`${API_BASE_URL}/v4/agentic/command?message=emergency%20stop`, { method: "POST" })
+    fetch(`${API_BASE_URL}/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: "emergency stop" }) })
   }
 
   const toggleTask = (id: string) => {

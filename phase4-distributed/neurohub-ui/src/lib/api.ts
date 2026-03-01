@@ -181,7 +181,8 @@ class NISProtocolAPI {
   // Agents
   async getAgents(): Promise<Agent[]> {
     try {
-      return await this.fetch<Agent[]>('/v4/agents');
+      const raw = await this.fetch<Agent[] | { agents: Agent[] }>('/agents/list');
+      return Array.isArray(raw) ? raw : (raw.agents ?? []);
     } catch {
       console.warn('Failed to fetch agents from API');
       return [];
@@ -189,28 +190,28 @@ class NISProtocolAPI {
   }
 
   async getAgent(id: string): Promise<Agent> {
-    return this.fetch<Agent>(`/v4/agents/${id}`);
+    return this.fetch<Agent>(`/agents/${id}`);
   }
 
   // Devices
   async getDevices(): Promise<Device[]> {
     try {
-      return await this.fetch<Device[]>('/v4/devices');
+      const raw = await this.fetch<Device[] | { devices: Device[] }>('/devices');
+      return Array.isArray(raw) ? raw : (raw.devices ?? []);
     } catch {
-      // Don't return mock data - let the UI handle the error state
       console.warn('Failed to fetch devices from API');
       return [];
     }
   }
 
   async getDevice(id: string): Promise<Device> {
-    return this.fetch<Device>(`/v4/devices/${id}`);
+    return this.fetch<Device>(`/devices/${id}`);
   }
 
   // System
   async getSystemMetrics(): Promise<SystemMetrics> {
     try {
-      return await this.fetch<SystemMetrics>('/v4/system/metrics');
+      return await this.fetch<SystemMetrics>('/system/metrics');
     } catch {
       console.warn('Failed to fetch system metrics from API');
       return {

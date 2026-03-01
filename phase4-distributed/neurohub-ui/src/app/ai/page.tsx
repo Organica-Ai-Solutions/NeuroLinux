@@ -41,11 +41,14 @@ export default function AIPage() {
     setLoading(true)
 
     try {
-      const res = await fetch(`${API_BASE_URL}/v4/agentic/command?message=${encodeURIComponent("ask ai " + userMessage)}`, {
-        method: "POST"
+      const res = await fetch(`${API_BASE_URL}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: userMessage }),
+        signal: AbortSignal.timeout(20000),
       })
       const data = await res.json()
-      setChatHistory(prev => [...prev, { role: "assistant", content: data.response || "No response" }])
+      setChatHistory(prev => [...prev, { role: "assistant", content: data.response || data.content || "No response" }])
     } catch (e) {
       setChatHistory(prev => [...prev, { role: "assistant", content: `Error: ${e}` }])
     } finally {
@@ -56,15 +59,25 @@ export default function AIPage() {
   const runVisionDetection = async () => {
     setLoading(true)
     try {
-      // First take a snapshot
-      await fetch(`${API_BASE_URL}/v4/agentic/command?message=take%20snapshot`, { method: "POST" })
-      
-      // Then run detection (simulated for now)
-      setDetections([
-        { label: "person", confidence: 0.95, bbox: [100, 50, 200, 300] },
-        { label: "laptop", confidence: 0.88, bbox: [250, 150, 150, 100] },
-        { label: "cup", confidence: 0.72, bbox: [420, 200, 50, 80] }
-      ])
+      // Take snapshot via agent, then try YOLO detection
+      const snapResp = await fetch(`${API_BASE_URL}/camera/snapshot`, { method: "POST", signal: AbortSignal.timeout(8000) }).catch(() => null)
+      if (snapResp?.ok) {
+        const snapData = await snapResp.json()
+        const detResp = await fetch(`${API_BASE_URL}/yolo/detect`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: snapData.image }),
+          signal: AbortSignal.timeout(10000),
+        }).catch(() => null)
+        if (detResp?.ok) {
+          const detData = await detResp.json()
+          setDetections(detData.detections ?? detData.objects ?? [])
+        } else {
+          setDetections([{ label: "snapshot taken", confidence: 1.0, bbox: [0, 0, 0, 0] }])
+        }
+      } else {
+        setDetections([{ label: "camera unavailable", confidence: 0, bbox: [0, 0, 0, 0] }])
+      }
     } catch (e) {
       console.error(e)
     } finally {
@@ -190,7 +203,7 @@ export default function AIPage() {
                 <div className="aspect-video bg-muted rounded-lg flex items-center justify-center relative overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img 
-                    src={`${API_BASE_URL}/v4/camera/stream`}
+                    src={`${API_BASE_URL}/camera/stream`}
                     alt="Camera feed"
                     className="w-full h-full object-cover"
                     onError={(e) => {

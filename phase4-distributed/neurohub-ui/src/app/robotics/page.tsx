@@ -49,21 +49,30 @@ export default function RoboticsPage() {
     }
   }
 
+  const ARM_CMDS: Record<string, string> = {
+    "xarm home": "/arm/home",
+    wave: "/arm/wave",
+    "open gripper": "/arm/gripper/open",
+    "close gripper": "/arm/gripper/close",
+    lift: "/arm/named/lift",
+    lower: "/arm/named/hover",
+    emergency: "/arm/home",
+  }
+
   const chatCmd = async (message: string, label: string) => {
     setLoading(label)
     setStatus("")
     try {
-      const r = await fetch(`${agentBase}/agent/chat`, {
+      const endpoint = ARM_CMDS[message] ?? "/arm/home"
+      const r = await fetch(`${agentBase}${endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message }),
+        body: JSON.stringify({ speed }),
         signal: AbortSignal.timeout(15000),
       })
       const d = await r.json()
-      setStatus(d.response ?? JSON.stringify(d))
-      if (d.action?.includes("xarm") || d.action?.includes("gripper")) {
-        setArmStatus((prev) => ({ ...prev, detected: d.ok !== false }))
-      }
+      setStatus(d.status ?? d.response ?? JSON.stringify(d))
+      setArmStatus((prev) => ({ ...prev, detected: r.ok }))
     } catch (e) {
       setStatus(`Error: ${e}`)
     } finally {
@@ -75,14 +84,14 @@ export default function RoboticsPage() {
     const label = `servo${servoId}`
     setLoading(label)
     try {
-      const r = await fetch(`${agentBase}/xarm/move`, {
+      const r = await fetch(`${agentBase}/arm/set_servo`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ servo_id: servoId, angle, speed }),
         signal: AbortSignal.timeout(10000),
       })
       const d = await r.json()
-      if (d.status === "ok") {
+      if (r.ok) {
         const newAngles = [...servoAngles]
         newAngles[servoId - 1] = angle
         setServoAngles(newAngles)
@@ -100,14 +109,14 @@ export default function RoboticsPage() {
   const runSequence = async (steps: { servo: number; angle: number; delay?: number }[]) => {
     setLoading("sequence")
     try {
-      const r = await fetch(`${agentBase}/xarm/sequence`, {
+      const r = await fetch(`${agentBase}/arm/sequence`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ steps: steps.map((s) => ({ ...s, speed })) }),
         signal: AbortSignal.timeout(20000),
       })
       const d = await r.json()
-      setStatus(`Sequence: ${d.steps_executed ?? 0} steps executed.`)
+      setStatus(`Sequence: ${d.steps_executed ?? d.executed ?? 0} steps executed.`)
     } catch (e) {
       setStatus(`Sequence error: ${e}`)
     } finally {

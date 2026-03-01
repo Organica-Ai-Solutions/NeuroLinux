@@ -76,22 +76,35 @@ export default function DevicesPage() {
       const API_BASE = getApiBase()
       const FEDERATION_BASE = getFederationBase()
       
-      // Try multiple endpoints
+      // Try multiple endpoints in priority order
       let data: Device[] = []
       
-      // Try NIS integration first
+      // 1. Try /devices (primary NIS endpoint)
       try {
-        const resp = await fetch(`${API_BASE}/v4/devices`, { signal: AbortSignal.timeout(5000) })
+        const resp = await fetch(`${API_BASE}/devices`, { signal: AbortSignal.timeout(5000) })
         if (resp.ok) {
-          data = await resp.json()
+          const raw = await resp.json()
+          data = Array.isArray(raw) ? raw : (raw.devices ?? [])
         }
-      } catch {
-        // Try federation service
+      } catch { /* fall through */ }
+      
+      // 2. Try /v4/devices fallback
+      if (data.length === 0) {
+        try {
+          const resp = await fetch(`${API_BASE}/v4/devices`, { signal: AbortSignal.timeout(5000) })
+          if (resp.ok) {
+            const raw = await resp.json()
+            data = Array.isArray(raw) ? raw : (raw.devices ?? [])
+          }
+        } catch { /* fall through */ }
+      }
+
+      // 3. Try federation service
+      if (data.length === 0) {
         try {
           const fedResp = await fetch(`${FEDERATION_BASE}/devices`, { signal: AbortSignal.timeout(5000) })
           if (fedResp.ok) {
             const fedData = await fedResp.json()
-            // Transform federation format to Device format
             data = (fedData.devices || []).map((d: { device_id?: string; id?: string; name?: string; platform?: string; status?: string; address?: string; ip?: string; last_seen?: string; metrics?: Record<string, unknown> }) => ({
               id: d.device_id || d.id,
               name: d.name || d.device_id,
@@ -102,9 +115,7 @@ export default function DevicesPage() {
               metrics: d.metrics || null
             }))
           }
-        } catch {
-          // Both failed
-        }
+        } catch { /* all failed */ }
       }
       
       setDevices(data)
@@ -515,7 +526,7 @@ export default function DevicesPage() {
                 <Button variant="outline" size="sm" onClick={async () => {
                   if (confirm('Reboot this device?')) {
                     const apiBase = typeof window !== 'undefined' ? `http://${window.location.hostname}:8000` : 'http://localhost:8000'
-                    await fetch(`${apiBase}/v4/nis/chat?message=reboot`, { method: 'POST' })
+                    await fetch(`${apiBase}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: 'sudo reboot' }) })
                     alert('Reboot command sent')
                   }
                 }}>
@@ -525,7 +536,7 @@ export default function DevicesPage() {
                 <Button variant="destructive" size="sm" onClick={async () => {
                   if (confirm('Shutdown this device? This will power off the system.')) {
                     const apiBase2 = typeof window !== 'undefined' ? `http://${window.location.hostname}:8000` : 'http://localhost:8000'
-                    await fetch(`${apiBase2}/v4/nis/chat?message=shutdown`, { method: 'POST' })
+                    await fetch(`${apiBase2}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: 'sudo shutdown now' }) })
                     alert('Shutdown command sent')
                   }
                 }}>
