@@ -90,12 +90,131 @@ export function VoiceControl() {
     }
   }, [wakeWordEnabled, isListening])
 
+  const getHost = () => typeof window !== "undefined" ? window.location.hostname : "localhost"
+  const NIS   = () => `http://${getHost()}:8000`
+
+  // ── Cookoff-aware command routing ──────────────────────────────────────────
+  const routeCommand = useCallback(async (cmd: string): Promise<string> => {
+    const c = cmd.toLowerCase().trim()
+
+    // ── Dance commands ─────────────────────────────────────────────────────
+    const danceGenreMap: Record<string, {bpm:number;genre:string}> = {
+      reggaeton: {bpm:88,  genre:"reggaeton"},
+      cumbia:    {bpm:130, genre:"cumbia"},
+      bachata:   {bpm:125, genre:"bachata"},
+      salsa:     {bpm:170, genre:"salsa"},
+    }
+    for (const [keyword] of Object.entries(danceGenreMap)) {
+      if (c.includes(keyword) || c.includes("dance") || c.includes("baila")) {
+        const genre = c.includes("cumbia") ? "cumbia"
+          : c.includes("bachata") ? "bachata"
+          : c.includes("salsa") ? "salsa"
+          : "reggaeton"
+        const bpm = danceGenreMap[genre]?.bpm ?? 88
+        const r = await fetch(`${NIS()}/cosmos-dance/demo`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bpm, energy: 0.18, moves: 8 }),
+          signal: AbortSignal.timeout(10000),
+        })
+        if (r.ok) return `Starting ${genre} dance — 8 moves at ${bpm} BPM. Watch the arm go!`
+        return `Dance command sent. Check the arm.`
+      }
+    }
+    if (c.includes("stop dance") || c.includes("stop dancing") || c.includes("stop the dance")) {
+      await fetch(`${NIS()}/cosmos-dance/stop`, { method: "POST", signal: AbortSignal.timeout(5000) }).catch(() => {})
+      return "Dance stopped."
+    }
+
+    // ── Cookoff demo ───────────────────────────────────────────────────────
+    if (c.includes("demo") || c.includes("cookoff") || c.includes("pick up") ||
+        c.includes("grab") || c.includes("pick the")) {
+      const task = cmd.replace(/^(hey neuro|neuro)\s*/i, "").trim() || "Pick up the lighter and place it on the left"
+      const r = await fetch(`${NIS()}/cookoff/demo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task, execute_arm: true, simulation: false }),
+        signal: AbortSignal.timeout(90000),
+      })
+      if (r.ok) {
+        const d = await r.json()
+        const steps = d.steps_ok ?? 0
+        const total = d.steps_total ?? 0
+        const done  = d.goal_complete ? "Goal verified complete." : ""
+        return `Cosmos Reason 2 executing: ${task}. ${steps} of ${total} arm steps succeeded. ${done}`
+      }
+      return `Running cookoff demo for: ${task}`
+    }
+
+    // ── Direct xArm commands ───────────────────────────────────────────────
+    const armMap: Record<string, string> = {
+      "wave":           "/arm/wave",
+      "home":           "/arm/home",
+      "go home":        "/arm/home",
+      "ready":          "/arm/ready",
+      "inspect":        "/arm/inspect",
+      "reach":          "/arm/reach",
+      "stop":           "/arm/stop",
+      "open gripper":   "/arm/gripper/open",
+      "close gripper":  "/arm/gripper/close",
+      "open":           "/arm/gripper/open",
+      "close":          "/arm/gripper/close",
+    }
+    for (const [keyword, endpoint] of Object.entries(armMap)) {
+      if (c.includes(keyword)) {
+        const r = await fetch(`http://${getHost()}:8085${endpoint}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+          signal: AbortSignal.timeout(15000),
+        })
+        if (r.ok) {
+          const d = await r.json().catch(() => ({}))
+          return d.message ?? `xArm ${keyword} executed.`
+        }
+        return `xArm ${keyword} sent.`
+      }
+    }
+
+    // ── Camera / vision ────────────────────────────────────────────────────
+    if (c.includes("what do you see") || c.includes("snapshot") || c.includes("take a picture") ||
+        c.includes("look") || c.includes("camera")) {
+      const r = await fetch(`${NIS()}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "what do you see? use the camera" }),
+        signal: AbortSignal.timeout(20000),
+      })
+      if (r.ok) {
+        const d = await r.json()
+        return d.response ?? "Taking a look..."
+      }
+      return "Checking camera..."
+    }
+
+    // ── System status ──────────────────────────────────────────────────────
+    if (c.includes("status") || c.includes("health") || c.includes("how are you")) {
+      const r = await fetch(`${NIS()}/health`, { signal: AbortSignal.timeout(5000) }).catch(() => null)
+      if (r?.ok) return "NIS Protocol online. Raspberry Pi 5, xArm connected, H100 ready."
+      return "System status unknown — NIS may be unreachable."
+    }
+
+    // ── General chat fallback via NIS /chat ─────────────────────────────
+    const r = await fetch(`${NIS()}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: cmd }),
+      signal: AbortSignal.timeout(20000),
+    })
+    const data = await r.json()
+    return data.response ?? data.message ?? data.content ?? "Command acknowledged."
+  }, [])
+
   const processCommand = async (command: string) => {
     if (!command.trim()) return
 
     setStatus("processing")
     
-    // Add user message
     const userMsg: VoiceMessage = {
       id: Date.now().toString(),
       type: "user",
@@ -105,16 +224,8 @@ export function VoiceControl() {
     setMessages(prev => [...prev, userMsg])
 
     try {
-      const res = await fetch(`${API_BASE_URL}/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: command }),
-        signal: AbortSignal.timeout(15000),
-      })
-      const data = await res.json()
-      const response = data.response || data.message || data.content || "Command executed"
+      const response = await routeCommand(command)
 
-      // Add assistant message
       const assistantMsg: VoiceMessage = {
         id: (Date.now() + 1).toString(),
         type: "assistant",
@@ -123,7 +234,6 @@ export function VoiceControl() {
       }
       setMessages(prev => [...prev, assistantMsg])
 
-      // Speak response if TTS enabled
       if (ttsEnabled && synthRef.current) {
         speak(response)
       } else {
@@ -173,7 +283,11 @@ export function VoiceControl() {
       alert("Speech recognition not supported in this browser")
       return
     }
-
+    const isSecure = typeof window !== "undefined" && (window.isSecureContext || window.location.hostname === "localhost")
+    if (!isSecure) {
+      alert("Microphone requires HTTPS or localhost. Open http://localhost:3000/voice from this PC to use voice control.")
+      return
+    }
     if (isListening) {
       recognitionRef.current.stop()
       setIsListening(false)

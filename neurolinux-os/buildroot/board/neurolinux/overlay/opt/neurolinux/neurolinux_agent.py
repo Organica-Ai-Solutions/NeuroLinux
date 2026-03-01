@@ -500,17 +500,22 @@ def get_servo_state() -> dict:
 
 # ── Kinematic presets ──────────────────────────────────────────────────────────
 PRESETS: dict = {
-    "home":       {1: 0,   2: 0,   3: 0,   4: 0,   5: 0,   6: 0},
-    "ready":      {1: 120, 2: 90,  3: 90,  4: 90,  5: 90,  6: 0},
-    "reach":      {1: 120, 2: 90,  3: 130, 4: 120, 5: 90,  6: 0},
-    "reach_left": {1: 60,  2: 90,  3: 130, 4: 120, 5: 90,  6: 0},
-    "reach_right":{1: 180, 2: 90,  3: 130, 4: 120, 5: 90,  6: 0},
-    "inspect":    {1: 120, 2: 60,  3: 90,  4: 60,  5: 90,  6: 0},
-    "pick_zone":  {1: 120, 2: 60,  3: 60,  4: 90,  5: 90,  6: 120},
-    "drop_zone":  {1: 60,  2: 60,  3: 60,  4: 90,  5: 90,  6: 120},
-    "high":       {1: 120, 2: 120, 3: 150, 4: 150, 5: 90,  6: 0},
-    "rest":       {1: 120, 2: 30,  3: 30,  4: 30,  5: 90,  6: 0},
-    "wave":       {1: 120, 2: 90,  3: 90,  4: 90,  5: 90,  6: 0},
+    # HOME: 17×20.5 cm workspace-ready (matches remote controller Position 1).
+    # Arm leans slightly forward, gripper above workspace center. NOT all-zeros.
+    # In servo units (0-1000): S1=Gripper, S2=Shoulder, S3=Elbow, S4=WristYaw, S5=WristPitch, S6=BaseRotate
+    "home":       {1: 500, 2: 484, 3: 433, 4: 500, 5: 432, 6: 350},
+    # ATTENTION: safe upright transit pose (mechanical center) — used between moves
+    "attention":  {1: 500, 2: 500, 3: 400, 4: 500, 5: 400, 6: 350},
+    "ready":      {1: 500, 2: 484, 3: 433, 4: 500, 5: 432, 6: 350},
+    "reach":      {1: 500, 2: 400, 3: 600, 4: 500, 5: 600, 6: 500},
+    "reach_left": {1: 500, 2: 400, 3: 600, 4: 500, 5: 600, 6: 200},
+    "reach_right":{1: 500, 2: 400, 3: 600, 4: 500, 5: 600, 6: 750},
+    "inspect":    {1: 500, 2: 625, 3: 485, 4: 500, 5: 335, 6: 500},
+    "pick_zone":  {1: 500, 2: 258, 3: 733, 4: 500, 5: 850, 6: 500},
+    "drop_zone":  {1: 550, 2: 370, 3: 720, 4: 380, 5: 680, 6: 240},
+    "high":       {1: 500, 2: 700, 3: 300, 4: 500, 5: 250, 6: 350},
+    "rest":       {1: 500, 2: 500, 3: 400, 4: 500, 5: 400, 6: 350},
+    "wave":       {1: 500, 2: 834, 3: 154, 4: 500, 5: 225, 6: 350},
 }
 
 # ── Thread-safe arm move helpers (open→move→close under lock) ─────────────────
@@ -1695,13 +1700,30 @@ _training_mode: bool = False
 _training_frames: list = []
 
 
+_DEFAULT_TOUCH_POSES: dict = {
+    # 17×20.5 cm workspace-ready positions (servo units 0-1000).
+    # S1=Gripper(100=open,550=closed), S2=Shoulder(low=forward), S3=Elbow,
+    # S4=WristYaw, S5=WristPitch(high=down), S6=BaseRotate(100=left,350=ctr,850=right)
+    "home":      {"1": 500, "2": 484, "3": 433, "4": 500, "5": 432, "6": 350},
+    "attention": {"1": 500, "2": 500, "3": 400, "4": 500, "5": 400, "6": 350},
+    "inspect":   {"1": 500, "2": 625, "3": 485, "4": 500, "5": 335, "6": 500},
+    "pick_table":{"1": 500, "2": 258, "3": 733, "4": 500, "5": 850, "6": 500},
+    "lift_grip": {"1": 550, "2": 625, "3": 485, "4": 500, "5": 335, "6": 500},
+    "place_bin": {"1": 550, "2": 370, "3": 720, "4": 380, "5": 680, "6": 240},
+}
+
+
 def _load_touch_poses() -> None:
     global _touch_poses
+    # Always start with safe defaults so home is never all-zeros
+    _touch_poses = dict(_DEFAULT_TOUCH_POSES)
     if _TOUCH_POSE_FILE.exists():
         try:
-            _touch_poses = _json.loads(_TOUCH_POSE_FILE.read_text())
+            disk = _json.loads(_TOUCH_POSE_FILE.read_text())
+            # Merge: disk overrides defaults (preserves user calibration)
+            _touch_poses.update(disk)
         except Exception:
-            _touch_poses = {}
+            pass
 
 
 def _save_touch_poses() -> None:
@@ -2050,6 +2072,124 @@ async def arm_load_calibration(request: Request):
         "total_poses": len(merged),
         "all_poses": list(merged.keys()),
     })
+
+
+@app.post("/arm/action_group/{group_id}/run")
+async def arm_action_group_run(group_id: int, request: Request):
+    """
+    Trigger an action group stored in the xArm controller.
+    group_id 1 = remote-controller Position 1 (user's saved HOME for 17x20.5 cm workspace).
+    group_id 2 = remote Position 2 (left), 3 = right, etc.
+    After running, returns the hardware servo positions (true memory positions).
+    """
+    port = get_xarm_port()
+    if not port:
+        return JSONResponse({"ok": False, "error": "xArm not connected"})
+
+    body = {}
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+    count = int(body.get("count", 1))
+
+    # CMD_ACTION_GROUP_RUN: 55 AA len(4) cmd(0x06) group_id count_lo count_hi checksum
+    # (Hiwonder BusServo protocol extension for storing poses via remote controller)
+    cmd   = 0x06
+    length = 5  # cmd + group_id + count_lo + count_hi
+    c_lo  = count & 0xFF
+    c_hi  = (count >> 8) & 0xFF
+    raw   = [0x55, 0xAA, length, cmd, group_id, c_lo, c_hi]
+    chk   = sum(raw[2:]) & 0xFF
+    raw.append(chk)
+
+    try:
+        if "hidraw" in port:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if not arm.connect():
+                return JSONResponse({"ok": False, "error": f"Cannot open {port}"})
+            try:
+                # Write raw action-group-run packet
+                if hasattr(arm, "_dev") and arm._dev:
+                    arm._dev.write(bytes(raw))
+                elif hasattr(arm, "dev") and arm.dev:
+                    arm.dev.write(bytes(raw))
+                else:
+                    return JSONResponse({"ok": False, "error": "HID device not accessible for raw write"})
+            finally:
+                arm.disconnect()
+        else:
+            import serial as _ser
+            with _ser.Serial(port, 9600, timeout=1) as s:
+                s.write(bytes(raw))
+
+        await asyncio.sleep(2.5)   # wait for arm to reach memory position
+
+        # Read hardware positions after movement
+        hw_pos = {}
+        if "hidraw" in port:
+            try:
+                from xarm_hid import XArmHID
+                arm2 = XArmHID(dev=port)
+                if arm2.connect():
+                    try:
+                        hw_pos = {str(k): v for k, v in (arm2.get_positions() or {}).items()
+                                  if v is not None}
+                    finally:
+                        arm2.disconnect()
+            except Exception:
+                pass
+
+        await bus.broadcast("hardware", {
+            "type": "arm", "action": "action_group_run",
+            "group_id": group_id, "positions": hw_pos,
+        })
+        return JSONResponse({
+            "ok": True,
+            "group_id": group_id,
+            "count": count,
+            "positions": hw_pos,
+            "note": "Positions read from hardware after action group execution",
+        })
+
+    except Exception as e:
+        log.error("action_group_run error: %s", e)
+        return JSONResponse({"ok": False, "error": str(e)})
+
+
+@app.post("/arm/raw_hid")
+async def arm_raw_hid(request: Request):
+    """
+    Send raw bytes to the xArm HID device.
+    Body: { "bytes": [0x55, 0xAA, ...] }
+    Used by Cosmos calibration for action group triggers and diagnostics.
+    """
+    port = get_xarm_port()
+    if not port or "hidraw" not in port:
+        return JSONResponse({"ok": False, "error": "HID device not connected"})
+
+    body = await request.json()
+    raw = body.get("bytes", [])
+    if not raw:
+        raise HTTPException(status_code=400, detail="'bytes' list required")
+
+    try:
+        from xarm_hid import XArmHID
+        arm = XArmHID(dev=port)
+        if not arm.connect():
+            return JSONResponse({"ok": False, "error": f"Cannot open {port}"})
+        try:
+            dev = getattr(arm, "_dev", None) or getattr(arm, "dev", None)
+            if dev:
+                dev.write(bytes(raw))
+                return JSONResponse({"ok": True, "bytes_sent": len(raw)})
+            return JSONResponse({"ok": False, "error": "HID device not directly accessible"})
+        finally:
+            arm.disconnect()
+    except Exception as e:
+        log.error("raw_hid error: %s", e)
+        return JSONResponse({"ok": False, "error": str(e)})
 
 
 @app.get("/arm/status")

@@ -39,7 +39,8 @@ import {
   AlertTriangle,
   Book,
   FlaskConical,
-  MonitorSpeaker
+  MonitorSpeaker,
+  Target
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -48,6 +49,7 @@ import { Badge } from "@/components/ui/badge"
 const mainNavItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Cosmos Cookoff", url: "/cosmos", icon: FlaskConical, badge: "H100" },
+  { title: "Autonomy Engine", url: "/autonomy", icon: Target, badge: "NEW" },
   { title: "xArm Control", url: "/arm", icon: Bot, badge: "LIVE" },
   { title: "Chat", url: "/chat", icon: MessageSquare },
   { title: "Voice Control", url: "/voice", icon: Mic, badge: "NEW" },

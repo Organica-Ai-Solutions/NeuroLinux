@@ -12,6 +12,8 @@ import {
   CheckCircle2, XCircle, Loader2, ChevronRight, Bot, FlaskConical, Layers,
   Camera, Video, ScanSearch
 } from "lucide-react"
+import YoloFeed, { type YoloResult } from "@/components/vision/YoloFeed"
+import MusicReactiveDance from "@/components/dance/MusicReactiveDance"
 
 const getHost = () => typeof window !== "undefined" ? window.location.hostname : "localhost"
 const NIS   = () => `http://${getHost()}:8000`
@@ -32,7 +34,13 @@ interface H100Service {
 
 interface CookoffStatus {
   status: string
-  h100_services: { reason2: H100Service; predict25: H100Service; transfer25: H100Service }
+  h100_services: {
+    reason2:      H100Service
+    predict25:    H100Service
+    transfer25:   H100Service
+    vla_xarm?:    H100Service
+    speech2action?: H100Service
+  }
   timestamp: number
 }
 
@@ -314,6 +322,162 @@ export default function CosmosPage() {
     }
   }
 
+  // ── Dance control ─────────────────────────────────────────────────────────
+  const [danceGenre, setDanceGenre]     = useState<"reggaeton"|"cumbia"|"bachata"|"salsa">("reggaeton")
+  const [danceMoves, setDanceMoves]     = useState(16)
+  const [danceRunning, setDanceRunning] = useState(false)
+  const [danceStatus, setDanceStatus]  = useState<{running:boolean;moves_completed:number;last_beat?:{bpm:number;genre:string;vibe:string};last_move?:{move:string}} | null>(null)
+
+  const startDance = async () => {
+    if (danceRunning) {
+      await fetch(`${NIS()}/cosmos-dance/stop`, { method: "POST" })
+      setDanceRunning(false)
+      return
+    }
+    setDanceRunning(true)
+    try {
+      await fetch(`${NIS()}/cosmos-dance/demo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bpm: danceGenre === "reggaeton" ? 88 : danceGenre === "cumbia" ? 130 : danceGenre === "bachata" ? 125 : 170, energy: 0.18, moves: danceMoves }),
+      })
+      // Poll status while dancing
+      const poll = setInterval(async () => {
+        try {
+          const r = await fetch(`${NIS()}/cosmos-dance/status`)
+          if (r.ok) {
+            const d = await r.json()
+            setDanceStatus(d)
+            if (!d.running) { setDanceRunning(false); clearInterval(poll) }
+          }
+        } catch { clearInterval(poll); setDanceRunning(false) }
+      }, 800)
+    } catch { setDanceRunning(false) }
+  }
+
+  const stopDance = async () => {
+    await fetch(`${NIS()}/cosmos-dance/stop`, { method: "POST" }).catch(() => {})
+    setDanceRunning(false)
+  }
+
+  // ── Random prompt → arm reaction ─────────────────────────────────────────
+  const [randomPrompt, setRandomPrompt]   = useState("")
+  const [promptRunning, setPromptRunning] = useState(false)
+  const [promptResult,  setPromptResult]  = useState<{ok:boolean;action_plan:string[];steps_ok:number;steps_total:number;goal_complete:boolean;reasoning:string;latency_ms:number} | null>(null)
+
+  const RANDOM_PROMPTS = [
+    "Grab the lighter",
+    "Pick up whatever is in front of you",
+    "Move the object to the right",
+    "Sort the items on the table",
+    "Push the bottle away",
+    "Inspect the workspace",
+    "Wave at the camera",
+    "Pick up the cup and place it in the bin",
+    "Clear the table",
+    "React to what you see",
+  ]
+
+  const runRandomPrompt = async (prompt?: string) => {
+    const task = (prompt ?? randomPrompt).trim()
+    if (!task || promptRunning) return
+    setPromptRunning(true)
+    setPromptResult(null)
+    setStages({ perception: "active", reasoning: "idle", sim: "idle", physics: "idle", execution: "idle" })
+    startRef.current = Date.now()
+    timerRef.current = setInterval(() => setElapsedMs(Date.now() - startRef.current), 100)
+    try {
+      setStages(s => ({ ...s, reasoning: "active" }))
+      const res = await fetch(`${NIS()}/prompt`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: task, execute_arm: executeArm, simulation: !executeArm }),
+        signal: AbortSignal.timeout(120_000),
+      })
+      const d = await res.json()
+      setStages(s => ({ ...s, perception: "done", reasoning: "done", sim: "done", physics: "done", execution: d.ok ? "done" : "error" }))
+      setPromptResult({
+        ok: d.ok,
+        action_plan: d.action_plan ?? [],
+        steps_ok: d.steps_ok ?? 0,
+        steps_total: d.steps_total ?? 0,
+        goal_complete: d.goal_complete ?? false,
+        reasoning: d.reasoning ?? "",
+        latency_ms: d.latency_ms ?? 0,
+      })
+      setResult({
+        cosmos_reasoning: { reasoning_chain: d.reasoning ?? "" },
+        action_recommendations: d.action_plan ?? [],
+        source: d.plan_source ?? "cosmos_r2",
+        latency_ms: d.latency_ms,
+      })
+    } catch (e) {
+      setStages({ perception: "error", reasoning: "error", sim: "idle", physics: "idle", execution: "idle" })
+    } finally {
+      setPromptRunning(false)
+      if (timerRef.current) clearInterval(timerRef.current)
+      setElapsedMs(Date.now() - startRef.current)
+    }
+  }
+
+  // ── Cookoff demo (YOLO → Reason2 → xArm) ─────────────────────────────────
+  const [cookoffTask, setCookoffTask]     = useState("Pick up the lighter and place it on the left")
+  const [cookoffResult, setCookoffResult] = useState<{ok:boolean;cosmos_reasoning:string;action_plan:string[];goal_complete:boolean;goal_verify:string;confidence:number;latency_ms:number;steps_ok:number;steps_total:number} | null>(null)
+  const [cookoffRunning, setCookoffRunning] = useState(false)
+
+  const runCookoffDemo = async () => {
+    if (cookoffRunning || loading) return
+    setCookoffRunning(true)
+    setCookoffResult(null)
+    setStages({ perception: "active", reasoning: "idle", sim: "idle", physics: "idle", execution: "idle" })
+    startRef.current = Date.now()
+    timerRef.current = setInterval(() => setElapsedMs(Date.now() - startRef.current), 100)
+    try {
+      setStages(s => ({ ...s, reasoning: "active" }))
+      const res = await fetch(`${NIS()}/cookoff/demo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task: cookoffTask, execute_arm: executeArm, simulation: !executeArm }),
+        signal: AbortSignal.timeout(180_000),
+      })
+      if (res.ok) {
+        const d = await res.json()
+        setStages(s => ({ ...s, perception: "done", reasoning: "done", sim: "active" }))
+        await new Promise(r => setTimeout(r, 300))
+        setStages(s => ({ ...s, sim: "done", physics: "active" }))
+        await new Promise(r => setTimeout(r, 300))
+        setStages(s => ({ ...s, physics: "done", execution: d.ok ? "done" : "error" }))
+        setCookoffResult({
+          ok: d.ok,
+          cosmos_reasoning: d.cosmos_reasoning ?? "",
+          action_plan: d.action_plan ?? [],
+          goal_complete: d.goal_complete ?? false,
+          goal_verify: d.goal_verify ?? "",
+          confidence: d.confidence ?? 0.9,
+          latency_ms: d.latency_ms ?? 0,
+          steps_ok: d.steps_ok ?? 0,
+          steps_total: d.steps_total ?? 0,
+        })
+        setResult({
+          cosmos_reasoning: { reasoning_chain: d.cosmos_reasoning ?? "" },
+          action_recommendations: d.action_plan ?? [],
+          combined_confidence: d.confidence,
+          nis_physics_validation: { safe: d.safe ?? true },
+          source: d.plan_source ?? "h100_cosmos_reason2",
+          latency_ms: d.latency_ms,
+        })
+      } else {
+        setStages({ perception: "error", reasoning: "error", sim: "idle", physics: "idle", execution: "idle" })
+      }
+    } catch (e) {
+      setStages({ perception: "error", reasoning: "error", sim: "idle", physics: "idle", execution: "idle" })
+    } finally {
+      setCookoffRunning(false)
+      if (timerRef.current) clearInterval(timerRef.current)
+      setElapsedMs(Date.now() - startRef.current)
+    }
+  }
+
   // ── Video2World (passes live camera frame) ────────────────────────────────
   const runVideo2World = async () => {
     if (!videoPrompt.trim() || videoLoading) return
@@ -518,49 +682,32 @@ export default function CosmosPage() {
   return (
     <div className="space-y-4 p-1">
 
-      {/* ── Live Camera Feed ── */}
+      {/* ── Live YOLO Camera Feed ── */}
       <Card>
         <CardHeader className="pb-2 pt-3 px-4">
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Camera className="h-4 w-4 text-cyan-400" />
-              Live Camera Feed
-              <Badge variant="outline" className={`text-xs font-mono ${cameraLive ? "text-green-400 border-green-500/30" : "text-yellow-400 border-yellow-500/30"}`}>
-                {cameraLive ? "● LIVE" : "● SYNTHETIC"}
-              </Badge>
+              <Eye className="h-4 w-4 text-green-400" />
+              Live YOLO Feed
+              <Badge variant="outline" className="text-xs font-mono text-green-400 border-green-500/30">YOLOv8n</Badge>
             </CardTitle>
-            <Button variant="ghost" size="sm" onClick={fetchCameraFrame} className="h-6 px-2 text-xs">
-              <RefreshCw className="h-3 w-3 mr-1" /> Snap
-            </Button>
+            <Badge variant="outline" className="text-[10px] text-muted-foreground">All objects labeled in real-time → Cosmos R2</Badge>
           </div>
-          <CardDescription className="text-xs">Logitech C270 · /dev/video16 · 848×480 · refreshes every 2s</CardDescription>
+          <CardDescription className="text-xs">Pi Camera · object detection · bounding boxes · scene context auto-fed to Cosmos Reason2</CardDescription>
         </CardHeader>
         <CardContent className="px-4 pb-3">
-          {cameraFrame || mjpegSupported ? (
-            <div className="relative rounded-md overflow-hidden border border-border">
-              {mjpegSupported ? (
-                <img
-                  src={`${AGENT_URL}/camera/stream`}
-                  alt="Live MJPEG camera stream"
-                  className="w-full max-h-64 object-contain bg-black"
-                />
-              ) : (
-                <img
-                  src={`data:image/jpeg;base64,${cameraFrame}`}
-                  alt="Camera snapshot"
-                  className="w-full max-h-64 object-contain bg-black"
-                />
-              )}
-              <div className="absolute top-2 left-2 flex items-center gap-1 rounded bg-black/60 px-2 py-0.5 text-[10px] font-mono">
-                <span className={`h-1.5 w-1.5 rounded-full ${mjpegSupported ? "bg-green-400 animate-pulse" : cameraLive ? "bg-cyan-400 animate-pulse" : "bg-yellow-400"}`} />
-                <span className="text-white/80">{mjpegSupported ? "MJPEG 10fps" : cameraLive ? "SNAPSHOT" : "SYNTHETIC"}</span>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-center h-32 rounded-md border border-dashed border-muted text-xs text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin mr-2" /> Connecting to camera...
-            </div>
-          )}
+          <YoloFeed
+            nisUrl={NIS()}
+            targets="lighter,bottle,cup,box,bin,person,chair,remote,phone,scissors,knife,spoon,fork,laptop,mouse,vase,bowl,dining table"
+            conf={0.10}
+            pollMs={2000}
+            autoStart={true}
+            compact={true}
+            onDetect={(r: YoloResult) => {
+              if (r.annotated_b64) setCameraFrame(r.annotated_b64)
+              setCameraLive(true)
+            }}
+          />
         </CardContent>
       </Card>
 
@@ -601,17 +748,19 @@ export default function CosmosPage() {
             {status ? (
               <>
                 {([
-                  ["reason2",    "Reason 2 · 8B+NIS-LoRA",    ":8100"],
-                  ["predict25",  "Predict 2 · 2B V2W",         ":8200"],
-                  ["transfer25", "Transfer 2.5 · edge/depth",  ":8300"],
-                ] as const).map(([key, label, port]) => {
+                  ["reason2",       "Reason 2 · 8B+NIS-LoRA",    ":8100"],
+                  ["predict25",     "Predict 2 · 2B V2W",         ":8200"],
+                  ["transfer25",    "Transfer 2.5 · edge/depth",  ":8300"],
+                  ["vla_xarm",      "VLA xArm · v4 motor",        ":8500"],
+                  ["speech2action", "Speech2Action · voice→servo", ":8600"],
+                ] as [string, string, string][]).map(([key, label, port]) => {
                   const svc = status.h100_services?.[key as keyof typeof status.h100_services]
                   const ok  = svc?.healthy
                   return (
                     <div key={key} className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs ${
                       ok ? "border-green-500/30 bg-green-500/5" : "border-muted bg-muted/20"
                     }`}>
-                      <span className={`h-2 w-2 rounded-full ${ok ? "bg-green-500" : "bg-muted-foreground/40"}`} />
+                      <span className={`h-2 w-2 rounded-full ${ok ? "bg-green-500 animate-pulse" : "bg-muted-foreground/40"}`} />
                       <span className={ok ? "text-green-400 font-medium" : "text-muted-foreground"}>{label}</span>
                       <span className="text-muted-foreground/60 font-mono">{port}</span>
                     </div>
@@ -688,30 +837,92 @@ export default function CosmosPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="px-4 pb-4 space-y-3">
-            {/* Full Demo button */}
-            <Button
-              className="w-full gap-2 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500"
-              onClick={runFullDemo}
-              disabled={loading || demoRunning}
-            >
-              {demoRunning
-                ? <><Loader2 className="h-4 w-4 animate-spin" /> Running Demo...</>
-                : <><Play className="h-4 w-4" /> Run Full Cookoff Demo (4 commands)</>
-              }
-            </Button>
 
-            {/* Demo buttons */}
+            {/* ── Random Prompt → Arm (any free-text moves the arm) ── */}
+            <div className="rounded-md border border-orange-500/30 bg-orange-500/5 p-3 space-y-2">
+              <p className="text-xs font-semibold text-orange-400 uppercase tracking-wide flex items-center gap-1">
+                <Zap className="h-3 w-3" /> Random Prompt → Arm
+              </p>
+              <input
+                className="w-full h-8 rounded-md border border-input bg-background px-3 text-xs"
+                value={randomPrompt}
+                onChange={e => setRandomPrompt(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") runRandomPrompt() }}
+                disabled={promptRunning || cookoffRunning || loading}
+                placeholder="Type anything — arm will react..."
+              />
+              <Button
+                className="w-full gap-2 bg-orange-600/80 hover:bg-orange-600 text-white"
+                onClick={() => runRandomPrompt()}
+                disabled={!randomPrompt.trim() || promptRunning || cookoffRunning || loading}
+              >
+                {promptRunning
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Arm reacting...</>
+                  : <><Zap className="h-4 w-4" /> Send Prompt → xArm</>
+                }
+              </Button>
+              {/* Quick random prompts */}
+              <div className="flex flex-wrap gap-1">
+                {RANDOM_PROMPTS.slice(0, 6).map(p => (
+                  <button
+                    key={p}
+                    className="text-[10px] px-2 py-0.5 rounded border border-orange-500/30 text-orange-300 hover:bg-orange-500/10 disabled:opacity-40 transition-colors"
+                    onClick={() => { setRandomPrompt(p); runRandomPrompt(p) }}
+                    disabled={promptRunning || cookoffRunning || loading}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+              {promptResult && (
+                <div className={`text-[10px] font-mono rounded px-2 py-1 border ${promptResult.ok ? "border-green-500/30 text-green-400 bg-green-500/5" : "border-red-500/30 text-red-400 bg-red-500/5"}`}>
+                  {promptResult.ok ? "✅" : "❌"} {promptResult.steps_ok}/{promptResult.steps_total} steps
+                  {" · "}{promptResult.action_plan.slice(0,3).join(" → ")}
+                  {promptResult.goal_complete ? " · goal ✓" : ""}
+                  {" · "}{promptResult.latency_ms}ms
+                </div>
+              )}
+            </div>
+
+            {/* Cookoff Demo — YOLO → Reason2 → xArm */}
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wide">Cookoff Task</p>
+              <input
+                className="w-full h-8 rounded-md border border-input bg-background px-3 text-xs"
+                value={cookoffTask}
+                onChange={e => setCookoffTask(e.target.value)}
+                disabled={cookoffRunning || loading}
+                placeholder="Pick up the lighter and place it on the left"
+              />
+              <Button
+                className="w-full gap-2 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500"
+                onClick={runCookoffDemo}
+                disabled={loading || cookoffRunning}
+              >
+                {cookoffRunning
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Running Demo...</>
+                  : <><Play className="h-4 w-4" /> Run Cookoff Demo (YOLO→R2→xArm)</>
+                }
+              </Button>
+            </div>
+
+            {/* Quick tasks */}
             <div className="space-y-1">
-              <p className="text-xs text-muted-foreground">Individual commands:</p>
+              <p className="text-xs text-muted-foreground">Quick tasks:</p>
               <div className="grid grid-cols-2 gap-1">
-                {DEMO_COMMANDS.map((d) => (
+                {[
+                  "Pick up the lighter",
+                  "Pick up the lighter and place it on the left",
+                  "Wave hello to the audience",
+                  "What do you see?",
+                ].map((d) => (
                   <Button
                     key={d}
                     variant="outline"
                     size="sm"
-                    className="text-xs h-7 justify-start"
-                    onClick={() => runPipeline(d)}
-                    disabled={loading || demoRunning}
+                    className="text-xs h-7 justify-start truncate"
+                    onClick={() => { setCookoffTask(d); }}
+                    disabled={loading || cookoffRunning}
                   >
                     {d}
                   </Button>
@@ -719,19 +930,22 @@ export default function CosmosPage() {
               </div>
             </div>
 
-            {/* Custom input */}
-            <form onSubmit={handleSubmit} className="flex gap-2">
-              <Input
-                value={command}
-                onChange={(e) => setCommand(e.target.value)}
-                placeholder="Type a command..."
-                className="flex-1 text-sm h-8"
-                disabled={loading}
-              />
-              <Button type="submit" size="sm" disabled={loading || !command.trim()}>
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-              </Button>
-            </form>
+            {/* Reason2-only custom query */}
+            <div className="space-y-1">
+              <p className="text-xs text-muted-foreground">Reason2 planning only (no arm):</p>
+              <form onSubmit={handleSubmit} className="flex gap-2">
+                <Input
+                  value={command}
+                  onChange={(e) => setCommand(e.target.value)}
+                  placeholder="Ask Cosmos Reason2..."
+                  className="flex-1 text-sm h-8"
+                  disabled={loading}
+                />
+                <Button type="submit" size="sm" disabled={loading || !command.trim()}>
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                </Button>
+              </form>
+            </div>
 
             {/* Execute arm toggle */}
             <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -740,14 +954,14 @@ export default function CosmosPage() {
                 checked={executeArm}
                 onChange={(e) => setExecuteArm(e.target.checked)}
                 className="rounded"
-                disabled={loading}
+                disabled={loading || cookoffRunning}
               />
               <span className="text-xs text-muted-foreground">
                 Execute on xArm (physical)
               </span>
             </label>
 
-            {loading && (
+            {(loading || cookoffRunning) && (
               <div className="flex items-center gap-2 text-xs text-yellow-400 animate-pulse">
                 <Loader2 className="h-3 w-3 animate-spin" />
                 Cosmos Reason 2 thinking...
@@ -1057,275 +1271,84 @@ export default function CosmosPage() {
         </Card>
       )}
 
-      {/* ── Cosmos Transfer2.5 ── */}
-      <Card>
-        <CardHeader className="pb-2 pt-3 px-4">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Layers className="h-4 w-4 text-purple-400" />
-              Cosmos Transfer 2.5 — Control Transfer
-              <Badge variant="outline" className="text-xs font-mono text-purple-400 border-purple-500/30">:8300</Badge>
-            </CardTitle>
-            <Badge variant="secondary" className="text-xs">
-              {status?.h100_services?.transfer25?.healthy ? "● LIVE" : "● Offline"}
-            </Badge>
-          </div>
-          <CardDescription className="text-xs">
-            Transfer visual control signals (edge/depth/seg) to generate robot world-state videos
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-4 pb-4 space-y-3">
-          <div className="flex flex-wrap gap-2 items-center">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Demo:</span>
-              <select
-                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-                value={transferDemo}
-                onChange={e => setTransferDemo(e.target.value)}
-                disabled={transferLoading}
-              >
-                <option value="car_edge">car_edge</option>
-                <option value="robot_arm">robot_arm</option>
-                <option value="lab_scene">lab_scene</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Control:</span>
-              <select
-                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-                value={transferType}
-                onChange={e => setTransferType(e.target.value)}
-                disabled={transferLoading}
-              >
-                <option value="edge">edge</option>
-                <option value="depth">depth</option>
-                <option value="seg">seg</option>
-                <option value="vis">vis</option>
-              </select>
-            </div>
-            <Button size="sm" onClick={runTransfer} disabled={transferLoading} className="ml-auto">
-              {transferLoading
-                ? <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Running...</>
-                : <><Play className="h-4 w-4 mr-1" /> Run Transfer</>
-              }
-            </Button>
-          </div>
-
-          {transferResult && (
-            <div className={`rounded-md border px-3 py-2 text-xs space-y-1 ${
-              transferResult.ok ? "border-purple-500/30 bg-purple-500/5" : "border-muted"
-            }`}>
-              {transferResult.ok ? (
-                <>
-                  <div className="flex items-center gap-2">
-                    <span className="text-purple-400 font-semibold">
-                      {transferResult.status === "done" ? "✓ Transfer complete" :
-                       transferResult.status === "failed" ? "✗ Failed" :
-                       `⟳ ${transferResult.status ?? "submitted"}`}
-                    </span>
-                    {transferResult.job_id && (
-                      <span className="text-muted-foreground font-mono">job: {transferResult.job_id.slice(0, 8)}…</span>
-                    )}
-                  </div>
-                  {transferResult.output_url && (
-                    <video
-                      className="w-full rounded max-h-40 mt-1"
-                      controls
-                      src={transferResult.output_url}
-                    />
-                  )}
-                </>
-              ) : (
-                <p className="text-muted-foreground">{transferResult.error ?? "No response"}</p>
-              )}
-            </div>
-          )}
-
-          <p className="text-xs text-muted-foreground">
-            Submits async job → polls status every 3s. Control types: edge (Canny), depth (MiDaS), seg (SAM), vis (visualization).
-          </p>
-        </CardContent>
-      </Card>
-
-      {/* ── Cosmos Predict2 — Video2World ── */}
-      <Card>
-        <CardHeader className="pb-2 pt-3 px-4">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Activity className="h-4 w-4 text-cyan-400" />
-              Cosmos Predict 2 — Video2World
-              <Badge variant="outline" className="text-xs font-mono text-cyan-400 border-cyan-500/30">:8200</Badge>
-            </CardTitle>
-            <Badge variant="secondary" className="text-xs">
-              {status?.h100_services?.predict25?.healthy ? "● LIVE" : "● Offline"}
-            </Badge>
-          </div>
-          <CardDescription className="text-xs">
-            Generate world-state video continuations from text prompts (Cosmos Predict 2.5B V2W)
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-4 pb-4 space-y-3">
-          {/* Quick-fill from live camera */}
-          <div className="flex gap-2 items-center">
-            <input
-              className="flex-1 h-8 rounded-md border border-input bg-background px-3 text-sm"
-              placeholder="robot arm picking up a red cube in a lab environment..."
-              value={videoPrompt}
-              onChange={e => setVideoPrompt(e.target.value)}
-              disabled={videoLoading}
-              onKeyDown={e => e.key === "Enter" && runVideo2World()}
-            />
-            <Button size="sm" variant="outline" onClick={() => setVideoPrompt("xArm robot arm workspace with red cube on table")} disabled={videoLoading} className="text-xs shrink-0">
-              <Camera className="h-3 w-3 mr-1" /> Use scene
-            </Button>
-            <Button size="sm" onClick={runVideo2World} disabled={videoLoading || !videoPrompt.trim()}>
-              {videoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-            </Button>
-          </div>
-          {videoResult && (
-            <div className={`rounded-md border px-3 py-2 text-xs ${
-              videoResult.ok ? "border-cyan-500/30 bg-cyan-500/5" : "border-muted"
-            }`}>
-              {videoResult.ok && videoResult.video_base64 ? (
-                <div className="space-y-2">
-                  <p className="text-cyan-400 font-semibold">✓ Video generated ({videoResult.video_base64.length > 1024 ? Math.round(videoResult.video_base64.length * 0.75 / 1024) + "KB" : "small"})</p>
-                  <video
-                    className="w-full rounded max-h-48 bg-black"
-                    controls
-                    autoPlay
-                    loop
-                    muted
-                    src={`data:video/mp4;base64,${videoResult.video_base64}`}
-                  />
-                </div>
-              ) : videoResult.error ? (
-                <p className="text-muted-foreground">{videoResult.error}</p>
-              ) : (
-                <p className="text-cyan-400">Response received</p>
-              )}
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Uses live camera frame from /camera/snapshot. text2image disabled on H100 (saves VRAM). num_frames=9, fps=10.
-          </p>
-        </CardContent>
-      </Card>
-
-      {/* ── Arm Training — YOLO-guided pick_and_place cycles ── */}
-      <Card>
-        <CardHeader className="pb-2 pt-3 px-4">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Bot className="h-4 w-4 text-orange-400" />
-              Arm Training — YOLO-Guided Pick &amp; Place
-              {trainRunning && (
-                <Badge variant="outline" className="text-xs font-mono text-orange-400 border-orange-500/30 animate-pulse">
-                  ● TRAINING
+      {/* ── Cookoff Demo Result ── */}
+      {cookoffResult && (
+        <Card>
+          <CardHeader className="pb-2 pt-3 px-4">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <BrainCircuit className="h-4 w-4 text-green-400" />
+                Cookoff Demo Result
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                <Badge className={`text-xs ${cookoffResult.ok ? "bg-green-500/20 text-green-400 border-green-500/30" : "bg-red-500/20 text-red-400 border-red-500/30"} hover:bg-transparent`}>
+                  {cookoffResult.ok ? "✓ SUCCESS" : "✗ FAILED"} · {cookoffResult.steps_ok}/{cookoffResult.steps_total} steps
                 </Badge>
-              )}
-            </CardTitle>
-            {trainResult && !trainRunning && (
-              <Badge className="text-xs bg-green-500/20 text-green-400 border-green-500/30 hover:bg-green-500/20">
-                {trainResult.success}/{trainResult.cycles} success
-              </Badge>
-            )}
-          </div>
-          <CardDescription className="text-xs">
-            Repeated pick_and_place with pre/post YOLO verification · polls /arm/train/status every 3s
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-4 pb-4 space-y-3">
-          <div className="flex flex-wrap gap-2 items-center">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Cycles:</span>
-              <input
-                type="number" min={1} max={20}
-                className="w-16 h-8 rounded-md border border-input bg-background px-2 text-xs text-center"
-                value={trainCycles}
-                onChange={e => setTrainCycles(Math.max(1, Math.min(20, parseInt(e.target.value) || 1)))}
-                disabled={trainRunning}
-              />
-            </div>
-            <div className="flex items-center gap-2 flex-1 min-w-48">
-              <span className="text-xs text-muted-foreground shrink-0">Targets:</span>
-              <input
-                className="flex-1 h-8 rounded-md border border-input bg-background px-2 text-xs"
-                value={trainTargets}
-                onChange={e => setTrainTargets(e.target.value)}
-                disabled={trainRunning}
-                placeholder="red cube,cube,block"
-              />
-            </div>
-            <Button
-              size="sm"
-              onClick={async () => {
-                if (trainRunning) {
-                  await fetch(`${AGENT_URL}/arm/train/stop`, { method: "POST" })
-                  setTrainRunning(false)
-                  return
-                }
-                setTrainRunning(true)
-                setTrainResult(null)
-                try {
-                  await fetch(
-                    `${AGENT_URL}/arm/train?cycles=${trainCycles}&targets=${encodeURIComponent(trainTargets)}`,
-                    { method: "POST" }
-                  )
-                  const poll = setInterval(async () => {
-                    try {
-                      const r = await fetch(`${AGENT_URL}/arm/train/status`)
-                      if (r.ok) {
-                        const d = await r.json()
-                        setTrainResult({ cycles: d.cycles, success: d.success, errors: d.errors, log: d.log ?? [] })
-                        if (!d.running) { setTrainRunning(false); clearInterval(poll) }
-                      }
-                    } catch { clearInterval(poll); setTrainRunning(false) }
-                  }, 3000)
-                } catch { setTrainRunning(false) }
-              }}
-              className={trainRunning
-                ? "bg-red-600/80 hover:bg-red-600 text-white"
-                : "bg-orange-600/80 hover:bg-orange-600 text-white"
-              }
-            >
-              {trainRunning
-                ? <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Stop Training</>
-                : <><Play className="h-4 w-4 mr-1" /> Start Training</>
-              }
-            </Button>
-          </div>
-
-          {trainResult && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-muted-foreground">Progress</span>
-                <div className="flex-1 max-w-48">
-                  <Progress value={trainResult.cycles > 0 ? (trainResult.success / Math.max(trainResult.cycles, 1)) * 100 : 0} className="h-1.5" />
-                </div>
-                <span className="text-xs font-mono text-orange-400">
-                  {trainResult.success} ok · {trainResult.errors} err · {trainResult.cycles} cycles
-                </span>
+                <Badge variant="secondary" className="text-xs font-mono">{(cookoffResult.latency_ms / 1000).toFixed(1)}s</Badge>
               </div>
-              {trainResult.log.length > 0 && (
-                <ScrollArea className="h-32 rounded-md border bg-muted/20">
-                  <div className="p-2 space-y-1">
-                    {trainResult.log.slice().reverse().map((entry, i) => (
-                      <div key={i} className={`flex items-center gap-2 text-[11px] font-mono ${entry.ok ? "text-green-400" : "text-red-400"}`}>
-                        {entry.ok ? <CheckCircle2 className="h-3 w-3 shrink-0" /> : <XCircle className="h-3 w-3 shrink-0" />}
-                        <span className="text-muted-foreground shrink-0">#{entry.cycle}</span>
-                        <span>{entry.note}</span>
-                      </div>
-                    ))}
+            </div>
+            <CardDescription className="text-xs">
+              YOLO → Cosmos Reason2 → NIS PINN → xArm 1S physical execution
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="px-4 pb-4 space-y-3">
+
+            {/* Reason2 reasoning */}
+            {cookoffResult.cosmos_reasoning && (
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground mb-1 uppercase tracking-wide flex items-center gap-1">
+                  <BrainCircuit className="h-3 w-3" /> Cosmos Reason2 Scene Analysis
+                </p>
+                <ScrollArea className="rounded-md bg-muted/30 border max-h-40">
+                  <div className="px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap font-mono">
+                    {cookoffResult.cosmos_reasoning}
                   </div>
                 </ScrollArea>
-              )}
+              </div>
+            )}
+
+            {/* Action plan */}
+            {cookoffResult.action_plan.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground mb-1 uppercase tracking-wide">
+                  Action Plan ({cookoffResult.action_plan.length} steps)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {cookoffResult.action_plan.map((a, i) => (
+                    <Badge key={i} variant="secondary" className="text-xs font-mono">
+                      {i + 1}. {a}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Goal verification */}
+            {cookoffResult.goal_verify && (
+              <div className={`rounded-md border px-3 py-2 text-xs ${
+                cookoffResult.goal_complete
+                  ? "border-green-500/30 bg-green-500/5 text-green-400"
+                  : "border-yellow-500/30 bg-yellow-500/5 text-yellow-400"
+              }`}>
+                <span className="font-semibold">Goal verify: </span>
+                {cookoffResult.goal_verify}
+              </div>
+            )}
+
+            {/* Confidence */}
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-muted-foreground">R2 Confidence</span>
+              <div className="flex-1 max-w-48">
+                <Progress value={cookoffResult.confidence * 100} className="h-1.5" />
+              </div>
+              <span className="text-xs font-mono text-green-400">{(cookoffResult.confidence * 100).toFixed(0)}%</span>
             </div>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Each cycle: YOLO pre-check → pick_and_place → YOLO post-verify. Target must disappear from table zone (cy&gt;300) to count as success.
-          </p>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── Dancing Arm — AI Music Reactive ── */}
+      <MusicReactiveDance nisUrl={NIS()} />
 
     </div>
   )

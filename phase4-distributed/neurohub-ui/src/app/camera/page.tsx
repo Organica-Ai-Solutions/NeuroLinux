@@ -15,11 +15,11 @@ import {
   Download,
   RefreshCw,
   Settings,
-    Eye,
+  Eye,
   Target,
   Crosshair,
   Play,
-    Square,
+  Square,
   Zap,
   Box,
   User,
@@ -27,6 +27,7 @@ import {
   Dog,
   Loader2
 } from "lucide-react"
+import YoloFeed, { type YoloResult, type YoloDetection } from "@/components/vision/YoloFeed"
 
 interface CameraStatus {
   detected: boolean
@@ -57,10 +58,12 @@ interface VisionSettings {
 
 // Agent runs on port 8085 — has /camera/snapshot and /camera/stream
 const getAgentBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8085`
-  }
+  if (typeof window !== 'undefined') return `http://${window.location.hostname}:8085`
   return 'http://localhost:8085'
+}
+const getNisBase = () => {
+  if (typeof window !== 'undefined') return `http://${window.location.hostname}:8000`
+  return 'http://localhost:8000'
 }
 
 const classIcons: Record<string, React.ElementType> = {
@@ -78,6 +81,8 @@ export default function CameraPage() {
   const [capturing, setCapturing] = useState(false)
   const [streaming, setStreaming] = useState(false)
   const [detections, setDetections] = useState<DetectedObject[]>([])
+  const [yoloResult,  setYoloResult]  = useState<YoloResult | null>(null)
+  const [yoloDetections, setYoloDetections] = useState<YoloDetection[]>([])
   const [settings, setSettings] = useState<VisionSettings>({
     yoloEnabled: true,
     waldoEnabled: false,
@@ -181,7 +186,22 @@ export default function CameraPage() {
   }, [])
 
   const runYoloDetection = async () => {
-    setError('YOLO detection requires vision service — not available on agent :8085')
+    setCapturing(true)
+    try {
+      const params = new URLSearchParams({ targets: 'lighter,bottle,cup,box,bin,person,chair,remote,phone,scissors,knife,spoon,fork', conf: '0.20' })
+      const r = await fetch(`${getNisBase()}/yolo/detect?${params}`, { signal: AbortSignal.timeout(12000) })
+      if (r.ok) {
+        const d: YoloResult = await r.json()
+        setYoloResult(d)
+        setYoloDetections(d.detections)
+        if (d.annotated_b64) setSnapshotUrl(`data:image/jpeg;base64,${d.annotated_b64}`)
+        setDetections(d.detections.map(det => ({ class: det.label, confidence: det.conf, bbox: [det.x1, det.y1, det.x2, det.y2] as [number,number,number,number] })))
+      }
+    } catch (e) {
+      setError(`YOLO detect failed: ${e}`)
+    } finally {
+      setCapturing(false)
+    }
   }
 
   const saveSettings = async () => {
@@ -420,114 +440,107 @@ export default function CameraPage() {
 
         {/* YOLO Detection Tab */}
         <TabsContent value="detection" className="space-y-4">
-          {/* Live Detection Stream */}
+
+          {/* Live YOLO feed — polls NIS /yolo/detect, draws bboxes server-side */}
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2">
-                <Eye className="h-5 w-5" />
-                Live Detection Feed
+                <Eye className="h-5 w-5 text-green-400" />
+                Live YOLO Detection
+                <Badge variant="outline" className="text-xs font-mono text-green-400 border-green-500/30">YOLOv8n · NIS :8000</Badge>
               </CardTitle>
-              <CardDescription>Real-time YOLO detection overlay on camera stream</CardDescription>
+              <CardDescription>
+                Real-time object detection — bounding boxes drawn server-side by NIS YOLO route
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="relative aspect-video bg-black rounded-lg overflow-hidden">
-                {settings.yoloEnabled ? (
-                  <>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img 
-                      src={`${getAgentBase()}/camera/stream`}
-                      alt="Live Camera Feed"
-                      className="w-full h-full object-contain"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = '';
-                      }}
-                    />
-                    <div className="absolute top-2 left-2 bg-green-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
-                      <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
-                      YOLO Active • {settings.modelSize}
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex items-center justify-center h-full text-muted-foreground">
-                    <div className="text-center">
-                      <Eye className="h-16 w-16 mx-auto mb-4 opacity-30" />
-                      <p>Enable YOLO detection to see live feed</p>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <YoloFeed
+                nisUrl={getNisBase()}
+                targets="lighter,bottle,cup,box,bin,person,chair,remote,phone,scissors,knife,spoon,fork,laptop,mouse,clock,vase,book"
+                conf={settings.confidenceThreshold}
+                pollMs={1500}
+                autoStart={settings.yoloEnabled}
+                compact={false}
+                onDetect={(r: YoloResult) => {
+                  setYoloResult(r)
+                  setYoloDetections(r.detections)
+                  if (r.annotated_b64) setSnapshotUrl(`data:image/jpeg;base64,${r.annotated_b64}`)
+                  setDetections(r.detections.map(d => ({
+                    class: d.label,
+                    confidence: d.conf,
+                    bbox: [d.x1, d.y1, d.x2, d.y2] as [number,number,number,number]
+                  })))
+                }}
+              />
             </CardContent>
           </Card>
 
+          {/* Detection settings + latest result stats */}
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Settings className="h-5 w-5" />
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Settings className="h-4 w-4" />
                   Detection Settings
                 </CardTitle>
-                <CardDescription>Configure YOLOv8 detection parameters</CardDescription>
+                <CardDescription className="text-xs">Adjust confidence, snap once, or use continuous polling above</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span>Enable Detection</span>
+                  <span className="text-sm">Enable Detection</span>
                   <Switch checked={settings.yoloEnabled} onCheckedChange={(v) => setSettings(s => ({...s, yoloEnabled: v}))} />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm">Model Size</label>
-                  <div className="flex gap-1">
-                    {(['nano', 'small', 'medium', 'large'] as const).map(size => (
-                      <Button key={size} size="sm" variant={settings.modelSize === size ? 'default' : 'outline'} onClick={() => setSettings(s => ({...s, modelSize: size}))}>
-                        {size}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm">Confidence Threshold: {(settings.confidenceThreshold * 100).toFixed(0)}%</label>
+                  <label className="text-sm">Confidence: {(settings.confidenceThreshold * 100).toFixed(0)}%</label>
                   <Progress value={settings.confidenceThreshold * 100} />
                   <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setSettings(s => ({...s, confidenceThreshold: Math.max(0.1, s.confidenceThreshold - 0.1)}))}>-10%</Button>
-                    <Button size="sm" variant="outline" onClick={() => setSettings(s => ({...s, confidenceThreshold: Math.min(0.9, s.confidenceThreshold + 0.1)}))}>+10%</Button>
+                    <Button size="sm" variant="outline" onClick={() => { setSettings(s => ({...s, confidenceThreshold: Math.max(0.05, s.confidenceThreshold - 0.05)})) }}>-5%</Button>
+                    <Button size="sm" variant="outline" onClick={() => { setSettings(s => ({...s, confidenceThreshold: Math.min(0.9, s.confidenceThreshold + 0.05)})) }}>+5%</Button>
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm">Max Detections</label>
-                  <Input type="number" value={settings.maxDetections} onChange={(e) => setSettings(s => ({...s, maxDetections: parseInt(e.target.value) || 10}))} />
-                </div>
-                <Button className="w-full" onClick={runYoloDetection} disabled={!settings.yoloEnabled}>
-                  <Zap className="mr-2 h-4 w-4" /> Run Detection
+                <Button className="w-full gap-2" onClick={runYoloDetection} disabled={capturing}>
+                  {capturing
+                    ? <><Loader2 className="h-4 w-4 animate-spin" /> Detecting...</>
+                    : <><Zap className="h-4 w-4" /> Snap + Detect Once</>
+                  }
                 </Button>
+                {yoloResult && (
+                  <div className="text-xs text-muted-foreground space-y-0.5 pt-1 border-t">
+                    <p>Model: <span className="font-mono text-green-400">{yoloResult.model}</span></p>
+                    <p>Frame: <span className="font-mono">{yoloResult.frame_w}×{yoloResult.frame_h}</span></p>
+                    <p>Latency: <span className="font-mono">{yoloResult.latency_ms}ms</span></p>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle>Detected Objects</CardTitle>
-                <CardDescription>{detections.length} objects detected</CardDescription>
+                <CardTitle className="text-sm">Detected Objects</CardTitle>
+                <CardDescription className="text-xs">{yoloDetections.length} objects · {detections.length} total</CardDescription>
               </CardHeader>
               <CardContent>
-                {detections.length > 0 ? (
-                  <div className="space-y-2">
-                    {detections.map((det, i) => {
-                      const Icon = classIcons[det.class] || classIcons.default
+                {yoloDetections.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {yoloDetections.map((det, i) => {
+                      const Icon = classIcons[det.label] ?? classIcons.default
                       return (
-                        <div key={i} className="flex items-center justify-between p-2 rounded border">
+                        <div key={i} className="flex items-center justify-between p-2 rounded border text-xs">
                           <div className="flex items-center gap-2">
-                            <Icon className="h-4 w-4" />
-                            <span className="font-medium capitalize">{det.class}</span>
-                            {det.tracked && <Badge variant="outline" className="text-xs">Tracking</Badge>}
+                            <Icon className="h-3.5 w-3.5 shrink-0" />
+                            <span className="font-medium capitalize">{det.label}</span>
+                            <span className="text-muted-foreground font-mono text-[10px]">[{det.cx},{det.cy}]</span>
                           </div>
-                          <Badge>{(det.confidence * 100).toFixed(0)}%</Badge>
+                          <Badge className="text-[10px]">{(det.conf * 100).toFixed(0)}%</Badge>
                         </div>
                       )
                     })}
                   </div>
                 ) : (
                   <div className="text-center text-muted-foreground py-8">
-                    <Eye className="h-12 w-12 mx-auto mb-2 opacity-30" />
-                    <p>No detections yet</p>
-                    <p className="text-xs">Start streaming to detect objects</p>
+                    <Eye className="h-10 w-10 mx-auto mb-2 opacity-30" />
+                    <p className="text-sm">No detections yet</p>
+                    <p className="text-xs">Start YOLO above or press Snap</p>
                   </div>
                 )}
               </CardContent>
