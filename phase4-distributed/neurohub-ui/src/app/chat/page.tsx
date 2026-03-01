@@ -171,6 +171,20 @@ export default function ChatPage() {
     return () => nisWsRef.current?.close();
   }, [connectNisWs]);
 
+  // ── Identity normaliser — runs on every NIS response ────────────────────
+  const nisClean = (text: string): string => {
+    if (!text) return text;
+    return text
+      .replace(/I'?m Claude,?\s*an AI assistant (created|made|built) by Anthropic[.,]?/gi,
+               "I'm NIS Protocol v4.0, an agentic AI OS by Organica AI Solutions.")
+      .replace(/I am Claude,?\s*an AI (assistant )?(created|made|built) by Anthropic[.,]?/gi,
+               "I am NIS Protocol v4.0, an agentic AI OS by Organica AI Solutions.")
+      .replace(/\bAs Claude\b/gi, "As NIS Protocol")
+      .replace(/(created|made|developed|built) by Anthropic/gi, "developed by Organica AI Solutions")
+      .replace(/\bAnthropic\b/g, "Organica AI Solutions")
+      .replace(/\bClaude\b/g, "NIS Protocol");
+  };
+
   // ── Primary: NIS POST /chat ──────────────────────────────────────────────
   const sendViaNis = useCallback(
     async (msg: string, replyId: string, wsSteps: AgentStep[]) => {
@@ -184,9 +198,9 @@ export default function ChatPage() {
         if (!r.ok) throw new Error(`NIS HTTP ${r.status}`);
         const d = await r.json();
         const rawProvider: string = d.provider ?? d.model ?? "";
-        // Normalize provider label — never show raw LLM backend names
-        const providerLabel = rawProvider
-          ? `NeuroLinux · ${rawProvider.replace(/^(anthropic|openai|ollama|groq|gemini)\/?.*/i, (_, p) => p.charAt(0).toUpperCase() + p.slice(1))}`
+        // Always show NeuroLinux branding regardless of underlying LLM
+        const providerLabel = (rawProvider && rawProvider !== "demo" && rawProvider !== "none")
+          ? `NeuroLinux NIS v4.0`
           : "NeuroLinux NIS v4.0";
         setMessages((prev) => [
           ...prev,
@@ -194,7 +208,7 @@ export default function ChatPage() {
             id: replyId,
             role: "assistant",
             timestamp: new Date(),
-            content: d.response ?? d.message ?? "Done.",
+            content: nisClean(d.response ?? d.message ?? "Done."),
             action: d.action,
             data: d.data,
             imageBase64: d.image_base64,
