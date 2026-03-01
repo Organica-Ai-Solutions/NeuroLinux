@@ -171,17 +171,48 @@ export default function ChatPage() {
     return () => nisWsRef.current?.close();
   }, [connectNisWs]);
 
-  // ── Fallback: Agent REST ─────────────────────────────────────────────────
-  const fallbackToAgent = useCallback(
-    async (msg: string, replyId: string, steps: AgentStep[]) => {
+  // ── Primary: NIS POST /chat ──────────────────────────────────────────────
+  const sendViaNis = useCallback(
+    async (msg: string, replyId: string, wsSteps: AgentStep[]) => {
       try {
-        const r = await fetch(`${getAgentBase()}/agent/chat`, {
+        const r = await fetch(`${getNisBase()}/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message: msg }),
-          signal: AbortSignal.timeout(30000),
+          signal: AbortSignal.timeout(60000),
         });
-        if (r.ok) {
+        if (!r.ok) throw new Error(`NIS HTTP ${r.status}`);
+        const d = await r.json();
+        const rawProvider: string = d.provider ?? d.model ?? "";
+        // Normalize provider label — never show raw LLM backend names
+        const providerLabel = rawProvider
+          ? `NeuroLinux · ${rawProvider.replace(/^(anthropic|openai|ollama|groq|gemini)\/?.*/i, (_, p) => p.charAt(0).toUpperCase() + p.slice(1))}`
+          : "NeuroLinux NIS v4.0";
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: replyId,
+            role: "assistant",
+            timestamp: new Date(),
+            content: d.response ?? d.message ?? "Done.",
+            action: d.action,
+            data: d.data,
+            imageBase64: d.image_base64,
+            ok: d.ok !== false,
+            steps: wsSteps,
+            provider: providerLabel,
+          },
+        ]);
+        setNisOnline(true);
+      } catch {
+        // NIS failed — try agent as last resort
+        try {
+          const r = await fetch(`${getAgentBase()}/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: msg }),
+            signal: AbortSignal.timeout(30000),
+          });
           const d = await r.json();
           setMessages((prev) => [
             ...prev,
@@ -194,25 +225,25 @@ export default function ChatPage() {
               data: d.data,
               imageBase64: d.image_base64,
               ok: d.ok !== false,
-              steps,
-              provider: "neurolinux-agent",
+              steps: wsSteps,
+              provider: "NeuroLinux Agent :8085",
             },
           ]);
           setAgentOnline(true);
-        } else throw new Error(`HTTP ${r.status}`);
-      } catch (e) {
-        setAgentOnline(false);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: replyId,
-            role: "assistant",
-            timestamp: new Date(),
-            content: `Agent unreachable: ${e}\n\nMake sure NeuroLinux Agent is running on port 8085.`,
-            ok: false,
-            steps,
-          },
-        ]);
+        } catch (e2) {
+          setNisOnline(false);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: replyId,
+              role: "assistant",
+              timestamp: new Date(),
+              content: `NIS unreachable. Check that NIS Protocol is running on port 8000.\nError: ${e2}`,
+              ok: false,
+              steps: wsSteps,
+            },
+          ]);
+        }
       } finally {
         setLiveSteps([]);
         setActiveAgents([]);
@@ -223,7 +254,7 @@ export default function ChatPage() {
     []
   );
 
-  // ── Send — NIS /ws/agentic first, fallback to Agent REST ─────────────────
+  // ── Send — WS for streaming steps display, NIS REST for actual response ───
   const sendMessage = useCallback(
     async (text?: string) => {
       const msg = (text ?? input).trim();
@@ -238,105 +269,39 @@ export default function ChatPage() {
       setLoading(true);
       setLiveSteps([]);
 
-      // ── NIS agentic WebSocket path ──────────────────────────────────────
-      if (nisWsRef.current?.readyState === WebSocket.OPEN) {
-        const steps: AgentStep[] = [];
-        let done = false;
+      const wsSteps: AgentStep[] = [];
 
+      // Try WS for live streaming steps (optional — doesn't block REST call)
+      if (nisWsRef.current?.readyState === WebSocket.OPEN) {
         const handler = (ev: MessageEvent) => {
           try {
             const d = JSON.parse(ev.data as string);
-
             if (d.type === "THINKING_STEP") {
-              const s: AgentStep = {
-                id: `${Date.now()}-t`,
-                type: "THINKING_STEP",
-                title: d.title,
-                content: d.content,
-                status: "done",
-              };
-              steps.push(s);
-              setLiveSteps([...steps]);
+              const s: AgentStep = { id: `${Date.now()}-t`, type: "THINKING_STEP", title: d.title, content: d.content, status: "done" };
+              wsSteps.push(s); setLiveSteps([...wsSteps]);
             } else if (d.type === "AGENT_ACTIVATION") {
-              const s: AgentStep = {
-                id: `${Date.now()}-${d.agent_name as string}`,
-                type: "AGENT_ACTIVATION",
-                agent_name: d.agent_name as string,
-                task: d.task as string,
-                status: "running",
-              };
-              steps.push(s);
+              const s: AgentStep = { id: `${Date.now()}-${d.agent_name as string}`, type: "AGENT_ACTIVATION", agent_name: d.agent_name as string, task: d.task as string, status: "running" };
+              wsSteps.push(s);
               setActiveAgents((prev) => [...new Set([...prev, d.agent_name as string])]);
-              setLiveSteps([...steps]);
+              setLiveSteps([...wsSteps]);
             } else if (d.type === "AGENT_DEACTIVATION") {
-              const idx = steps.findLastIndex(
-                (s) => s.agent_name === d.agent_name && s.status === "running"
-              );
-              if (idx >= 0) steps[idx] = { ...steps[idx], status: "done" };
+              const idx = wsSteps.findLastIndex((s) => s.agent_name === d.agent_name && s.status === "running");
+              if (idx >= 0) wsSteps[idx] = { ...wsSteps[idx], status: "done" };
               setActiveAgents((prev) => prev.filter((a) => a !== d.agent_name));
-              setLiveSteps([...steps]);
-            } else if (d.type === "TOOL_CALL") {
-              const s: AgentStep = {
-                id: `${Date.now()}-tc-${d.tool_id as string}`,
-                type: "TOOL_CALL",
-                title: d.tool as string,
-                content: d.args ? JSON.stringify(d.args) : "",
-                status: "running",
-              };
-              steps.push(s);
-              setLiveSteps([...steps]);
-            } else if (d.type === "TOOL_RESULT") {
-              const idx = steps.findLastIndex(
-                (s) => s.type === "TOOL_CALL" && s.status === "running"
-              );
-              if (idx >= 0) steps[idx] = { ...steps[idx], status: "done" };
-              const s: AgentStep = {
-                id: `${Date.now()}-tr-${d.tool_id as string}`,
-                type: "TOOL_RESULT",
-                content: d.result as string,
-                status: "done",
-              };
-              steps.push(s);
-              setLiveSteps([...steps]);
-            } else if (d.type === "TEXT_MESSAGE_CONTENT") {
-              done = true;
-              nisWsRef.current?.removeEventListener("message", handler);
-              setMessages((prev) => [
-                ...prev,
-                {
-                  id: replyId,
-                  role: "assistant",
-                  content: (d.content as string) ?? "",
-                  timestamp: new Date(),
-                  steps: [...steps],
-                  provider: (d.metadata as Record<string, string>)?.provider ?? "nis-protocol",
-                  imageBase64: d.image_base64 as string | undefined,
-                },
-              ]);
-              setLiveSteps([]);
-              setActiveAgents([]);
-              setLoading(false);
-              inputRef.current?.focus();
+              setLiveSteps([...wsSteps]);
             }
-          } catch { /* ignore parse errors */ }
+          } catch { /* ignore */ }
         };
-
         nisWsRef.current.addEventListener("message", handler);
         nisWsRef.current.send(JSON.stringify({ message: msg }));
-
-        setTimeout(() => {
-          if (!done) {
-            nisWsRef.current?.removeEventListener("message", handler);
-            fallbackToAgent(msg, replyId, steps);
-          }
-        }, 90000);
-        return;
+        // Clean up WS listener after REST resolves
+        setTimeout(() => nisWsRef.current?.removeEventListener("message", handler), 65000);
       }
 
-      // ── Fallback ────────────────────────────────────────────────────────
-      await fallbackToAgent(msg, replyId, []);
+      // Always resolve via NIS REST — this is the real response path
+      await sendViaNis(msg, replyId, wsSteps);
     },
-    [input, fallbackToAgent]
+    [input, sendViaNis]
   );
 
   const handleKey = (e: React.KeyboardEvent) => {
