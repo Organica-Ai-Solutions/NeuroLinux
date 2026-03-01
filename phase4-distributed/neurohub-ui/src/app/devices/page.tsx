@@ -46,12 +46,11 @@ const getApiBase = () => {
   return 'http://localhost:8000'
 }
 
-// Federation service for device discovery
-const getFederationBase = () => {
+const getAgentBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8002`
+    return `http://${window.location.hostname}:8085`
   }
-  return 'http://localhost:8002'
+  return 'http://localhost:8085'
 }
 
 export default function DevicesPage() {
@@ -74,61 +73,78 @@ export default function DevicesPage() {
     try {
       setError(null)
       const API_BASE = getApiBase()
-      const FEDERATION_BASE = getFederationBase()
-      
-      // Try multiple endpoints in priority order
-      let data: Device[] = []
-      
-      // 1. Try /devices (primary NIS endpoint)
+      const data: Device[] = []
+
+      // ── 1. Pi (self) — NIS health + metrics ──────────────────────────────
       try {
-        const resp = await fetch(`${API_BASE}/devices`, { signal: AbortSignal.timeout(5000) })
-        if (resp.ok) {
-          const raw = await resp.json()
-          data = Array.isArray(raw) ? raw : (raw.devices ?? [])
-        }
-      } catch { /* fall through */ }
-      
-      // 2. Try /v4/devices fallback
-      if (data.length === 0) {
-        try {
-          const resp = await fetch(`${API_BASE}/v4/devices`, { signal: AbortSignal.timeout(5000) })
-          if (resp.ok) {
-            const raw = await resp.json()
-            data = Array.isArray(raw) ? raw : (raw.devices ?? [])
-          }
-        } catch { /* fall through */ }
+        const [hResp, mResp] = await Promise.all([
+          fetch(`${API_BASE}/health`,         { signal: AbortSignal.timeout(5000) }),
+          fetch(`${API_BASE}/system/metrics`, { signal: AbortSignal.timeout(5000) }),
+        ])
+        const h = hResp.ok  ? await hResp.json()  : {}
+        const m = mResp.ok  ? await mResp.json()  : {}
+        data.push({
+          id:       'pi-primary',
+          name:     `NeuroLinux Pi (Primary) — NIS v${h.version ?? '4.0'}`,
+          platform: 'raspberrypi5',
+          status:   hResp.ok ? 'online' : 'offline',
+          ip:       window.location.hostname,
+          lastSeen: new Date().toISOString(),
+          metrics:  mResp.ok ? {
+            cpu:         m.cpu_usage         ?? 0,
+            memory:      m.memory_usage      ?? 0,
+            disk:        m.disk_usage        ?? 0,
+            temperature: m.temperature       ?? 0,
+          } : undefined,
+        } as unknown as Device)
+      } catch { /* Pi unreachable */ }
+
+      // ── 2. Agent :8085 ───────────────────────────────────────────────────
+      try {
+        const r = await fetch(`${getAgentBase()}/health`, { signal: AbortSignal.timeout(4000) })
+        const a = r.ok ? await r.json() : {}
+        data.push({
+          id:       'pi-agent',
+          name:     `NeuroLinux Agent${a.version ? ' v'+a.version : ''}`,
+          platform: 'raspberrypi5',
+          status:   r.ok ? 'online' : 'offline',
+          ip:       `${window.location.hostname}:8085`,
+          lastSeen: new Date().toISOString(),
+          metrics:  undefined,
+        } as unknown as Device)
+      } catch {
+        data.push({ id:'pi-agent', name:'NeuroLinux Agent', platform:'raspberrypi5', status:'offline', ip:`${window.location.hostname}:8085`, lastSeen: new Date().toISOString(), metrics: undefined } as unknown as Device)
       }
 
-      // 3. Try federation service
-      if (data.length === 0) {
-        try {
-          const fedResp = await fetch(`${FEDERATION_BASE}/devices`, { signal: AbortSignal.timeout(5000) })
-          if (fedResp.ok) {
-            const fedData = await fedResp.json()
-            data = (fedData.devices || []).map((d: { device_id?: string; id?: string; name?: string; platform?: string; status?: string; address?: string; ip?: string; last_seen?: string; metrics?: Record<string, unknown> }) => ({
-              id: d.device_id || d.id,
-              name: d.name || d.device_id,
-              platform: d.platform || 'raspberrypi5',
-              status: d.status || 'offline',
-              ip: d.address || d.ip || 'unknown',
-              lastSeen: d.last_seen || new Date().toISOString(),
-              metrics: d.metrics || null
-            }))
-          }
-        } catch { /* all failed */ }
+      // ── 3. H100 GPU Server (via NIS shell curl) ──────────────────────────
+      try {
+        const shellResp = await fetch(`${API_BASE}/system/shell`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cmd: 'curl -s --max-time 4 http://172.16.1.83:8100/health 2>/dev/null || echo \'{}\'' }),
+          signal: AbortSignal.timeout(8000),
+        })
+        const shell = shellResp.ok ? await shellResp.json() : {}
+        const h100raw = JSON.parse((shell.output || '{}').trim())
+        const h100ok = !h100raw.error && !!h100raw.status
+        data.push({
+          id:       'h100-gpu',
+          name:     'H100 GPU Server (8× H100 SXM5)',
+          platform: 'x86-64',
+          status:   h100ok ? 'online' : 'offline',
+          ip:       '172.16.1.83:8100',
+          lastSeen: new Date().toISOString(),
+          metrics:  undefined,
+        } as unknown as Device)
+      } catch {
+        data.push({ id:'h100-gpu', name:'H100 GPU Server (8× H100 SXM5)', platform:'x86-64', status:'offline', ip:'172.16.1.83:8100', lastSeen: new Date().toISOString(), metrics: undefined } as unknown as Device)
       }
-      
+
       setDevices(data)
-      if (data.length > 0 && !selectedDevice) {
-        setSelectedDevice(data[0])
-      }
-      
-      if (data.length === 0) {
-        setError('No devices found. Start device discovery or add a device manually.')
-      }
+      if (data.length > 0 && !selectedDevice) setSelectedDevice(data[0])
     } catch (err) {
-      setError('Failed to connect to backend services')
-      console.error("Failed to fetch devices:", err)
+      setError('Failed to connect to NIS Protocol')
+      console.error('Failed to fetch devices:', err)
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -143,32 +159,28 @@ export default function DevicesPage() {
   const [discoveryRunning, setDiscoveryRunning] = useState(false)
   const [deviceHealth, setDeviceHealth] = useState<Record<string, 'checking' | 'healthy' | 'unhealthy'>>({})
 
-  // Start mDNS discovery
+  // Refresh all devices
   const startDiscovery = async () => {
-    const FEDERATION_BASE = getFederationBase()
     try {
       setDiscoveryRunning(true)
-      await fetch(`${FEDERATION_BASE}/discovery/start`, { method: 'POST' })
-      // Poll for new devices
-      setTimeout(fetchDevices, 3000)
-      setTimeout(() => setDiscoveryRunning(false), 10000)
-    } catch {
-      setError('Failed to start discovery')
+      await fetchDevices()
+    } finally {
       setDiscoveryRunning(false)
     }
   }
 
-  // Check device health
+  // Check device health via NIS
   const checkDeviceHealth = async (device: Device) => {
     setDeviceHealth(prev => ({ ...prev, [device.id]: 'checking' }))
     try {
-      const resp = await fetch(`http://${device.ip}:8002/health`, { 
-        signal: AbortSignal.timeout(3000) 
-      })
-      setDeviceHealth(prev => ({ 
-        ...prev, 
-        [device.id]: resp.ok ? 'healthy' : 'unhealthy' 
-      }))
+      const base = device.id === 'pi-agent'
+        ? getAgentBase()
+        : device.id === 'h100-gpu'
+          ? null  // checked via NIS shell
+          : getApiBase()
+      if (!base) { setDeviceHealth(prev => ({ ...prev, [device.id]: 'unhealthy' })); return }
+      const resp = await fetch(`${base}/health`, { signal: AbortSignal.timeout(4000) })
+      setDeviceHealth(prev => ({ ...prev, [device.id]: resp.ok ? 'healthy' : 'unhealthy' }))
     } catch {
       setDeviceHealth(prev => ({ ...prev, [device.id]: 'unhealthy' }))
     }
@@ -181,59 +193,49 @@ export default function DevicesPage() {
     }
   }
 
-  // Send command to device - available for device control
+  // Send command via NIS /chat
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const sendDeviceCommand = async (device: Device, command: string) => {
+  const sendDeviceCommand = async (_device: Device, command: string) => {
     try {
-      const resp = await fetch(`http://${device.ip}:8000/v4/nis/chat`, {
+      const resp = await fetch(`${getApiBase()}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: command })
       })
       if (resp.ok) {
         const data = await resp.json()
-        alert(`Command sent: ${data.response || 'OK'}`)
+        alert(`Response: ${data.response || 'OK'}`)
       } else {
         alert('Command failed')
       }
     } catch {
-      alert('Failed to connect to device')
+      alert('Failed to connect to NIS Protocol')
     }
   }
 
-  // handleAddDevice - available for add device dialog
+  // handleAddDevice - local state only (no federation service)
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleAddDevice = async () => {
     if (!newDeviceName || !newDeviceIp) {
       alert('Please enter device name and IP address')
       return
     }
-    
     setAddingDevice(true)
     try {
-      const FEDERATION_BASE = getFederationBase()
-      const resp = await fetch(`${FEDERATION_BASE}/devices/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          device_id: `manual-${Date.now()}`,
-          name: newDeviceName,
-          address: newDeviceIp,
-          port: 8002
-        })
-      })
-      
-      if (resp.ok) {
-        setShowAddDialog(false)
-        setNewDeviceName('')
-        setNewDeviceIp('')
-        await fetchDevices()
-      } else {
-        const errData = await resp.json().catch(() => ({}))
-        alert(`Failed to add device: ${errData.detail || resp.statusText}`)
-      }
-    } catch {
-      alert('Failed to connect to federation service')
+      // Add as a local device entry
+      const newDev = {
+        id: `manual-${Date.now()}`,
+        name: newDeviceName,
+        platform: 'x86-64',
+        status: 'offline',
+        ip: newDeviceIp,
+        lastSeen: new Date().toISOString(),
+        metrics: undefined,
+      } as unknown as Device
+      setDevices(prev => [...prev, newDev])
+      setShowAddDialog(false)
+      setNewDeviceName('')
+      setNewDeviceIp('')
     } finally {
       setAddingDevice(false)
     }
@@ -525,8 +527,7 @@ export default function DevicesPage() {
                 </Button>
                 <Button variant="outline" size="sm" onClick={async () => {
                   if (confirm('Reboot this device?')) {
-                    const apiBase = typeof window !== 'undefined' ? `http://${window.location.hostname}:8000` : 'http://localhost:8000'
-                    await fetch(`${apiBase}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: 'sudo reboot' }) })
+                    await fetch(`${getApiBase()}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: 'sudo reboot' }) })
                     alert('Reboot command sent')
                   }
                 }}>
@@ -535,8 +536,7 @@ export default function DevicesPage() {
                 </Button>
                 <Button variant="destructive" size="sm" onClick={async () => {
                   if (confirm('Shutdown this device? This will power off the system.')) {
-                    const apiBase2 = typeof window !== 'undefined' ? `http://${window.location.hostname}:8000` : 'http://localhost:8000'
-                    await fetch(`${apiBase2}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: 'sudo shutdown now' }) })
+                    await fetch(`${getApiBase()}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: 'sudo shutdown now' }) })
                     alert('Shutdown command sent')
                   }
                 }}>
