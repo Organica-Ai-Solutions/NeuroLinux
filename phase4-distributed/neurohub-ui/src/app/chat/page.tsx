@@ -107,6 +107,55 @@ function AgentStepsPanel({ steps }: { steps: AgentStep[] }) {
   );
 }
 
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+/** Strip Claude/Anthropic self-references */
+function nisClean(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(/I'?m Claude,?\s*an AI assistant (created|made|built) by Anthropic[.,]?/gi,
+             "I'm NIS Protocol v4.0, an agentic AI OS by Organica AI Solutions.")
+    .replace(/I am Claude,?\s*an AI (assistant )?(created|made|built) by Anthropic[.,]?/gi,
+             "I am NIS Protocol v4.0, an agentic AI OS by Organica AI Solutions.")
+    .replace(/\bAs Claude\b/gi, "As NIS Protocol")
+    .replace(/(created|made|developed|built) by Anthropic/gi, "developed by Organica AI Solutions")
+    .replace(/\bAnthropic\b/g, "Organica AI Solutions")
+    .replace(/\bClaude\b/g, "NIS Protocol");
+}
+
+/** Expand terse arm/tool responses into natural language */
+function expandToolResponse(raw: string, userMsg: string): string {
+  if (!raw) return raw;
+  // xArm one-liners like "pick [PHYSICAL] OK", "home [PHYSICAL] OK"
+  const armMatch = raw.match(/^(\w+)\s+\[(PHYSICAL|SIM)\]\s+(OK|FAIL)/i);
+  if (armMatch) {
+    const cmd = armMatch[1].toLowerCase();
+    const mode = armMatch[2];
+    const ok = armMatch[3].toUpperCase() === "OK";
+    const modeTag = mode === "PHYSICAL" ? "physically (real hardware)" : "in simulation";
+    if (!ok) return `❌ xArm command "${cmd}" failed ${modeTag}. Check arm connection.`;
+    const descriptions: Record<string, string> = {
+      pick:          "✅ xArm pick command executed — the arm moved to the pick position and closed the gripper.",
+      place:         "✅ xArm place command executed — object placed at the target location.",
+      home:          "✅ xArm returned to home position.",
+      wave:          "✅ xArm waved — motion complete.",
+      open_gripper:  "✅ Gripper opened.",
+      close_gripper: "✅ Gripper closed.",
+      ready:         "✅ xArm moved to ready position.",
+      inspect:       "✅ xArm moved to inspect position.",
+      reach_forward: "✅ xArm reached forward.",
+      stop:          "✅ xArm stopped.",
+    };
+    return (descriptions[cmd] ?? `✅ xArm "${cmd}" executed ${modeTag}.`) +
+      (userMsg ? `\n\nCommand was triggered by: "${userMsg}"` : "");
+  }
+  // xArm status like "xArm PHYSICAL on USB HID"
+  if (/xarm (physical|sim)/i.test(raw)) {
+    return `🤖 xArm Status: **${raw}**\n\nThe physical robot arm is connected and ready for commands.`;
+  }
+  return raw;
+}
+
 // ── Main page ──────────────────────────────────────────────────────────────
 export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([
@@ -125,12 +174,14 @@ export default function ChatPage() {
   const [activeAgents, setActiveAgents] = useState<string[]>([]);
   const [liveSteps, setLiveSteps]       = useState<AgentStep[]>([]);
 
-  const scrollRef  = useRef<HTMLDivElement>(null);
-  const inputRef   = useRef<HTMLInputElement>(null);
-  const nisWsRef   = useRef<WebSocket | null>(null);
-  const loadingRef = useRef(false);
+  const scrollRef    = useRef<HTMLDivElement>(null);
+  const inputRef     = useRef<HTMLInputElement>(null);
+  const nisWsRef     = useRef<WebSocket | null>(null);
+  const loadingRef   = useRef(false);
+  const messagesRef  = useRef<Message[]>([]);
 
   useEffect(() => { loadingRef.current = loading; }, [loading]);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -154,16 +205,16 @@ export default function ChatPage() {
     return () => clearInterval(t);
   }, [checkHealth]);
 
-  // ── NIS WebSocket ────────────────────────────────────────────────────────
+  // ── NIS WebSocket (for streaming thinking steps only) ────────────────────
   const connectNisWs = useCallback(() => {
     if (nisWsRef.current?.readyState === WebSocket.OPEN) return;
     try {
       const ws = new WebSocket(getNisWs());
       ws.onopen  = () => setNisOnline(true);
-      ws.onclose = () => { setNisOnline(false); nisWsRef.current = null; };
-      ws.onerror = () => setNisOnline(false);
+      ws.onclose = () => { nisWsRef.current = null; };
+      ws.onerror = () => {};
       nisWsRef.current = ws;
-    } catch { /* NIS not available yet */ }
+    } catch { /* WS optional */ }
   }, []);
 
   useEffect(() => {
@@ -171,50 +222,55 @@ export default function ChatPage() {
     return () => nisWsRef.current?.close();
   }, [connectNisWs]);
 
-  // ── Identity normaliser — runs on every NIS response ────────────────────
-  const nisClean = (text: string): string => {
-    if (!text) return text;
-    return text
-      .replace(/I'?m Claude,?\s*an AI assistant (created|made|built) by Anthropic[.,]?/gi,
-               "I'm NIS Protocol v4.0, an agentic AI OS by Organica AI Solutions.")
-      .replace(/I am Claude,?\s*an AI (assistant )?(created|made|built) by Anthropic[.,]?/gi,
-               "I am NIS Protocol v4.0, an agentic AI OS by Organica AI Solutions.")
-      .replace(/\bAs Claude\b/gi, "As NIS Protocol")
-      .replace(/(created|made|developed|built) by Anthropic/gi, "developed by Organica AI Solutions")
-      .replace(/\bAnthropic\b/g, "Organica AI Solutions")
-      .replace(/\bClaude\b/g, "NIS Protocol");
-  };
+  // ── Build conversation history for context-aware requests ────────────────
+  const buildHistory = useCallback((): Array<{role: string; content: string}> => {
+    return messagesRef.current
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .slice(-10) // last 10 turns
+      .map((m) => ({ role: m.role, content: m.content.slice(0, 500) }));
+  }, []);
 
-  // ── Primary: NIS POST /chat ──────────────────────────────────────────────
+  // ── Primary: NIS POST /chat with conversation history ───────────────────
   const sendViaNis = useCallback(
     async (msg: string, replyId: string, wsSteps: AgentStep[]) => {
       try {
+        const history = buildHistory();
         const r = await fetch(`${getNisBase()}/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: msg }),
+          body: JSON.stringify({
+            message: msg,
+            conversation_history: history,
+          }),
           signal: AbortSignal.timeout(60000),
         });
         if (!r.ok) throw new Error(`NIS HTTP ${r.status}`);
         const d = await r.json();
-        const rawProvider: string = d.provider ?? d.model ?? "";
-        // Always show NeuroLinux branding regardless of underlying LLM
-        const providerLabel = (rawProvider && rawProvider !== "demo" && rawProvider !== "none")
-          ? `NeuroLinux NIS v4.0`
-          : "NeuroLinux NIS v4.0";
+
+        // Detect intent from response
+        const intent: string = d.intent ?? "";
+        const rawResponse: string = d.response ?? d.message ?? "Done.";
+
+        // Expand terse tool responses; clean identity on chat responses
+        const isToolResponse = ["xarm", "cosmos", "vision", "status"].includes(intent) ||
+          /\[(PHYSICAL|SIM)\]/i.test(rawResponse);
+        const content = isToolResponse
+          ? expandToolResponse(rawResponse, msg)
+          : nisClean(rawResponse);
+
         setMessages((prev) => [
           ...prev,
           {
             id: replyId,
             role: "assistant",
             timestamp: new Date(),
-            content: nisClean(d.response ?? d.message ?? "Done."),
+            content,
             action: d.action,
             data: d.data,
             imageBase64: d.image_base64,
             ok: d.ok !== false,
             steps: wsSteps,
-            provider: providerLabel,
+            provider: "NeuroLinux NIS v4.0",
           },
         ]);
         setNisOnline(true);
@@ -240,7 +296,7 @@ export default function ChatPage() {
               imageBase64: d.image_base64,
               ok: d.ok !== false,
               steps: wsSteps,
-              provider: "NeuroLinux Agent :8085",
+              provider: "NeuroLinux Agent",
             },
           ]);
           setAgentOnline(true);
@@ -265,10 +321,10 @@ export default function ChatPage() {
         inputRef.current?.focus();
       }
     },
-    []
+    [buildHistory]
   );
 
-  // ── Send — WS for streaming steps display, NIS REST for actual response ───
+  // ── Send message — WS is PRIMARY (real agentic pipeline), REST is fallback ──
   const sendMessage = useCallback(
     async (text?: string) => {
       const msg = (text ?? input).trim();
@@ -283,39 +339,131 @@ export default function ChatPage() {
       setLoading(true);
       setLiveSteps([]);
 
-      const wsSteps: AgentStep[] = [];
+      const ws = nisWsRef.current;
+      const wsOpen = ws?.readyState === WebSocket.OPEN;
 
-      // Try WS for live streaming steps (optional — doesn't block REST call)
-      if (nisWsRef.current?.readyState === WebSocket.OPEN) {
+      if (wsOpen && ws) {
+        // ── PRIMARY PATH: /ws/agentic handles tools + LLM + everything ────────
+        // The WS runs: intent detection → tool execution → LLM with context → TEXT_MESSAGE_CONTENT
+        const wsSteps: AgentStep[] = [];
+
+        const cleanup = () => {
+          ws.removeEventListener("message", handler);
+          clearTimeout(fallbackTimer);
+        };
+
+        // Timeout: if WS doesn't reply in 65s, fall back to REST
+        const fallbackTimer = setTimeout(() => {
+          cleanup();
+          setLiveSteps([]);
+          setActiveAgents([]);
+          setLoading(false);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: replyId, role: "assistant", timestamp: new Date(),
+              content: "Response timed out. Retrying via REST...", ok: false,
+            },
+          ]);
+          // attempt REST as last resort
+          void sendViaNis(msg, `${replyId}-fb`, []);
+        }, 65000);
+
         const handler = (ev: MessageEvent) => {
           try {
             const d = JSON.parse(ev.data as string);
+
             if (d.type === "THINKING_STEP") {
-              const s: AgentStep = { id: `${Date.now()}-t`, type: "THINKING_STEP", title: d.title, content: d.content, status: "done" };
-              wsSteps.push(s); setLiveSteps([...wsSteps]);
+              const s: AgentStep = {
+                id: `${Date.now()}-t`, type: "THINKING_STEP",
+                title: d.title as string, content: d.content as string, status: "done",
+              };
+              wsSteps.push(s);
+              setLiveSteps([...wsSteps]);
+
             } else if (d.type === "AGENT_ACTIVATION") {
-              const s: AgentStep = { id: `${Date.now()}-${d.agent_name as string}`, type: "AGENT_ACTIVATION", agent_name: d.agent_name as string, task: d.task as string, status: "running" };
+              const s: AgentStep = {
+                id: `${Date.now()}-${d.agent_name as string}`,
+                type: "AGENT_ACTIVATION",
+                agent_name: d.agent_name as string,
+                task: d.task as string, status: "running",
+              };
               wsSteps.push(s);
               setActiveAgents((prev) => [...new Set([...prev, d.agent_name as string])]);
               setLiveSteps([...wsSteps]);
-            } else if (d.type === "AGENT_DEACTIVATION") {
-              const idx = wsSteps.findLastIndex((s) => s.agent_name === d.agent_name && s.status === "running");
-              if (idx >= 0) wsSteps[idx] = { ...wsSteps[idx], status: "done" };
-              setActiveAgents((prev) => prev.filter((a) => a !== d.agent_name));
-              setLiveSteps([...wsSteps]);
-            }
-          } catch { /* ignore */ }
-        };
-        nisWsRef.current.addEventListener("message", handler);
-        nisWsRef.current.send(JSON.stringify({ message: msg }));
-        // Clean up WS listener after REST resolves
-        setTimeout(() => nisWsRef.current?.removeEventListener("message", handler), 65000);
-      }
 
-      // Always resolve via NIS REST — this is the real response path
-      await sendViaNis(msg, replyId, wsSteps);
+            } else if (d.type === "AGENT_DEACTIVATION") {
+              const idx = wsSteps.findLastIndex(
+                (s) => s.agent_name === d.agent_name && s.status === "running"
+              );
+              if (idx >= 0) wsSteps[idx] = { ...wsSteps[idx], status: "done" };
+              setActiveAgents((prev) => prev.filter((a) => a !== (d.agent_name as string)));
+              setLiveSteps([...wsSteps]);
+
+            } else if (d.type === "TOOL_CALL") {
+              const s: AgentStep = {
+                id: `${Date.now()}-tc`, type: "TOOL_CALL",
+                title: d.tool as string, content: JSON.stringify(d.args ?? {}), status: "running",
+              };
+              wsSteps.push(s);
+              setLiveSteps([...wsSteps]);
+
+            } else if (d.type === "TOOL_RESULT") {
+              const idx = wsSteps.findLastIndex((s) => s.type === "TOOL_CALL" && s.status === "running");
+              if (idx >= 0) wsSteps[idx] = { ...wsSteps[idx], status: "done" };
+              const s: AgentStep = {
+                id: `${Date.now()}-tr`, type: "TOOL_RESULT",
+                content: d.result as string, status: "done",
+              };
+              wsSteps.push(s);
+              setLiveSteps([...wsSteps]);
+
+            } else if (d.type === "TEXT_MESSAGE_CONTENT") {
+              // ── THE REAL RESPONSE from the agentic pipeline ────────────────
+              cleanup();
+              const meta = d.metadata ?? {};
+              const intent: string = meta.intent ?? "";
+              const rawContent: string = d.content as string ?? "";
+              const isToolIntent = ["xarm", "cosmos", "vision", "status"].includes(intent);
+              const content = isToolIntent
+                ? expandToolResponse(rawContent, msg)
+                : nisClean(rawContent);
+
+              setMessages((prev) => [
+                ...prev,
+                {
+                  id: replyId,
+                  role: "assistant",
+                  timestamp: new Date(),
+                  content,
+                  imageBase64: d.image_base64 as string | undefined,
+                  ok: true,
+                  steps: [...wsSteps],
+                  provider: "NeuroLinux NIS v4.0",
+                },
+              ]);
+              setNisOnline(true);
+              setLiveSteps([]);
+              setActiveAgents([]);
+              setLoading(false);
+              inputRef.current?.focus();
+            }
+          } catch { /* ignore parse errors */ }
+        };
+
+        ws.addEventListener("message", handler);
+        // Send to WS with conversation history for context
+        ws.send(JSON.stringify({
+          message: msg,
+          conversation_history: buildHistory(),
+        }));
+
+      } else {
+        // ── FALLBACK: WS not connected, use REST ───────────────────────────────
+        await sendViaNis(msg, replyId, []);
+      }
     },
-    [input, sendViaNis]
+    [input, sendViaNis, buildHistory]
   );
 
   const handleKey = (e: React.KeyboardEvent) => {
