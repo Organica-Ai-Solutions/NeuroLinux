@@ -30,57 +30,67 @@ interface DataPoint {
 
 const getApiBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8080`
+    return `http://${window.location.hostname}:8000`
   }
-  return 'http://localhost:8080'
+  return 'http://localhost:8000'
 }
 
+const makePoint = (cpu = 0, memory = 0, network = 0): DataPoint => ({
+  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+  cpu,
+  memory,
+  network,
+})
+
 export function SystemChart() {
-  const [data, setData] = useState<DataPoint[]>([])
+  const [data, setData] = useState<DataPoint[]>(() =>
+    Array.from({ length: 10 }, () => makePoint())
+  )
+  const [connected, setConnected] = useState(false)
 
   useEffect(() => {
     const API_BASE = getApiBase()
-    
-    // Fetch real metrics from API
+
     const fetchMetrics = async () => {
       try {
-        const resp = await fetch(`${API_BASE}/v4/system/metrics`)
+        const resp = await fetch(`${API_BASE}/system/metrics`, { signal: AbortSignal.timeout(4000) })
         if (resp.ok) {
           const metrics = await resp.json()
+          setConnected(true)
           setData(prev => {
-            const newData = prev.length >= 30 ? [...prev.slice(1)] : [...prev]
-            newData.push({
-              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              cpu: metrics.cpu_usage || 0,
-              memory: metrics.memory_usage || 0,
-              network: (metrics.network_in || 0) + (metrics.network_out || 0),
-            })
-            return newData
+            const next = prev.length >= 30 ? prev.slice(1) : [...prev]
+            next.push(makePoint(
+              metrics.cpu_usage ?? 0,
+              metrics.memory_usage ?? 0,
+              Math.min(((metrics.network_in ?? 0) + (metrics.network_out ?? 0)) / 10, 100),
+            ))
+            return next
           })
         }
-      } catch (error) {
-        console.error('Failed to fetch metrics for chart:', error)
+      } catch {
+        setConnected(false)
       }
     }
 
-    // Initial fetch
     fetchMetrics()
-
-    // Update every 5 seconds with real data
     const interval = setInterval(fetchMetrics, 5000)
-
     return () => clearInterval(interval)
   }, [])
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <TrendingUp className="h-5 w-5" />
-          System Performance
+        <CardTitle className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <TrendingUp className="h-5 w-5" />
+            System Performance
+          </span>
+          <span className={`text-xs font-normal px-2 py-0.5 rounded-full ${connected ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
+            {connected ? '● Live' : '○ Offline'}
+          </span>
         </CardTitle>
         <CardDescription>
-          Real-time CPU, memory, and network metrics
+          Real-time CPU, memory, and network metrics — updates every 5s
         </CardDescription>
       </CardHeader>
       <CardContent>
