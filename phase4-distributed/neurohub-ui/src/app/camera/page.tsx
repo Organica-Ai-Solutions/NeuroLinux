@@ -189,7 +189,7 @@ export default function CameraPage() {
     setCapturing(true)
     try {
       const params = new URLSearchParams({ targets: 'lighter,bottle,cup,box,bin,person,chair,remote,phone,scissors,knife,spoon,fork', conf: '0.20' })
-      const r = await fetch(`${getNisBase()}/yolo/detect?${params}`, { signal: AbortSignal.timeout(12000) })
+      const r = await fetch(`${getAgentBase()}/yolo/detect?${params}`, { signal: AbortSignal.timeout(12000) })
       if (r.ok) {
         const d: YoloResult = await r.json()
         setYoloResult(d)
@@ -447,7 +447,7 @@ export default function CameraPage() {
               <CardTitle className="flex items-center gap-2">
                 <Eye className="h-5 w-5 text-green-400" />
                 Live YOLO Detection
-                <Badge variant="outline" className="text-xs font-mono text-green-400 border-green-500/30">YOLOv8n · NIS :8000</Badge>
+                <Badge variant="outline" className="text-xs font-mono text-green-400 border-green-500/30">YOLOv8n · AGENT :8085</Badge>
               </CardTitle>
               <CardDescription>
                 Real-time object detection — bounding boxes drawn server-side by NIS YOLO route
@@ -455,7 +455,7 @@ export default function CameraPage() {
             </CardHeader>
             <CardContent>
               <YoloFeed
-                nisUrl={getNisBase()}
+                nisUrl={getAgentBase()}
                 targets="lighter,bottle,cup,box,bin,person,chair,remote,phone,scissors,knife,spoon,fork,laptop,mouse,clock,vase,book"
                 conf={settings.confidenceThreshold}
                 pollMs={1500}
