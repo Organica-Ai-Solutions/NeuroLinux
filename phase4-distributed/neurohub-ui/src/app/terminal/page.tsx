@@ -11,7 +11,7 @@ import { useState, useRef, useEffect, useCallback } from "react"
 // Dynamic API URL based on current hostname
 const getNisBase = () => {
   if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
+    return `http://${window.location.hostname}:8085`
   }
   return 'http://localhost:8000'
 }

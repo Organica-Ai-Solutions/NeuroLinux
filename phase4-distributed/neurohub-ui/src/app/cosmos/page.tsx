@@ -185,7 +185,7 @@ export default function CosmosPage() {
   // ── Fetch H100 status ──────────────────────────────────────────────────────
   const fetchStatus = useCallback(async () => {
     try {
-      const r = await fetch(`${NIS()}/cookoff/status`)
+      const r = await fetch(`${AGENT()}/cookoff/status`)
       if (r.ok) setStatus(await r.json())
     } catch { /* offline */ }
   }, [])
@@ -260,7 +260,7 @@ export default function CosmosPage() {
     try {
       // Step 1: Get action plan from Cosmos Reason2
       setStages(s => ({ ...s, perception: "active", reasoning: "active" }))
-      const planRes = await fetch(`${NIS()}/cookoff/robot-plan`, {
+      const planRes = await fetch(`${AGENT()}/cookoff/robot-plan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: cmd, robot_state: {} }),
@@ -284,7 +284,7 @@ export default function CosmosPage() {
         let execData: Record<string, unknown> = {}
         if (planList.length > 0) {
           try {
-            const execRes = await fetch(`${NIS()}/cookoff/execute`, {
+            const execRes = await fetch(`${AGENT()}/cookoff/execute`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -519,13 +519,13 @@ export default function CosmosPage() {
 
   const startDance = async () => {
     if (danceRunning) {
-      await fetch(`${NIS()}/cosmos-dance/stop`, { method: "POST" })
+      await fetch(`${AGENT()}/cosmos-dance/stop`, { method: "POST" })
       setDanceRunning(false)
       return
     }
     setDanceRunning(true)
     try {
-      await fetch(`${NIS()}/cosmos-dance/demo`, {
+      await fetch(`${AGENT()}/cosmos-dance/demo`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bpm: danceGenre === "reggaeton" ? 88 : danceGenre === "cumbia" ? 130 : danceGenre === "bachata" ? 125 : 170, energy: 0.18, moves: danceMoves }),
@@ -533,7 +533,7 @@ export default function CosmosPage() {
       // Poll status while dancing
       const poll = setInterval(async () => {
         try {
-          const r = await fetch(`${NIS()}/cosmos-dance/status`)
+          const r = await fetch(`${AGENT()}/cosmos-dance/status`)
           if (r.ok) {
             const d = await r.json()
             setDanceStatus(d)
@@ -545,7 +545,7 @@ export default function CosmosPage() {
   }
 
   const stopDance = async () => {
-    await fetch(`${NIS()}/cosmos-dance/stop`, { method: "POST" }).catch(() => {})
+    await fetch(`${AGENT()}/cosmos-dance/stop`, { method: "POST" }).catch(() => {})
     setDanceRunning(false)
   }
 
@@ -577,7 +577,7 @@ export default function CosmosPage() {
     timerRef.current = setInterval(() => setElapsedMs(Date.now() - startRef.current), 100)
     try {
       setStages(s => ({ ...s, reasoning: "active" }))
-      const res = await fetch(`${NIS()}/prompt`, {
+      const res = await fetch(`${AGENT()}/prompt`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: task, execute_arm: executeArm, simulation: !executeArm }),
@@ -623,7 +623,7 @@ export default function CosmosPage() {
     timerRef.current = setInterval(() => setElapsedMs(Date.now() - startRef.current), 100)
     try {
       setStages(s => ({ ...s, reasoning: "active" }))
-      const res = await fetch(`${NIS()}/cookoff/demo`, {
+      const res = await fetch(`${AGENT()}/cookoff/demo`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ task: cookoffTask, execute_arm: executeArm, simulation: !executeArm }),
@@ -680,7 +680,7 @@ export default function CosmosPage() {
         if (snapR.ok) { const sd = await snapR.json(); liveFrame = sd.image_base64 ?? null }
       } catch { /* no frame — Predict2 works text-only too */ }
 
-      const res = await fetch(`${NIS()}/cosmos/video2world`, {
+      const res = await fetch(`${AGENT()}/cosmos/video2world`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: videoPrompt, image_b64: liveFrame, num_frames: 9, fps: 10 }),
@@ -708,7 +708,7 @@ export default function CosmosPage() {
         if (snapR.ok) { const sd = await snapR.json(); sourceFrame = sd.image_base64 ?? null }
       } catch { /* no frame — Transfer2.5 uses demo fallback */ }
 
-      const res = await fetch(`${NIS()}/cookoff/transfer`, {
+      const res = await fetch(`${AGENT()}/cookoff/transfer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -725,7 +725,7 @@ export default function CosmosPage() {
         for (let i = 0; i < 50; i++) {
           await new Promise(r => setTimeout(r, 3000))
           try {
-            const sr = await fetch(`${NIS()}/cookoff/transfer/status/${data.job_id}`,
+            const sr = await fetch(`${AGENT()}/cookoff/transfer/status/${data.job_id}`,
               { signal: AbortSignal.timeout(5_000) })
             const sd = await sr.json()
             const outUrl = sd.output_url ?? sd.output_image ?? sd.transferred_image ?? null
@@ -761,7 +761,7 @@ export default function CosmosPage() {
     try {
       // Phase 1: Perception + H100 Reasoning
       setStages(s => ({ ...s, perception: "active", reasoning: "active" }))
-      const res = await fetch(`${NIS()}/demo/run`, {
+      const res = await fetch(`${AGENT()}/demo/run`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -788,7 +788,7 @@ export default function CosmosPage() {
           if (snapR.ok) {
             const snapD = await snapR.json()
             const frameB64 = snapD.image_base64 ?? null
-            const vidR = await fetch(`${NIS()}/cosmos/video2world`, {
+            const vidR = await fetch(`${AGENT()}/cosmos/video2world`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -1652,7 +1652,7 @@ export default function CosmosPage() {
       </Card>
 
       {/* ── Dancing Arm — AI Music Reactive ── */}
-      <MusicReactiveDance nisUrl={NIS()} />
+      <MusicReactiveDance nisUrl={AGENT()} />
 
     </div>
   )

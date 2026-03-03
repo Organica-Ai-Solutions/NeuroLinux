@@ -235,7 +235,7 @@ export default function ChatPage() {
     async (msg: string, replyId: string, wsSteps: AgentStep[]) => {
       try {
         const history = buildHistory();
-        const r = await fetch(`${getNisBase()}/chat`, {
+        const r = await fetch(`${getAgentBase()}/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

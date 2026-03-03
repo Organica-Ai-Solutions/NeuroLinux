@@ -42,7 +42,7 @@ interface AutonomySnap {
 }
 
 const getHost = () => typeof window !== "undefined" ? window.location.hostname : "localhost"
-const NIS = () => `http://${getHost()}:8000`
+const NIS = () => `http://${getHost()}:8085`
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData>(defaultData)
