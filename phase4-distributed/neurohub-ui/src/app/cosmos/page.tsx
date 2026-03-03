@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress"
 import {
   BrainCircuit, RefreshCw, Play, Cpu, Zap, Eye, Activity,
   CheckCircle2, XCircle, Loader2, ChevronRight, Bot, FlaskConical, Layers,
-  Camera, Video, ScanSearch
+  Camera, Video, ScanSearch, StopCircle, Rocket
 } from "lucide-react"
 import YoloFeed, { type YoloResult } from "@/components/vision/YoloFeed"
 import MusicReactiveDance from "@/components/dance/MusicReactiveDance"
@@ -321,6 +321,195 @@ export default function CosmosPage() {
       setElapsedMs(Date.now() - startRef.current)
     }
   }
+
+  // ── Autonomous Challenge state ─────────────────────────────────────────────
+  type AutoEvent = {
+    id:     number
+    color:  string
+    icon:   string
+    text:   string
+    ts:     string
+  }
+  const [autoRunning, setAutoRunning]   = useState(false)
+  const [autoFeed,    setAutoFeed]      = useState<AutoEvent[]>([])
+  const [autoState,   setAutoState]     = useState("IDLE")
+  const [autoPicks,   setAutoPicks]     = useState("0/0")
+  const [autoRetries, setAutoRetries]   = useState(0)
+  const [autoTime,    setAutoTime]      = useState("--")
+  const [autoSim,     setAutoSim]       = useState(false)
+  const [autoConf,    setAutoConf]      = useState("0.08")
+  const [autoSweep,   setAutoSweep]     = useState("--")
+  const evtSrcRef = useRef<EventSource | null>(null)
+  const autoFeedRef = useRef<HTMLDivElement>(null)
+  const autoEventId = useRef(0)
+  const cosmosReasoningId = useRef<number>(-1)
+
+  const autoAppend = (color: string, icon: string, text: string) => {
+    const ts = new Date().toISOString().slice(11, 19)
+    setAutoFeed(f => [...f.slice(-299), { id: autoEventId.current++, color, icon, text, ts }])
+    setTimeout(() => { autoFeedRef.current?.scrollTo({ top: 99999, behavior: "smooth" }) }, 30)
+  }
+
+  const renderAutoEvent = (d: Record<string, unknown>) => {
+    const ev = (d.event ?? "") as string
+    if (d.topic === "heartbeat") return
+
+    // ── Live Cosmos reasoning accumulator ────────────────────────────────────
+    if (ev === "reasoning_start") {
+      const ts = new Date().toISOString().slice(11, 19)
+      const id = autoEventId.current++
+      cosmosReasoningId.current = id
+      setAutoFeed(f => [...f.slice(-299), { id, color: "#c4f", icon: "🧠", text: "Cosmos reasoning…", ts }])
+      setTimeout(() => { autoFeedRef.current?.scrollTo({ top: 99999, behavior: "smooth" }) }, 30)
+      return
+    }
+    if (ev === "reasoning_token") {
+      const sentence = String(d.sentence ?? d.accumulated ?? "").trim()
+      if (!sentence || cosmosReasoningId.current < 0) return
+      setAutoFeed(f => f.map(ev =>
+        ev.id === cosmosReasoningId.current
+          ? { ...ev, text: ev.text === "Cosmos reasoning…" ? sentence : ev.text + " " + sentence }
+          : ev
+      ))
+      setTimeout(() => { autoFeedRef.current?.scrollTo({ top: 99999, behavior: "smooth" }) }, 30)
+      return
+    }
+    if (ev === "reasoning_done") {
+      // Optionally trim to final full text for accuracy
+      const full = String(d.full ?? "").trim()
+      if (full) {
+        setAutoFeed(f => f.map(ev =>
+          ev.id === cosmosReasoningId.current ? { ...ev, text: full } : ev
+        ))
+      }
+      return
+    }
+
+    let color = "#666", icon = "●", text = ""
+    switch (ev) {
+      case "autonomous_start":
+        color = "#4af"; icon = "▶"
+        text = `SWEEP STARTED: ${d.task ?? ""} execute_arm=${d.execute_arm}`
+        setAutoState("RUNNING"); setAutoPicks("0/0"); setAutoRetries(0); setAutoTime("--"); setAutoSweep("--")
+        break
+      case "sweep_start":
+        color = "#4af"; icon = "🔄"
+        text = `SWEEP ${d.sweep_n}/${d.max_sweeps} — ${d.successful_picks ?? 0} picks so far`
+        setAutoSweep(`${d.sweep_n}/${d.max_sweeps}`)
+        break
+      case "autonomous_scan":
+        color = "#4cf"; icon = "👁"
+        text = `SCAN sweep=${d.sweep ?? d.loop_pick}: ${d.n_lighters} lighters` +
+          (d.n_scan1 != null ? ` (s1=${d.n_scan1} s2=${d.n_scan2})` : "") +
+          ` | ${String(d.scene ?? "").slice(0, 55)}`
+        break
+      case "cosmos_positions":
+        color = "#a8f"; icon = "📍"
+        text = `${d.n} target${Number(d.n) !== 1 ? "s" : ""} identified — ${
+          (d.positions as {cx:number;cy:number;label:string}[] ?? [])
+            .map(p => `${p.label}@(${p.cx},${p.cy})`).join("  ")
+        }`
+        break
+      case "picking":
+        color = "#ff8"; icon = "🤖"
+        text = `PICK #${d.pick_n}: yolo_cx=${d.yolo_cx} cosmos_cx=${d.cosmos_cx ?? "?"} → ${d.place}`
+        break
+      case "pick_attempt":
+        color = d.disappeared ? "#4f8" : "#fa4"; icon = d.disappeared ? "✓" : "⟳"
+        text = `attempt=${d.attempt} s6=${d.s6} → ${d.disappeared ? "PICKED!" : "miss — retry"}`
+        break
+      case "pick_success":
+        color = "#4f8"; icon = "✅"
+        text = `PICKED #${d.pick_n ?? ""} (${String(d.label ?? "lighter")}) — total=${d.successful_picks}`
+        setAutoPicks(`${d.successful_picks}/${d.picks_total ?? "?"}`)
+        break
+      case "no_progress":
+        color = "#fa8"; icon = "⚠"
+        text = `No progress in sweep ${d.sweep_n} — ${d.execute_arm ? "stopping" : "sim done"}`
+        break
+      case "final_check":
+        color = "#a8f"; icon = "🔍"
+        text = `Final check: ${d.n_remaining ?? 0} remaining | ${String(d.reasoning ?? "").slice(0, 60)}`
+        break
+      case "table_clear":
+        color = "#4f8"; icon = "🏆"
+        text = "TABLE CLEAR — all lighters picked!"
+        setAutoState("CLEAR ✅")
+        break
+      case "autonomous_done":
+        color = d.table_clear ? "#4f8" : "#f84"; icon = d.table_clear ? "✅" : "⚠"
+        text = `DONE: ${d.picks_success}/${d.picks_total} | sweeps=${d.sweeps ?? 1} | clear=${d.table_clear} | ${d.latency_ms}ms`
+        setAutoState(d.table_clear ? "CLEAR ✅" : "INCOMPLETE ⚠")
+        setAutoPicks(`${d.picks_success}/${d.picks_total}`)
+        setAutoRetries(Number(d.total_retries ?? 0))
+        setAutoTime(`${d.latency_ms}ms`)
+        break
+      default:
+        if (d.topic === "arm") { color = "#888"; icon = "🦾"; text = `ARM: ${ev} ${JSON.stringify(d).slice(0, 60)}` }
+        else if (d.topic === "error") { color = "#f44"; icon = "⚠"; text = `ERROR: ${String(d.msg ?? JSON.stringify(d)).slice(0, 80)}` }
+        else { text = JSON.stringify(d).slice(0, 80) }
+    }
+    if (text) autoAppend(color, icon, text)
+  }
+
+  const startAutonomous = async () => {
+    if (autoRunning) return
+    setAutoRunning(true)
+    setAutoFeed([])
+    setAutoState("STARTING...")
+    setAutoPicks("0/0"); setAutoRetries(0); setAutoTime("--"); setAutoSweep("--")
+
+    const agentUrl = `http://${getHost()}:8085`
+    const sim  = autoSim
+    const conf = parseFloat(autoConf || "0.08")
+
+    // Subscribe SSE first
+    const es = new EventSource(`${agentUrl}/autonomous/stream`)
+    evtSrcRef.current = es
+    es.onmessage = (e) => {
+      try {
+        const raw = e.data.startsWith("data: ") ? e.data.slice(6) : e.data
+        renderAutoEvent(JSON.parse(raw))
+      } catch { /* ignore parse errors */ }
+    }
+    es.onerror = (e) => {
+      autoAppend("#f44", "⚡", "SSE error — stream interrupted")
+      if ((e.target as EventSource)?.readyState === EventSource.CLOSED) {
+        evtSrcRef.current = null
+      }
+    }
+
+    // Fire the autonomous sweep
+    try {
+      const res = await fetch(`${agentUrl}/autonomous/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ execute_arm: !sim, max_picks: 10, max_retries: 3, conf }),
+        signal: AbortSignal.timeout(320_000),
+      })
+      const d = await res.json()
+      if (d.ok === false) {
+        autoAppend("#f44", "❌", `Run failed: ${d.error ?? JSON.stringify(d).slice(0, 80)}`)
+        setAutoState("ERROR")
+      }
+    } catch (e) {
+      autoAppend("#f44", "❌", `Request error: ${e}`)
+      setAutoState("ERROR")
+    } finally {
+      setAutoRunning(false)
+      es.close(); evtSrcRef.current = null
+    }
+  }
+
+  const stopAutonomous = () => {
+    evtSrcRef.current?.close(); evtSrcRef.current = null
+    setAutoRunning(false)
+    setAutoState("STOPPED")
+    autoAppend("#fa8", "⬛", "Stopped by user")
+  }
+
+  // Cleanup SSE on unmount
+  useEffect(() => () => { evtSrcRef.current?.close() }, [])
 
   // ── Dance control ─────────────────────────────────────────────────────────
   const [danceGenre, setDanceGenre]     = useState<"reggaeton"|"cumbia"|"bachata"|"salsa">("reggaeton")
@@ -697,7 +886,7 @@ export default function CosmosPage() {
         </CardHeader>
         <CardContent className="px-4 pb-3">
           <YoloFeed
-            nisUrl={NIS()}
+            nisUrl={AGENT()}
             targets="lighter,bottle,cup,box,bin,person,chair,remote,phone,scissors,knife,spoon,fork,laptop,mouse,vase,bowl,dining table"
             conf={0.10}
             pollMs={2000}
@@ -705,6 +894,7 @@ export default function CosmosPage() {
             compact={true}
             onDetect={(r: YoloResult) => {
               if (r.annotated_b64) setCameraFrame(r.annotated_b64)
+              else if (r.raw_b64) setCameraFrame(r.raw_b64)
               setCameraLive(true)
             }}
           />
@@ -1346,6 +1536,120 @@ export default function CosmosPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* ── Autonomous Challenge ── */}
+      <Card>
+        <CardHeader className="pb-2 pt-3 px-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Rocket className="h-4 w-4 text-cyan-400" />
+              Autonomous Challenge
+              <Badge variant="outline" className="text-xs font-mono text-cyan-400 border-cyan-500/30">H100 NIS</Badge>
+              <Badge variant="outline" className="text-[10px] text-muted-foreground">LIVE</Badge>
+            </CardTitle>
+            {/* Controls */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                size="sm"
+                className="gap-1.5 bg-green-600/80 hover:bg-green-600 text-white h-7 text-xs"
+                onClick={startAutonomous}
+                disabled={autoRunning}
+              >
+                {autoRunning
+                  ? <><Loader2 className="h-3 w-3 animate-spin" /> Running...</>
+                  : <><Play className="h-3 w-3" /> START</>
+                }
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5 border-red-500/50 text-red-400 hover:bg-red-500/10 h-7 text-xs"
+                onClick={stopAutonomous}
+                disabled={!autoRunning}
+              >
+                <StopCircle className="h-3 w-3" /> STOP
+              </Button>
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={autoSim}
+                  onChange={e => setAutoSim(e.target.checked)}
+                  className="rounded accent-cyan-500"
+                  disabled={autoRunning}
+                />
+                SIM
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                conf:
+                <input
+                  type="number"
+                  value={autoConf}
+                  onChange={e => setAutoConf(e.target.value)}
+                  step={0.01} min={0.01} max={0.5}
+                  disabled={autoRunning}
+                  className="w-14 h-6 rounded border border-input bg-background px-2 text-xs font-mono"
+                />
+              </label>
+            </div>
+          </div>
+          <CardDescription className="text-xs">
+            YOLO+GDINO scan → Cosmos Reason2 positions → per-target IK pick loop · live SSE event feed
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="px-4 pb-4 space-y-2">
+
+          {/* Status bar */}
+          <div className="flex flex-wrap gap-4 rounded-md border border-border bg-muted/20 px-3 py-2 text-xs font-mono">
+            <span className="text-muted-foreground">
+              State: <span className={`font-bold ${
+                autoState.startsWith("CLEAR") ? "text-green-400" :
+                autoState === "RUNNING" || autoState === "STARTING..." ? "text-yellow-400" :
+                autoState === "ERROR" ? "text-red-400" :
+                autoState === "STOPPED" ? "text-orange-400" :
+                "text-muted-foreground"
+              }`}>{autoState}</span>
+            </span>
+            <span className="text-muted-foreground">Sweep: <span className="text-cyan-400">{autoSweep}</span></span>
+            <span className="text-muted-foreground">Picks: <span className="text-green-400">{autoPicks}</span></span>
+            <span className="text-muted-foreground">Retries: <span className="text-white">{autoRetries}</span></span>
+            <span className="text-muted-foreground">Time: <span className="text-white">{autoTime}</span></span>
+          </div>
+
+          {/* Event feed */}
+          <div
+            ref={autoFeedRef}
+            className="h-72 overflow-y-auto rounded-md border border-border bg-[#080810] px-3 py-2 space-y-0.5"
+          >
+            {autoFeed.length === 0 ? (
+              <p className="text-xs text-muted-foreground/40 font-mono pt-1">
+                Press START to begin autonomous sweep — events appear here in real-time
+              </p>
+            ) : (
+              autoFeed.map(ev => (
+                <div
+                  key={ev.id}
+                  className="flex gap-2 text-[11px] font-mono leading-[1.55] border-b border-white/5 pb-0.5"
+                >
+                  <span className="text-muted-foreground/50 shrink-0 pt-px">{ev.ts}</span>
+                  <span style={{ color: ev.color }} className="shrink-0 pt-px">{ev.icon}</span>
+                  <span style={{ color: ev.color }} className="break-words min-w-0 whitespace-pre-wrap">{ev.text}</span>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Quick info row */}
+          <div className="flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
+            <span className="rounded border border-cyan-500/30 bg-cyan-500/5 text-cyan-400 px-1.5 py-0.5">👁 SCAN</span>
+            <span className="rounded border border-purple-500/30 bg-purple-500/5 text-purple-400 px-1.5 py-0.5">🧠 REASONING</span>
+            <span className="rounded border border-violet-500/30 bg-violet-500/5 text-violet-300 px-1.5 py-0.5">📍 TARGETS</span>
+            <span className="rounded border border-yellow-500/30 bg-yellow-500/5 text-yellow-400 px-1.5 py-0.5">🤖 PICK</span>
+            <span className="rounded border border-green-500/30 bg-green-500/5 text-green-400 px-1.5 py-0.5">✅ DONE</span>
+            <span className="rounded border border-gray-500/30 bg-gray-500/5 text-gray-400 px-1.5 py-0.5">🦾 ARM</span>
+            <span className="ml-auto font-mono text-muted-foreground/60">→ AGENT:8085/autonomous/stream</span>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* ── Dancing Arm — AI Music Reactive ── */}
       <MusicReactiveDance nisUrl={NIS()} />

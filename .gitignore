@@ -81,3 +81,9 @@ secrets/
 # NIS Protocol (linked, not copied)
 nis_protocol_copy/
 images/
+
+# Large OS image files
+images/*.img.xz
+*.img.xz
+*.wic
+*.wic.gz
