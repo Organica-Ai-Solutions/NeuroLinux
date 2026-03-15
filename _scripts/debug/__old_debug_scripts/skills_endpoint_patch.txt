@@ -1,0 +1,46 @@
+@app.get("/skills")
+async def list_skills():
+    import re as _re
+    all_skills = skills.get_all()
+    enriched = []
+    for s in all_skills:
+        skill_dir = pathlib.Path(f"/opt/neurolinux/skills/{s['name']}")
+        skill_md = skill_dir / "SKILL.md"
+        commands = []
+        description = s.get("description", "")
+        version = s.get("version", "1.0")
+        try:
+            if skill_md.exists():
+                content = skill_md.read_text()
+                # Extract list items from "phrases:" section
+                in_phrases = False
+                for line in content.splitlines():
+                    ls = line.strip()
+                    if _re.match(r'phrases\s*:', ls, _re.IGNORECASE):
+                        in_phrases = True
+                        continue
+                    if in_phrases:
+                        if ls.startswith('-') or ls.startswith('*'):
+                            cmd = ls.lstrip('-*').strip().strip('"').strip("'")
+                            if cmd and len(cmd) < 50:
+                                commands.append(cmd)
+                        elif ls and not ls.startswith(' ') and ':' in ls:
+                            break
+                # Fallback: look for backtick items
+                if not commands:
+                    cmds = _re.findall(r'`([^`]{4,40})`', content)
+                    commands = [c for c in cmds
+                                if not c.startswith('/') and 'http' not in c
+                                and '|' not in c and '\n' not in c][:8]
+                if not description:
+                    for line in content.splitlines():
+                        line = line.strip().lstrip('#').strip()
+                        if (len(line) > 20 and
+                                not any(line.startswith(p) for p in
+                                        ('*', '-', '|', '>', 'name:', 'description:', 'version:', 'metadata:'))):
+                            description = line[:120]
+                            break
+        except Exception:
+            pass
+        enriched.append({**s, "commands": commands[:8], "description": description, "version": version})
+    return {"skills": enriched, "count": len(enriched)}

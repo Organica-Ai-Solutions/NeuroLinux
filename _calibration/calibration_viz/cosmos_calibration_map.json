@@ -1,0 +1,68 @@
+{
+  "home": {
+    "cx": 0,
+    "cy": 0,
+    "zone": "arm home neutral",
+    "endpoint": "/arm/home"
+  },
+  "ready": {
+    "cx": 0,
+    "cy": 0,
+    "zone": "arm ready",
+    "endpoint": "/arm/named/ready"
+  },
+  "inspect": {
+    "cx": 530,
+    "cy": 179,
+    "zone": "arm inspect looking down",
+    "endpoint": "/arm/named/inspect"
+  },
+  "pick_table": {
+    "cx": 0,
+    "cy": 0,
+    "zone": "arm at pick table height",
+    "endpoint": "/arm/named/pick_table"
+  },
+  "reach_forward": {
+    "cx": 362,
+    "cy": 588,
+    "zone": "arm reaching forward",
+    "endpoint": "/arm/named/reach_forward"
+  },
+  "reach_left": {
+    "cx": 0,
+    "cy": 0,
+    "zone": "arm reaching left",
+    "endpoint": "/arm/named/reach_left"
+  },
+  "reach_right": {
+    "cx": 375,
+    "cy": 144,
+    "zone": "arm reaching right",
+    "endpoint": "/arm/named/reach_right"
+  },
+  "place_bin": {
+    "cx": 0,
+    "cy": 0,
+    "zone": "arm at bin drop",
+    "endpoint": "/arm/named/place_bin"
+  },
+  "park": {
+    "cx": 0,
+    "cy": 0,
+    "zone": "arm parked",
+    "endpoint": "/arm/named/park"
+  },
+  "grip_open": {
+    "cx": 0,
+    "cy": 0,
+    "zone": "gripper open",
+    "endpoint": "/arm/gripper/open"
+  },
+  "grip_close": {
+    "cx": 0,
+    "cy": 0,
+    "zone": "gripper closed",
+    "endpoint": "/arm/gripper/close"
+  }
+}

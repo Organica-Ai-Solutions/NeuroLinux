@@ -7,9 +7,9 @@ import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
-import { 
-  Mic, MicOff, Volume2, VolumeX, 
-  Loader2, MessageSquare, Settings
+import {
+  Mic, MicOff, Volume2, VolumeX,
+  Loader2, MessageSquare, Radio,
 } from "lucide-react"
 import { API_BASE_URL } from "@/config/api"
 
@@ -28,7 +28,9 @@ export function VoiceControl() {
   const [transcript, setTranscript] = useState("")
   const [messages, setMessages] = useState<VoiceMessage[]>([])
   const [status, setStatus] = useState<"idle" | "listening" | "processing" | "speaking">("idle")
-  
+  const [piRecording, setPiRecording] = useState(false)
+  const [piSeconds, setPiSeconds]     = useState(5)
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recognitionRef = useRef<any>(null)
   const synthRef = useRef<SpeechSynthesis | null>(null)
@@ -307,6 +309,56 @@ export function VoiceControl() {
     }
   }
 
+  // ── Mode B: Pi hardware mic via NIS /voice/pi-listen ─────────────────────
+  const piListen = async () => {
+    if (piRecording) return
+    setPiRecording(true)
+    setStatus("listening")
+    const userMsg: VoiceMessage = {
+      id: Date.now().toString(), type: "user",
+      text: `🎙️ Recording ${piSeconds}s from Pi mic…`, timestamp: new Date(),
+    }
+    setMessages(prev => [...prev, userMsg])
+    try {
+      const r = await fetch(`${NIS()}/voice/pi-listen`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seconds: piSeconds, execute: true }),
+        signal: AbortSignal.timeout((piSeconds + 15) * 1000),
+      })
+      const d = await r.json()
+      if (!d.ok) throw new Error(d.error ?? "pi-listen failed")
+
+      const transcript = d.transcript || "(nothing heard)"
+      setMessages(prev => [...prev, {
+        id: (Date.now() + 1).toString(), type: "user",
+        text: transcript, timestamp: new Date(),
+      }])
+
+      if (d.action_result) {
+        const ar = d.action_result
+        const reply = ar.ok !== undefined
+          ? `Cosmos: ${ar.ok ? "✓" : "✗"} ${ar.goal_text ?? ar.action ?? "done"}`
+          : JSON.stringify(ar).slice(0, 120)
+        setMessages(prev => [...prev, {
+          id: (Date.now() + 2).toString(), type: "assistant",
+          text: reply, timestamp: new Date(),
+        }])
+        if (ttsEnabled && synthRef.current) speak(reply)
+      } else {
+        setStatus("idle")
+      }
+    } catch (e) {
+      setMessages(prev => [...prev, {
+        id: (Date.now() + 1).toString(), type: "assistant",
+        text: `Pi mic error: ${e}`, timestamp: new Date(),
+      }])
+      setStatus("idle")
+    } finally {
+      setPiRecording(false)
+    }
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -357,6 +409,38 @@ export function VoiceControl() {
               <VolumeX className="h-8 w-8" />
             </Button>
           )}
+        </div>
+
+        {/* Mode B — Pi hardware mic */}
+        <div className="rounded-md border border-blue-500/30 bg-blue-500/5 px-3 py-2 space-y-2">
+          <p className="text-[11px] font-semibold text-blue-400 uppercase tracking-wide flex items-center gap-1">
+            <Radio className="h-3 w-3" /> Mode B — Pi Mic (no browser permission needed)
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              disabled={piRecording}
+              className={`h-8 px-3 text-xs gap-1 ${piRecording
+                ? "bg-blue-700 text-white animate-pulse"
+                : "bg-blue-600/80 hover:bg-blue-600 text-white"}`}
+              onClick={piListen}
+            >
+              {piRecording
+                ? <><Loader2 className="h-3 w-3 animate-spin" /> Recording {piSeconds}s…</>
+                : <><Mic className="h-3 w-3" /> Record {piSeconds}s from Pi</>}
+            </Button>
+            <div className="flex items-center gap-1 text-xs text-muted-foreground">
+              {[3, 5, 8].map(s => (
+                <button
+                  key={s}
+                  onClick={() => setPiSeconds(s)}
+                  className={`px-1.5 py-0.5 rounded text-[10px] border ${piSeconds === s
+                    ? "border-blue-400 text-blue-400 bg-blue-500/10"
+                    : "border-muted text-muted-foreground"}`}
+                >{s}s</button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Live transcript */}

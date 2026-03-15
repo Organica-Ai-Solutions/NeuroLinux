@@ -1,0 +1,1182 @@
+import urllib.request
+#!/usr/bin/env python3
+"""
+NeuroLinux Agent Gateway v2.1
+OpenClaw-style with:
+  - picamera2 MJPEG live stream (/camera/stream)
+  - WebSocket camera frames (pushed on /ws every 2s)
+  - Cosmos vision pipeline with real frames
+  - Ollama offline LLM (qwen2.5:0.5b)
+  - Robotics knowledge base (zero-dep offline)
+  - SKILL.md registry
+  - Session transcripts (JSONL)
+  - A2UI WebSocket event bus
+"""
+import asyncio
+import base64
+import json
+import logging
+import os
+import pathlib
+import subprocess
+import sys
+import time
+import uuid
+from datetime import datetime
+from typing import Dict, List, Optional, Set
+
+sys.path.insert(0, "/opt/neurolinux/drivers")
+
+import httpx
+import uvicorn
+from fastapi import FastAPI, Request, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+
+# ── Config ────────────────────────────────────────────────────────────────────
+NIS_URL    = os.environ.get("NIS_PROTOCOL_URL", "http://192.168.1.160:8000")
+NEURO_HOME = pathlib.Path("/opt/neurolinux")
+SKILLS_DIR = NEURO_HOME / "skills"
+SESSIONS_DIR = NEURO_HOME / "sessions"
+STATIC_DIR = NEURO_HOME / "static"
+VERSION    = "2.1.0"
+
+for d in [SESSIONS_DIR, STATIC_DIR, NEURO_HOME / "data"]:
+    d.mkdir(parents=True, exist_ok=True)
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+log = logging.getLogger("neurolinux-agent")
+
+# ── Import local modules ──────────────────────────────────────────────────────
+try:
+    from camera_service import capture_b64, capture_jpeg, mjpeg_generator, open_camera, get_camera_info
+    open_camera()  # Pre-open on startup
+    CAMERA_OK = True
+    log.info("Camera module loaded")
+except Exception as e:
+    log.warning(f"Camera module unavailable: {e}")
+    CAMERA_OK = False
+    def capture_b64(quality=80): return None
+    def capture_jpeg(quality=80): return None
+    def mjpeg_generator(fps=15): return iter([])
+    def get_camera_info(): return {"available": False, "type": "none"}
+
+try:
+    from offline_llm import offline_chat, pull_model_if_needed, get_offline_status
+    OFFLINE_LLM_OK = True
+    log.info("Offline LLM module loaded")
+except Exception as e:
+    log.warning(f"Offline LLM unavailable: {e}")
+    OFFLINE_LLM_OK = False
+    async def offline_chat(p, s=None): return None
+    async def pull_model_if_needed(): return False
+    def get_offline_status(): return {"ollama_installed": False, "model_ready": False}
+
+# ── FastAPI ───────────────────────────────────────────────────────────────────
+app = FastAPI(title="NeuroLinux Agent Gateway", version=VERSION)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+# ── WebSocket event bus (A2UI pattern) ────────────────────────────────────────
+class GatewayBus:
+    def __init__(self):
+        self._clients: Set[WebSocket] = set()
+
+    async def connect(self, ws: WebSocket):
+        await ws.accept()
+        self._clients.add(ws)
+
+    def disconnect(self, ws: WebSocket):
+        self._clients.discard(ws)
+
+    async def broadcast(self, event: str, payload: dict):
+        msg = json.dumps({"type": "event", "event": event,
+                          "payload": payload, "ts": datetime.utcnow().isoformat()})
+        dead = set()
+        for ws in list(self._clients):
+            try:
+                await ws.send_text(msg)
+            except Exception:
+                dead.add(ws)
+        self._clients -= dead
+
+bus = GatewayBus()
+
+# ── Skills Registry ───────────────────────────────────────────────────────────
+class SkillsRegistry:
+    def __init__(self, path: pathlib.Path):
+        self.path = path
+        self._skills: Dict[str, dict] = {}
+        self.load()
+
+    def load(self):
+        self._skills = {}
+        if not self.path.exists():
+            return
+        for d in self.path.iterdir():
+            md = d / "SKILL.md"
+            if not md.exists():
+                continue
+            try:
+                s = self._parse(md)
+                self._skills[s["name"]] = s
+            except Exception as e:
+                log.debug(f"Skill load error {d.name}: {e}")
+
+    def _parse(self, path: pathlib.Path) -> dict:
+        content = path.read_text(encoding="utf-8")
+        lines = content.splitlines()
+        skill = {"name": path.parent.name, "description": "", "metadata": {}, "body": ""}
+        if lines and lines[0].strip() == "---":
+            end = next((i for i, l in enumerate(lines[1:], 1) if l.strip() == "---"), len(lines))
+            front = "\n".join(lines[1:end])
+            for line in front.splitlines():
+                if line.startswith("name:"):
+                    skill["name"] = line.split(":", 1)[1].strip()
+                elif line.startswith("description:"):
+                    skill["description"] = line.split(":", 1)[1].strip().strip(">").strip()
+            try:
+                ms = front.index("{")
+                me = front.rindex("}") + 1
+                skill["metadata"] = json.loads(front[ms:me])
+            except Exception:
+                pass
+            # Multi-line description
+            if end > 1 and lines[1].strip().startswith("description:") and ">" in lines[1]:
+                desc_lines = []
+                i = 2
+                while i < end and (lines[i].startswith("  ") or not lines[i].strip()):
+                    desc_lines.append(lines[i].strip())
+                    i += 1
+                skill["description"] = " ".join(filter(None, desc_lines))
+            skill["body"] = "\n".join(lines[end+1:])
+        return skill
+
+    def get_all(self) -> List[dict]:
+        return list(self._skills.values())
+
+    def get(self, name: str) -> Optional[dict]:
+        return self._skills.get(name)
+
+skills = SkillsRegistry(SKILLS_DIR)
+
+# ── Session Manager ───────────────────────────────────────────────────────────
+class SessionManager:
+    def __init__(self, path: pathlib.Path):
+        self.dir = path
+        self._active: Dict[str, str] = {}
+
+    def _path(self, sid: str) -> pathlib.Path:
+        return self.dir / f"{sid.replace('/', '_')}.jsonl"
+
+    def append(self, sid: str, role: str, content: str,
+                action: str = None, data: dict = None) -> str:
+        mid = str(uuid.uuid4())[:8]
+        entry = {"id": mid, "parentId": self._active.get(sid),
+                 "sessionId": sid, "role": role, "content": content,
+                 "action": action, "data": data, "ts": datetime.utcnow().isoformat()}
+        with self._path(sid).open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        self._active[sid] = mid
+        return mid
+
+    def history(self, sid: str, limit: int = 50) -> List[dict]:
+        p = self._path(sid)
+        if not p.exists():
+            return []
+        lines = p.read_text(encoding="utf-8").splitlines()
+        out = []
+        for l in lines[-limit:]:
+            try:
+                out.append(json.loads(l))
+            except Exception:
+                pass
+        return out
+
+    def list_sessions(self) -> List[dict]:
+        result = []
+        for f in self.dir.glob("*.jsonl"):
+            lines = f.read_text(encoding="utf-8").splitlines()
+            last_ts = None
+            if lines:
+                try:
+                    last_ts = json.loads(lines[-1]).get("ts")
+                except Exception:
+                    pass
+            result.append({"id": f.stem, "messages": len(lines), "lastActive": last_ts})
+        return sorted(result, key=lambda x: x.get("lastActive") or "", reverse=True)
+
+session_mgr = SessionManager(SESSIONS_DIR)
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+def sh(cmd: str) -> str:
+    try:
+        return subprocess.getoutput(cmd)
+    except Exception:
+        return ""
+
+def get_xarm_port() -> Optional[str]:
+    """Detect xArm - supports both HID (hidraw) and serial (ttyUSB) interfaces."""
+    # HID mode: Hiwonder xArm 1S/1.6 (VID:0483 PID:5750)
+    import glob
+    for hidraw_sys in sorted(glob.glob('/sys/class/hidraw/hidraw*')):
+        try:
+            with open(os.path.join(hidraw_sys, 'device', 'uevent')) as f:
+                evt = f.read()
+            if '00000483' in evt and '00005750' in evt:
+                dev = '/dev/' + os.path.basename(hidraw_sys)
+                if os.path.exists(dev):
+                    return dev   # Return hidraw path as "port"
+        except Exception:
+            continue
+    # Serial/TTY fallback (USB-to-serial xArm models)
+    devs = ["/dev/" + x for x in os.listdir("/dev")
+            if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+    return devs[0] if devs else None
+
+
+def xarm_do(servo_id, angle: float, speed: int = 500):
+    """Move xArm servo. Works with both HID and serial interfaces."""
+    port = get_xarm_port()
+    if not port:
+        return False, "xArm not found - connect the USB cable"
+    try:
+        if "hidraw" in port:
+            # HID interface (Hiwonder xArm 1S/1.6 native mode)
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if not arm.connect():
+                return False, f"Cannot open {port}"
+            try:
+                if str(servo_id).lower() == "all":
+                    arm.move_all({i+1: angle for i in range(6)}, speed)
+                else:
+                    arm.move(int(servo_id), float(angle), speed)
+            finally:
+                arm.disconnect()
+        else:
+            # Serial interface (older models / USB-to-TTL adapters)
+            from hiwonder_xarm import HiwonderXArm
+            arm = HiwonderXArm(port=port)
+            arm.connect()
+            if str(servo_id).lower() == "all":
+                for sid in range(1, 7):
+                    arm.move_servo(sid, angle, speed)
+            else:
+                arm.move_servo(int(servo_id), float(angle), speed)
+            arm.disconnect()
+        _update_servo_state(servo_id, float(angle))
+        return True, port
+    except Exception as e:
+        log.warning("xarm_do error: %s", e)
+        return False, str(e)
+
+def sysinfo() -> dict:
+    import glob as _glob
+    usb = [x for x in _glob.glob('/sys/class/hidraw/hidraw*')
+           if '00000483' in open(x+'/device/uevent','r').read() if True
+           ]
+    usb = ['/dev/hidraw' + os.path.basename(x).replace('hidraw','') for x in usb]
+    if not usb:
+        usb = ["/dev/" + x for x in os.listdir("/dev")
+               if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+    cams = ["/dev/" + x for x in os.listdir("/dev") if x.startswith("video")]
+    svcs = {}
+    for s in ["neurolinux-agent", "neurolinux-core", "neurolinux-camera",
+              "neurohub-ui", "redis-server", "docker", "ollama"]:
+        svcs[s] = sh(f"systemctl is-active {s}")
+    mem_raw = sh("free | awk '/^Mem:/{print $3,$2}'").split()
+    mem_pct = round(int(mem_raw[0]) / int(mem_raw[1]) * 100) if len(mem_raw) == 2 else 0
+    temp = sh("vcgencmd measure_temp 2>/dev/null").replace("temp=", "").strip()
+    if not temp or "error" in temp.lower():
+        raw = sh("cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null")
+        try:
+            temp = str(round(int(raw) / 1000, 1)) + "C"
+        except Exception:
+            temp = "unknown"
+    cam_info = get_camera_info() if CAMERA_OK else {"available": False, "type": "none"}
+    offline = get_offline_status() if OFFLINE_LLM_OK else {}
+    return {
+        "hostname": sh("hostname").strip(),
+        "version": "0.7.0",
+        "uptime": sh("uptime -p").strip(),
+        "ip": (sh("hostname -I").strip().split() or ["unknown"])[0],
+        "cpu_pct": float(sh("top -bn1 | grep 'Cpu' | awk '{print $2}'").replace(",","").strip() or 0),
+        "mem_pct": mem_pct,
+        "mem_str": sh("free -h | awk '/^Mem:/{print $3\"/\"$2}'").strip(),
+        "disk": sh("df -h / | awk 'NR==2{print $3\"/\"$2\" (\"$5\")\"}' ").strip(),
+        "temp": temp,
+        "xarm": {"detected": bool(usb), "port": usb[0] if usb else None},
+        "camera": {"detected": cam_info.get("available", bool(cams)),
+                   "type": cam_info.get("type", "none"), "count": len(cams)},
+        "services": svcs,
+        "skills_loaded": len(skills.get_all()),
+        "nis_url": NIS_URL,
+        "offline_llm": offline,
+    }
+
+# ── Cosmos vision with real camera frame ─────────────────────────────────────
+async def cosmos_analyze(query: str = "What do you see? What should the robot arm do?") -> dict:
+    """Capture frame + send to NIS Protocol Cosmos."""
+    b64 = capture_b64(quality=75)
+    if not b64:
+        return {"error": "camera_unavailable", "source": "none", "response": "Camera not available for Cosmos analysis.", "scene_description": "", "action_recommendations": [], "confidence": 0}
+    
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as c:
+            r = await c.post(f"{NIS_URL}/cookoff/robot-plan", json={
+                "image_base64": b64,
+                "query": query,
+                "robot_state": {"device": "neurolinux-pi",
+                                "camera_type": "imx708", "resolution": "1280x720"},
+            })
+            if r.status_code == 200:
+                d = r.json()
+                await bus.broadcast("cosmos", {
+                    "reasoning": d.get("cosmos_reasoning", {}),
+                    "recommendations": d.get("action_recommendations", []),
+                    "confidence": d.get("combined_confidence", 0),
+                })
+                return {
+                    "ok": True,
+                    "image_base64": b64,
+                    "cosmos_reasoning": d.get("cosmos_reasoning", {}),
+                    "action_recommendations": d.get("action_recommendations", []),
+                    "confidence": d.get("combined_confidence", 0),
+                    "response": (
+                        f"Cosmos analysis complete. "
+                        f"Recommendations: {', '.join(d.get('action_recommendations', ['none']))}. "
+                        f"Confidence: {d.get('combined_confidence', 0):.0%}."
+                    )
+                }
+    except Exception as e:
+        log.warning(f"Cosmos failed: {e}")
+    
+    # Fallback: return image without Cosmos
+    return {
+        "ok": True,
+        "image_base64": b64,
+        "cosmos_reasoning": {},
+        "action_recommendations": [],
+        "confidence": 0,
+        "response": "Snapshot captured. NIS Protocol Cosmos unreachable — using local mode.", "source": "local", "scene_description": "", "action_recommendations": [],
+    }
+
+# ── Main chat handler ─────────────────────────────────────────────────────────
+async def handle_chat(message: str, session_id: str = "main",
+                      context: dict = None, offline: bool = False) -> dict:
+    ml = message.lower().strip()
+
+    # ── Explicit offline prefix: "offline: <question>" ──────────────────────
+    if ml.startswith("offline:") or ml.startswith("offline "):
+        _q = message.split(":", 1)[-1].strip() if ":" in message else message[7:].strip()
+        if not _q:
+            _q = message
+        if OFFLINE_LLM_OK:
+            _oresp = await offline_chat(_q)
+            if _oresp:
+                return {
+                    "response": _oresp,
+                    "action": "offline_llm",
+                    "skill": "nis-protocol",
+                    "source": "ollama+kb",
+                }
+        return {
+            "response": "Offline LLM not ready. Try 'offline status' for details.",
+            "action": "offline_status",
+        }
+
+    ctx = context or {}
+
+    # ── xArm ──
+    if any(x in ml for x in ["home", "xarm home", "reset arm"]):
+        ok, res = xarm_do("all", 0, 500)
+        await bus.broadcast("hardware", {"type": "xarm", "action": "home", "ok": ok})
+        return {"response": "xArm at home position." if ok else f"xArm error: {res}",
+                "action": "xarm_home", "ok": ok, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["wave", "hello arm", "say hi"]):
+        port = get_xarm_port()
+        if not port:
+            return {"response": "xArm not found - connect USB cable.", "action": "xarm_wave", "ok": False}
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                arm.connect()
+                arm.wave()
+                arm.disconnect()
+            else:
+                from hiwonder_xarm import HiwonderXArm
+                arm = HiwonderXArm(port=port)
+                arm.connect()
+                for a in [0, 90, 30, 90, 30, 90, 0]:
+                    arm.move_servo(2, a, 800)
+                    time.sleep(0.4)
+                arm.disconnect()
+            await bus.broadcast("hardware", {"type": "xarm", "action": "wave", "device": port})
+            return {"response": "xArm waved hello!", "action": "xarm_wave", "ok": True, "skill": "xarm-control", "device": port}
+        except Exception as e:
+            return {"response": f"Wave error: {e}", "action": "xarm_wave", "ok": False}
+
+    if any(x in ml for x in ["open gripper", "open claw", "release"]):
+        ok, res = xarm_do(6, 90, 500)
+        await bus.broadcast("hardware", {"type": "xarm", "action": "gripper_open"})
+        return {"response": "Gripper opened." if ok else f"Error: {res}", "action": "gripper_open", "ok": ok, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["close gripper", "close claw", "grab", "grasp"]):
+        ok, res = xarm_do(6, 0, 500)
+        await bus.broadcast("hardware", {"type": "xarm", "action": "gripper_close"})
+        return {"response": "Gripper closed." if ok else f"Error: {res}", "action": "gripper_close", "ok": ok, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["lift", "raise", "arm up"]):
+        ok, res = xarm_do(3, 120, 700)
+        return {"response": "Arm raised." if ok else f"Error: {res}", "action": "xarm_lift", "ok": ok, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["lower", "arm down"]):
+        ok, res = xarm_do(3, 30, 700)
+        return {"response": "Arm lowered." if ok else f"Error: {res}", "action": "xarm_lower", "ok": ok, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["reach", "extend", "forward"]):
+        port = get_xarm_port()
+        if port and "hidraw" in port:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port); arm.connect()
+            arm.move(2, 90, 800); await asyncio.sleep(0.9)
+            arm.move(3, 90, 800); arm.disconnect()
+        return {"response": "Arm extended forward.", "action": "xarm_reach", "ok": True, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["rotate left", "turn left", "left"]) and any(x in ml for x in ["arm", "base", "rotate", "turn"]):
+        ok, res = xarm_do(1, 60, 700)
+        return {"response": "Base rotated left." if ok else f"Error: {res}", "action": "xarm_rotate", "ok": ok, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["rotate right", "turn right", "right"]) and any(x in ml for x in ["arm", "base", "rotate", "turn"]):
+        ok, res = xarm_do(1, 180, 700)
+        return {"response": "Base rotated right." if ok else f"Error: {res}", "action": "xarm_rotate", "ok": ok, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["grab", "pick up", "pick", "grasp"]):
+        port = get_xarm_port()
+        if not port:
+            return {"response": "xArm not connected.", "action": "xarm_grab", "ok": False}
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port); arm.connect()
+                arm.move(2, 60, 800); await asyncio.sleep(1.0)
+                arm.move(3, 90, 800); await asyncio.sleep(1.0)
+                arm.grip(False); await asyncio.sleep(0.7)   # open
+                arm.move(3, 45, 700); await asyncio.sleep(0.9)  # lower
+                arm.grip(True); await asyncio.sleep(0.7)    # grab
+                arm.move(3, 90, 800); await asyncio.sleep(1.0)  # lift
+                arm.disconnect()
+            await bus.broadcast("hardware", {"type": "xarm", "action": "grab"})
+            return {"response": "Pick sequence executed: reached, lowered, grabbed, and lifted.", "action": "xarm_grab", "ok": True, "skill": "xarm-control"}
+        except Exception as e:
+            return {"response": f"Grab error: {e}", "action": "xarm_grab", "ok": False}
+
+    # ── Camera + Cosmos ──
+    if any(x in ml for x in ["cosmos arm", "arm control", "let cosmos", "autonomous"]):
+        # Full embodiment loop
+        result_ep = await camera_cosmos_arm(Request(scope={"type":"http","headers":[],"method":"POST","query_string":b""}))
+        data = json.loads(result_ep.body)
+        n = data.get("arm", {}).get("executed", 0)
+        actions = data.get("arm", {}).get("actions_run", [])
+        scene = data.get("scene_description", "")
+        return {"response": f"Cosmos analyzed: {scene[:100]}. Executed {n} arm action(s): {', '.join(actions) or 'none'}.",
+                "action": "cosmos_arm", "skill": "camera-cosmos", **data}
+
+    if any(x in ml for x in ["cosmos", "what do you see", "analyze", "scene"]):
+        result = await cosmos_analyze(message)
+        return {**result, "action": "cosmos_vision", "skill": "camera-cosmos"}
+
+    if any(x in ml for x in ["snapshot", "photo", "picture", "camera"]):
+        b64 = capture_b64(quality=80)
+        if not b64:
+            return {"response": "Camera unavailable.", "action": "snapshot", "ok": False, "skill": "camera-cosmos"}
+        await bus.broadcast("camera", {"type": "snapshot"})
+        return {"response": "Snapshot captured.", "action": "snapshot", "image_base64": b64,
+                "ok": True, "skill": "camera-cosmos"}
+
+    # ── System ──
+    if any(x in ml for x in ["status", "health", "sysinfo", "how are you"]):
+        d = sysinfo()
+        active = sum(1 for v in d["services"].values() if v == "active")
+        cam_info = d.get("camera", {})
+        offline_info = d.get("offline_llm", {})
+        msg = (f"NeuroLinux {d['version']} on {d['hostname']}. "
+               f"CPU: {d['cpu_pct']:.0f}%, Mem: {d['mem_str']}, Temp: {d['temp']}. "
+               f"Services: {active}/{len(d['services'])} active. "
+               f"Camera: {cam_info.get('type','none')}. "
+               f"Offline LLM: {'ready' if offline_info.get('model_ready') else 'not ready'}.")
+        await bus.broadcast("system", {"type": "status_update", "data": d})
+        return {"response": msg, "action": "status", "data": d, "skill": "system-monitor"}
+
+    if any(x in ml for x in ["devices", "hardware", "list"]):
+        usb = []
+    try:
+        import glob as _g2
+        for _hr in _g2.glob('/sys/class/hidraw/hidraw*'):
+            try:
+                if '00000483' in open(_hr+'/device/uevent').read() and '00005750' in open(_hr+'/device/uevent').read():
+                    usb.append('/dev/'+os.path.basename(_hr))
+            except Exception: pass
+        if not usb:
+            usb = ["/dev/"+x for x in os.listdir("/dev") if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+    except Exception:
+        pass
+        cam = get_camera_info()
+        parts = (["xArm: " + usb[0]] if usb else []) + ([f"Camera: {cam['type']}"] if cam.get("available") else [])
+        return {"response": "Hardware: " + (", ".join(parts) or "None detected"),
+                "action": "list_devices", "xarm": usb, "camera": cam, "skill": "system-monitor"}
+
+    if any(x in ml for x in ["skills", "what can you do", "help"]):
+        skill_list = [s["name"] for s in skills.get_all()]
+        offline_status = get_offline_status() if OFFLINE_LLM_OK else {}
+        return {
+            "response": (f"Skills: {', '.join(skill_list)}. "
+                        f"Offline mode: {'Ollama ready' if offline_status.get('model_ready') else 'KB only'}. "
+                        f"Commands: status, snapshot, cosmos, wave, xarm home, open/close gripper, lift, lower."),
+            "action": "help", "skills": skill_list,
+        }
+
+    if "restart" in ml:
+        svc_map = {"agent": "neurolinux-agent", "core": "neurolinux-core",
+                   "camera": "neurolinux-camera", "ui": "neurohub-ui", "ollama": "ollama"}
+        for key, svc in svc_map.items():
+            if key in ml:
+                subprocess.Popen(["sudo", "systemctl", "restart", svc])
+                return {"response": f"Restarting {svc}...", "action": "restart_service", "service": svc}
+
+    if any(x in ml for x in ["offline", "bitnet", "local ai", "no internet"]):
+        status = get_offline_status() if OFFLINE_LLM_OK else {}
+        if status.get("model_ready"):
+            resp = await offline_chat(message)
+            return {"response": resp or "Offline LLM unavailable.", "action": "offline_llm",
+                    "model": status.get("model"), "skill": "nis-protocol"}
+        else:
+            # Try to pull model
+            if OFFLINE_LLM_OK:
+                asyncio.create_task(pull_model_if_needed())
+            return {"response": (f"Offline LLM: Ollama {'installed' if status.get('ollama_installed') else 'installing'}, "
+                                f"model {status.get('model','?')} {'downloading' if status.get('ollama_installed') else 'pending install'}. "
+                                f"KB has {status.get('kb_entries',0)} robotics entries available now."),
+                    "action": "offline_status", "data": status}
+
+    if any(x in ml for x in ["install ollama", "download model", "offline model"]):
+        if OFFLINE_LLM_OK:
+            asyncio.create_task(pull_model_if_needed())
+        return {"response": "Starting offline model setup... Check /tmp/ollama_pull.log for progress.",
+                "action": "offline_setup"}
+
+    # ── Try offline LLM if offline mode requested ──
+    if offline and OFFLINE_LLM_OK:
+        resp = await offline_chat(message)
+        if resp:
+            return {"response": resp, "action": "offline_llm", "skill": "nis-protocol"}
+
+    # NIS Protocol AI routing -> Ollama -> KB fallback
+    # NIS rate limit (HTTP 429) is handled gracefully - falls back to local Ollama
+    _nis_response = None
+    for _ep, _body in [
+        ("/chat/simple", {"message": message, "provider": None}),
+        ("/chat/fixed",  {"message": message}),
+    ]:
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as _hc:
+                _r = await _hc.post(f"{NIS_URL}{_ep}", json=_body)
+                if _r.status_code == 200:
+                    _d = _r.json()
+                    _txt = (_d.get("response") or _d.get("content") or
+                            _d.get("answer") or _d.get("text") or "")
+                    _is_rate_limit = bool(_d.get("error")) or "rate limit" in str(_txt).lower()
+                    if _txt and not _is_rate_limit:
+                        _nis_response = {
+                            "response": str(_txt)[:2000],
+                            "action": "nis_agent",
+                            "agent": _d.get("agent_used", _d.get("provider", "nis")),
+                            "skill": "nis-protocol",
+                        }
+                        break
+        except Exception as _e:
+            log.debug("NIS %s: %s", _ep, _e)
+
+    if _nis_response:
+        return _nis_response
+
+    # Ollama / KB offline fallback (always available)
+    if OFFLINE_LLM_OK:
+        try:
+            _resp = await offline_chat(message)
+            if _resp:
+                return {
+                    "response": _resp,
+                    "action": "offline_llm",
+                    "skill": "nis-protocol",
+                    "note": "NIS Protocol rate-limited or offline — using local Ollama/KB",
+                }
+        except Exception as _e:
+            log.warning("offline_chat error: %s", _e)
+
+    return {
+        "response": (
+            "Commands: status, snapshot, cosmos, wave, xarm home, "
+            "open gripper, close gripper, lift, lower, offline. "
+            "Type 'offline: <question>' to use local AI."
+        ),
+        "action": "help",
+        "skills": [s["name"] for s in skills.get_all()],
+    }
+
+# ── HTTP Routes ───────────────────────────────────────────────────────────────
+@app.get("/health")
+async def health():
+    usb = []
+    try:
+        import glob as _g2
+        for _hr in _g2.glob('/sys/class/hidraw/hidraw*'):
+            try:
+                if '00000483' in open(_hr+'/device/uevent').read() and '00005750' in open(_hr+'/device/uevent').read():
+                    usb.append('/dev/'+os.path.basename(_hr))
+            except Exception: pass
+        if not usb:
+            usb = ["/dev/"+x for x in os.listdir("/dev") if x.startswith("ttyUSB") or x.startswith("ttyACM")]
+    except Exception:
+        pass
+    cam = get_camera_info()
+    offline = get_offline_status() if OFFLINE_LLM_OK else {}
+    return {
+        "status": "ok", "version": VERSION, "service": "neurolinux-agent",
+        "nis_url": NIS_URL, "xarm": usb[0] if usb else None,
+        "camera": cam, "skills_loaded": len(skills.get_all()),
+        "ws_clients": len(bus._clients), "offline_llm": offline,
+    }
+
+@app.get("/system")
+async def system_status():
+    return sysinfo()
+
+
+@app.get("/sessions")
+async def list_sessions():
+    """Return list of active chat sessions."""
+    try:
+        session_data = []
+        if hasattr(sessions, 'all'):
+            for sid, sess_obj in sessions.all().items():
+                history = sess_obj.history() if hasattr(sess_obj, 'history') else []
+                session_data.append({"id": sid, "message_count": len(history)})
+        elif hasattr(sessions, '_sessions'):
+            for sid, sess_obj in sessions._sessions.items():
+                history = getattr(sess_obj, '_history', [])
+                session_data.append({"id": sid, "message_count": len(history)})
+        else:
+            session_data = [{"id": "main", "message_count": 0}]
+        return {"sessions": session_data, "count": len(session_data)}
+    except Exception as e:
+        return {"sessions": [{"id": "main", "message_count": 0}], "error": str(e)}
+
+@app.get("/skills")
+async def list_skills():
+    import re as _re
+    all_skills = skills.get_all()
+    enriched = []
+    for s in all_skills:
+        skill_dir = pathlib.Path(f"/opt/neurolinux/skills/{s['name']}")
+        skill_md = skill_dir / "SKILL.md"
+        commands = []
+        description = s.get("description", "")
+        version = s.get("version", "1.0")
+        try:
+            if skill_md.exists():
+                content = skill_md.read_text()
+                # Extract list items from "phrases:" section
+                in_phrases = False
+                for line in content.splitlines():
+                    ls = line.strip()
+                    if _re.match(r'phrases\s*:', ls, _re.IGNORECASE):
+                        in_phrases = True
+                        continue
+                    if in_phrases:
+                        if ls.startswith('-') or ls.startswith('*'):
+                            cmd = ls.lstrip('-*').strip().strip('"').strip("'")
+                            if cmd and len(cmd) < 50:
+                                commands.append(cmd)
+                        elif ls and not ls.startswith(' ') and ':' in ls:
+                            break
+                # Fallback: look for backtick items
+                if not commands:
+                    cmds = _re.findall(r'`([^`]{4,40})`', content)
+                    commands = [c for c in cmds
+                                if not c.startswith('/') and 'http' not in c
+                                and '|' not in c and '\n' not in c][:8]
+                if not description:
+                    for line in content.splitlines():
+                        line = line.strip().lstrip('#').strip()
+                        if (len(line) > 20 and
+                                not any(line.startswith(p) for p in
+                                        ('*', '-', '|', '>', 'name:', 'description:', 'version:', 'metadata:'))):
+                            description = line[:120]
+                            break
+        except Exception:
+            pass
+        enriched.append({**s, "commands": commands[:8], "description": description, "version": version})
+    return {"skills": enriched, "count": len(enriched)}
+
+
+
+@app.get("/xarm/positions")
+async def ep_xarm_positions():
+    """Return current (software-tracked) servo positions."""
+    state = get_servo_state()
+    port = get_xarm_port()
+    return JSONResponse({**state, "connected": bool(port), "device": port})
+
+
+@app.post("/xarm/preset/{name}")
+async def ep_xarm_preset(name: str, request: Request):
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    result = await preset_move(name, speed=int(body.get("speed", 900)))
+    if not result["ok"]:
+        raise HTTPException(status_code=404 if "Unknown" in result.get("error","") else 500,
+                            detail=result["error"])
+    return JSONResponse(result)
+
+
+@app.get("/xarm/presets")
+async def ep_xarm_presets():
+    return JSONResponse({"presets": list(PRESETS.keys())})
+
+
+@app.post("/xarm/record/start")
+async def ep_record_start():
+    seq_record_start()
+    return JSONResponse({"status": "recording", "message": "Move arm then POST /xarm/record/keyframe"})
+
+
+@app.post("/xarm/record/keyframe")
+async def ep_record_keyframe(request: Request):
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    ok = seq_record_keyframe(speed=int(body.get("speed", 800)),
+                              delay=float(body.get("delay", 0.5)))
+    n = len(_recording) if _recording else 0
+    return JSONResponse({"ok": ok, "keyframes": n,
+                          "state": dict(_servo_state) if ok else {}})
+
+
+@app.post("/xarm/record/stop")
+async def ep_record_stop(request: Request):
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    name = body.get("name")
+    seq = seq_record_stop(name)
+    return JSONResponse({"ok": True, "name": name, "keyframes": len(seq),
+                          "sequence": seq})
+
+
+@app.post("/xarm/sequence/play")
+async def ep_seq_play(request: Request):
+    body = await request.json()
+    name = body.get("name")
+    steps = body.get("steps")
+    speed = body.get("speed")
+    result = await seq_play(name or steps or [], speed)
+    return JSONResponse(result)
+
+
+@app.get("/xarm/sequences")
+async def ep_sequences():
+    return JSONResponse({
+        "sequences": {n: len(s) for n, s in _saved_seqs.items()},
+        "presets": list(PRESETS.keys()),
+    })
+
+
+@app.post("/camera/cosmos-arm")
+async def camera_cosmos_arm(request: Request):
+    """
+    Full embodiment loop: Camera snapshot → Cosmos analysis → xArm execution.
+    
+    Request body (all optional):
+      query:      What Cosmos should look for (default: analyze scene for robot actions)
+      execute:    Whether to actually move the arm (default: true)
+      speed:      Arm movement speed in ms (default: 800)
+      max_actions: Max number of actions to execute (default: 3)
+    """
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    
+    query = body.get("query",
+        "You are controlling a 6-DOF robot arm with a camera. "
+        "Describe what you see and list 2-3 specific physical actions the arm should take. "
+        "Focus on: reach, grab, lift, rotate, inspect, pick_up, place, wave. "
+        "Be specific and action-oriented.")
+    execute = body.get("execute", True)
+    speed = int(body.get("speed", 800))
+    max_actions = int(body.get("max_actions", 3))
+    
+    log.info("Cosmos-Arm loop: execute=%s speed=%s", execute, speed)
+    
+    # Step 1: Get camera frame
+    frame = capture_b64(quality=80)
+    if not frame:
+        return JSONResponse({"error": "Camera unavailable", "step": "capture"}, status_code=503)
+    
+    # Step 2: Send to Cosmos via NIS Protocol
+    cosmos_result = await cosmos_analyze(query)
+    if "error" in cosmos_result:
+        return JSONResponse({
+            "error": cosmos_result["error"],
+            "step": "cosmos",
+            "image_base64": frame,
+        }, status_code=200)  # Return 200 so dashboard can still show image
+    
+    # Step 3: Parse action recommendations + use Ollama to improve them
+    recommendations = cosmos_result.get("action_recommendations", [])
+    scene_desc = cosmos_result.get("scene_description", "")
+    confidence = cosmos_result.get("confidence", 0)
+    
+    log.info("Cosmos: %d actions | conf=%.2f | scene=%s",
+             len(recommendations), confidence, scene_desc[:60])
+    
+    # Use Ollama to get better physical arm actions from scene description
+    known_recs = [r for r in recommendations if _normalize_action(r)]
+    if not known_recs:
+        log.info("No recognized arm actions, asking Ollama to plan...")
+        ollama_actions = await _ollama_plan_arm_actions(scene_desc, recommendations)
+        if ollama_actions:
+            log.info("Ollama planned: %s", ollama_actions)
+            recommendations = ollama_actions
+        elif not recommendations:
+            # Final fallback: safe default sequence if nothing else
+            recommendations = ["inspect", "reach"]
+    
+    # Step 4: Execute on arm (if enabled and arm connected)
+    arm_port = get_xarm_port()
+    executed_actions = []
+    skipped_actions = []
+    
+    if execute and arm_port and recommendations:
+        # Broadcast that we're starting arm execution
+        await bus.broadcast("cosmos_arm", {
+            "phase": "start",
+            "actions": recommendations[:max_actions],
+            "confidence": confidence,
+        })
+        
+        for action in recommendations[:max_actions]:
+            result = await arm_execute_action(action, speed)
+            if result["executed"]:
+                executed_actions.append(result)
+                await bus.broadcast("hardware", {
+                    "type": "xarm", "action": action,
+                    "source": "cosmos", "confidence": confidence,
+                })
+                await asyncio.sleep(0.3)  # Brief pause between actions
+            else:
+                skipped_actions.append(result)
+                log.debug("Skipped action %s: %s", action, result.get("reason"))
+        
+        await bus.broadcast("cosmos_arm", {
+            "phase": "done",
+            "executed": len(executed_actions),
+            "skipped": len(skipped_actions),
+        })
+    elif not arm_port:
+        log.warning("Cosmos-Arm: arm not connected, skipping execution")
+    
+    response = {
+        "image_base64": frame,
+        "scene_description": scene_desc,
+        "confidence": confidence,
+        "action_recommendations": recommendations,
+        "arm": {
+            "connected": bool(arm_port),
+            "device": arm_port,
+            "executed": len(executed_actions) if execute else 0,
+            "actions_run": [a["action"] for a in executed_actions],
+            "actions_skipped": [a["action"] for a in skipped_actions],
+        },
+        "cosmos": cosmos_result,
+    }
+    
+    # Broadcast full result via WebSocket for real-time dashboard update
+    await bus.broadcast("cosmos", {
+        "scene_description": scene_desc,
+        "recommendations": recommendations,
+        "confidence": confidence,
+        "arm_executed": [a["action"] for a in executed_actions],
+    })
+    
+    return JSONResponse(response)
+
+
+@app.post("/camera/cosmos")
+async def camera_cosmos_endpoint(request: Request):
+    body = {}
+    if int(request.headers.get("content-length", "0")) > 0:
+        body = await request.json()
+    query = body.get("query", "What do you see? What should the robot arm do?")
+    result = await cosmos_analyze(query)
+    if "error" in result:
+        raise HTTPException(status_code=503, detail=result["error"])
+    return result
+
+# ── xArm endpoints ────────────────────────────────────────────────────────────
+@app.post("/xarm/move")
+async def xarm_move(request: Request):
+    body = await request.json()
+    servo_id = body.get("servo_id", "all")
+    angle = float(body.get("angle", 0))
+    speed = int(body.get("speed", 800))
+    port = get_xarm_port()
+    if not port:
+        raise HTTPException(status_code=503, detail="xArm not connected")
+    if str(servo_id).lower() == "all":
+        ok = await arm_move_all_safe({i+1: angle for i in range(6)}, speed)
+    else:
+        ok = await arm_move_safe(servo_id, angle, speed)
+    if not ok:
+        raise HTTPException(status_code=500, detail="Move failed")
+    await bus.broadcast("hardware", {"type": "xarm", "action": "move",
+                                      "servo": servo_id, "angle": angle})
+    return {"status": "ok", "servo_id": servo_id, "angle": angle, "port": port}
+
+@app.post("/xarm/gripper")
+async def xarm_gripper(request: Request):
+    body = await request.json()
+    action = body.get("action", "open")
+    angle = 120 if action == "open" else 0
+    ok = await arm_move_safe(6, angle, 600)
+    if not ok:
+        raise HTTPException(status_code=500, detail="Gripper failed")
+    await bus.broadcast("hardware", {"type": "xarm", "action": f"gripper_{action}"})
+    return {"status": "ok", "action": action}
+
+@app.get("/xarm/status")
+async def ep_xarm_status():
+    """Return xArm connection status."""
+    port = get_xarm_port()
+    if port and "hidraw" in port:
+        return JSONResponse({"connected": True, "device": port, "interface": "USB HID",
+                "model": "Hiwonder xArm 1.6", "vid": "0x0483", "pid": "0x5750"})
+    elif port:
+        return JSONResponse({"connected": True, "device": port, "interface": "serial"})
+    return JSONResponse({"connected": False, "device": None})
+
+
+@app.post("/xarm/home")
+async def ep_xarm_home(req: Request):
+    """Move arm to home position."""
+    result = await preset_move("home", 1000)
+    if result["ok"]:
+        await bus.broadcast("hardware", {"type": "xarm", "action": "home"})
+        return JSONResponse({"status": "ok", "device": get_xarm_port()})
+    return JSONResponse({"status": "error", "message": result.get("error", "Move failed")})
+
+
+@app.post("/xarm/stop")
+async def ep_xarm_stop(req: Request):
+    """Stop all servos."""
+    port = get_xarm_port()
+    if not port:
+        return JSONResponse({"status": "error", "message": "xArm not found"})
+    try:
+        if "hidraw" in port:
+            import os as _os
+            fd = _os.open(port, _os.O_RDWR | _os.O_NONBLOCK)
+            for sid in range(1, 7):
+                cmd = bytes([0x55, 0x55, sid, 3, 0x09])
+                ck = (~sum(cmd[2:])) & 0xFF
+                pkt = cmd + bytes([ck]) + bytes(58)
+                _os.write(fd, pkt)
+            _os.close(fd)
+        await bus.broadcast("hardware", {"type": "xarm", "action": "stop"})
+        return JSONResponse({"status": "ok"})
+    except Exception as e:
+        return JSONResponse({"status": "error", "message": str(e)})
+
+
+
+@app.post("/xarm/sequence")
+async def xarm_sequence(request: Request):
+    body = await request.json()
+    port = get_xarm_port()
+    if not port:
+        raise HTTPException(status_code=404, detail="xArm not found")
+    steps = body.get("steps", [])
+    try:
+        from hiwonder_xarm import HiwonderXArm
+        arm = HiwonderXArm(port=port)
+        arm.connect()
+        for step in steps:
+            arm.move_servo(step.get("servo", 1), step.get("angle", 0), step.get("speed", 500))
+            time.sleep(step.get("delay", 0.3))
+        arm.disconnect()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    await bus.broadcast("hardware", {"type": "xarm", "action": "sequence", "steps": len(steps)})
+    return {"status": "ok", "steps_executed": len(steps)}
+
+# ── Offline LLM endpoint ──────────────────────────────────────────────────────
+@app.post("/offline/chat")
+async def offline_chat_endpoint(request: Request):
+    """Chat using local Ollama model (no network needed)."""
+    body = await request.json()
+    message = body.get("message", "")
+    if not message:
+        raise HTTPException(status_code=400, detail="message required")
+    
+    status = get_offline_status() if OFFLINE_LLM_OK else {}
+    if not status.get("model_ready"):
+        # Start pull in background
+        if OFFLINE_LLM_OK:
+            asyncio.create_task(pull_model_if_needed())
+        return {"response": f"Offline model not ready. Ollama: {'installed' if status.get('ollama_installed') else 'installing'}. Try again in a few minutes.",
+                "offline": False, "status": status}
+    
+    resp = await offline_chat(message, body.get("system"))
+    return {"response": resp or "No response from offline model.", "offline": True,
+            "model": status.get("model")}
+
+@app.get("/offline/status")
+async def offline_status_endpoint():
+    status = get_offline_status() if OFFLINE_LLM_OK else {"error": "offline_llm module not loaded"}
+    return status
+
+@app.post("/offline/pull")
+async def offline_pull():
+    """Trigger model download."""
+    if OFFLINE_LLM_OK:
+        asyncio.create_task(pull_model_if_needed())
+        return {"status": "pulling", "model": "qwen2.5:0.5b"}
+    return {"status": "error", "message": "offline_llm not available"}
+
+# ── System control ────────────────────────────────────────────────────────────
+@app.post("/system/restart")
+async def system_restart(request: Request):
+    body = await request.json()
+    service = body.get("service", "")
+    allowed = ["neurolinux-agent", "neurolinux-core", "neurolinux-camera",
+                "neurohub-ui", "redis-server", "docker", "ollama"]
+    if service not in allowed:
+        raise HTTPException(status_code=400, detail=f"Unknown service. Allowed: {allowed}")
+    subprocess.Popen(["sudo", "systemctl", "restart", service])
+    await bus.broadcast("system", {"type": "service_restart", "service": service})
+    return {"status": "restarting", "service": service}
+
+# ── WebSocket Gateway ─────────────────────────────────────────────────────────
+@app.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket):
+    await bus.connect(ws)
+    log.info("WS client connected")
+    try:
+        sys_data = sysinfo()
+        await ws.send_text(json.dumps({
+            "type": "event", "event": "connected",
+            "payload": {"version": VERSION, "system": sys_data,
+                        "skills": [s["name"] for s in skills.get_all()],
+                        "camera": get_camera_info()},
+            "ts": datetime.utcnow().isoformat(),
+        }))
+    except Exception:
+        pass
+
+    try:
+        while True:
+            data = await ws.receive_text()
+            try:
+                msg = json.loads(data)
+                if msg.get("type") == "req":
+                    method = msg.get("method", "")
+                    params = msg.get("params", {})
+                    req_id = msg.get("id")
+                    result = {}
+                    if method == "chat":
+                        result = await handle_chat(params.get("message", ""),
+                                                   params.get("session", "main"),
+                                                   params.get("context", {}),
+                                                   params.get("offline", False))
+                    elif method == "system":
+                        result = sysinfo()
+                    elif method == "skills.list":
+                        result = {"skills": skills.get_all()}
+                    elif method == "camera.snapshot":
+                        b64 = capture_b64(70)
+                        result = {"image_base64": b64, "ok": b64 is not None}
+                    elif method == "cosmos":
+                        result = await cosmos_analyze(params.get("query", "What do you see?"))
+                    elif method == "offline.status":
+                        result = get_offline_status() if OFFLINE_LLM_OK else {}
+                    await ws.send_text(json.dumps({
+                        "type": "res", "id": req_id, "ok": True,
+                        "payload": result, "ts": datetime.utcnow().isoformat(),
+                    }))
+            except json.JSONDecodeError:
+                pass
+    except WebSocketDisconnect:
+        bus.disconnect(ws)
+        log.info("WS client disconnected")
+    except Exception as e:
+        log.warning(f"WS error: {e}")
+        bus.disconnect(ws)
+
+# ── Background tasks ──────────────────────────────────────────────────────────
+async def heartbeat_task():
+    """System heartbeat every 10s + camera frame push every 3s."""
+    last_cam_push = 0
+    while True:
+        await asyncio.sleep(5)
+        if not bus._clients:
+            continue
+        try:
+            d = sysinfo()
+            await bus.broadcast("heartbeat", {
+                "cpu_pct": d["cpu_pct"], "mem_pct": d["mem_pct"],
+                "temp": d["temp"], "services": d["services"],
+                "xarm": d["xarm"]["detected"], "camera": d["camera"],
+                "offline_llm": d.get("offline_llm", {}),
+            })
+        except Exception as e:
+            log.debug(f"Heartbeat error: {e}")
+        
+        # Push camera frame every 3s to WebSocket clients
+        now = time.monotonic()
+        if now - last_cam_push > 3.0 and CAMERA_OK:
+            try:
+                b64 = capture_b64(quality=60)
+                if b64:
+                    await bus.broadcast("camera_frame", {
+                        "image_base64": b64,
+                        "ts": datetime.utcnow().isoformat(),
+                    })
+                    last_cam_push = now
+            except Exception:
+                pass
+
+@app.on_event("startup")
+async def startup():
+    asyncio.create_task(heartbeat_task())
+    # Start offline model pull in background
+    if OFFLINE_LLM_OK:
+        asyncio.create_task(pull_model_if_needed())
+    log.info("NeuroLinux Agent Gateway v%s started", VERSION)
+    log.info("Camera: %s", get_camera_info())
+    log.info("Skills: %s", [s["name"] for s in skills.get_all()])
+    log.info("NIS Protocol: %s", NIS_URL)
+
+# ── Dashboard UI ──────────────────────────────────────────────────────────────
+@app.get("/", response_class=HTMLResponse)
+async def dashboard_ui():
+    idx = STATIC_DIR / "index.html"
+    if idx.exists():
+        return HTMLResponse(content=idx.read_text(encoding="utf-8"))
+    return HTMLResponse(f"<h1>NeuroLinux Agent v{VERSION}</h1>"
+                       f"<p><a href='/health'>/health</a> | <a href='/skills'>/skills</a></p>")
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8085, log_level="info")

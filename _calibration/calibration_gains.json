@@ -1,0 +1,7 @@
+{
+  "Kp_x": 0.4348,
+  "Kp_y": 0.3118,
+  "max_correction": 80,
+  "convergence_px": 6,
+  "max_iterations": 18
+}

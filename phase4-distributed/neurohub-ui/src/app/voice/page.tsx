@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { VoiceControl } from "@/components/voice/VoiceControl"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Mic, Volume2, Zap, MessageSquare } from "lucide-react"
+import { Mic, Radio, Zap, MessageSquare } from "lucide-react"
 
 export default function VoicePage() {
   const [isInsecure, setIsInsecure] = useState(false)
@@ -19,8 +19,21 @@ export default function VoicePage() {
       </div>
 
       {isInsecure && (
-        <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-4 text-amber-200/90 text-sm">
-          <strong>Microphone blocked on HTTP.</strong> Browsers require HTTPS or <code className="bg-black/20 px-1 rounded">localhost</code> for mic access. From this PC, open <code className="bg-black/20 px-1 rounded">http://localhost:3000/voice</code> (same network) or set up the Pi as a hosts entry so you can reach it via <code className="bg-black/20 px-1 rounded">neurolinux.local</code>.
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm space-y-2">
+          <p className="text-amber-300 font-semibold">⚠️ Microphone blocked on HTTP.</p>
+          <p className="text-amber-200/80">
+            Browsers require HTTPS or <code className="bg-black/20 px-1 rounded">localhost</code> for mic access.
+            Use <strong>http://localhost:3000/voice</strong> from this PC, or use{" "}
+            <strong className="text-blue-400">Mode B (Pi Mic)</strong> below — no browser mic needed.
+          </p>
+          <div className="rounded-md border border-blue-500/30 bg-blue-500/5 px-3 py-2 flex items-start gap-2 mt-1">
+            <Radio className="h-4 w-4 text-blue-400 mt-0.5 shrink-0" />
+            <div className="text-blue-200/80 text-xs">
+              <strong className="text-blue-400">Mode B — Pi Mic:</strong> NIS records directly from the C270
+              webcam mic (ALSA hw:1,0), transcribes via Whisper on Pi, then sends the command to Cosmos.
+              Click <em>Record Xs from Pi</em> in the Voice Control card below.
+            </div>
+          </div>
         </div>
       )}
 
@@ -70,10 +83,10 @@ export default function VoicePage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-sm text-muted-foreground space-y-2">
-              <p>• <strong>Wake Word Mode:</strong> Say &quot;Hey Neuro&quot; followed by your command</p>
-              <p>• <strong>Direct Mode:</strong> Disable wake word to speak commands directly</p>
-              <p>• <strong>TTS:</strong> Enable text-to-speech for audio responses</p>
-              <p>• <strong>Browser:</strong> Works best in Chrome/Edge with microphone permission</p>
+              <p>• <strong>Mode A (Browser):</strong> Requires HTTPS or localhost — Chrome/Edge</p>
+              <p>• <strong>Mode B (Pi Mic):</strong> Records from C270 webcam mic via NIS. Works on any browser over HTTP. No permission dialog.</p>
+              <p>• <strong>Wake Word:</strong> Say &quot;Hey Neuro&quot; then your command (Mode A)</p>
+              <p>• <strong>TTS:</strong> Enable for audio responses from the browser speaker</p>
             </CardContent>
           </Card>
         </div>

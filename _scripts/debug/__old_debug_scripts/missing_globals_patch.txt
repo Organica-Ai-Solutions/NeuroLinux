@@ -1,0 +1,136 @@
+
+# ── Servo state tracking (software position tracking since HID is write-only) ─
+_servo_state: dict = {i: 0.0 for i in range(1, 7)}
+_arm_lock = asyncio.Lock()
+
+
+def _update_servo_state(servo_id, angle: float):
+    try:
+        if str(servo_id).lower() == "all":
+            for i in range(1, 7):
+                _servo_state[i] = float(angle)
+        else:
+            _servo_state[int(servo_id)] = float(angle)
+    except Exception:
+        pass
+
+
+def get_servo_state() -> dict:
+    """Return current software-tracked servo positions."""
+    return {"positions": {str(k): float(v) for k, v in _servo_state.items()}}
+
+
+# ── Kinematic presets ──────────────────────────────────────────────────────────
+PRESETS: dict = {
+    "home":       {1: 0,   2: 0,   3: 0,   4: 0,   5: 0,   6: 0},
+    "ready":      {1: 120, 2: 90,  3: 90,  4: 90,  5: 90,  6: 0},
+    "reach":      {1: 120, 2: 90,  3: 130, 4: 120, 5: 90,  6: 0},
+    "reach_left": {1: 60,  2: 90,  3: 130, 4: 120, 5: 90,  6: 0},
+    "reach_right":{1: 180, 2: 90,  3: 130, 4: 120, 5: 90,  6: 0},
+    "inspect":    {1: 120, 2: 60,  3: 90,  4: 60,  5: 90,  6: 0},
+    "pick_zone":  {1: 120, 2: 60,  3: 60,  4: 90,  5: 90,  6: 120},
+    "drop_zone":  {1: 60,  2: 60,  3: 60,  4: 90,  5: 90,  6: 120},
+    "high":       {1: 120, 2: 120, 3: 150, 4: 150, 5: 90,  6: 0},
+    "rest":       {1: 120, 2: 30,  3: 30,  4: 30,  5: 90,  6: 0},
+    "wave":       {1: 120, 2: 90,  3: 90,  4: 90,  5: 90,  6: 0},
+}
+
+
+async def preset_move(name: str, speed: int = 900) -> dict:
+    """Execute a named kinematic preset."""
+    if name not in PRESETS:
+        return {"ok": False, "error": f"Unknown preset '{name}'. Available: {list(PRESETS.keys())}"}
+    angles = PRESETS[name]
+    port = get_xarm_port()
+    if not port:
+        return {"ok": False, "error": "xArm not connected"}
+    errors = []
+    try:
+        if "hidraw" in port:
+            from xarm_hid import XArmHID
+            arm = XArmHID(dev=port)
+            if not arm.connect():
+                return {"ok": False, "error": f"Cannot open {port}"}
+            try:
+                arm.move_all({int(k): float(v) for k, v in angles.items()}, speed)
+            finally:
+                arm.disconnect()
+        else:
+            for sid, ang in angles.items():
+                ok, err = xarm_do(int(sid), float(ang), speed)
+                if not ok:
+                    errors.append(err)
+                await asyncio.sleep(0.05)
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    # Update software state
+    for sid, ang in angles.items():
+        _update_servo_state(int(sid), float(ang))
+    await bus.broadcast("hardware", {"type": "xarm", "action": "preset", "preset": name, "angles": angles})
+    return {"ok": True, "preset": name, "angles": angles, "errors": errors}
+
+
+# ── Sequence recorder ──────────────────────────────────────────────────────────
+_recording: list = []
+_saved_seqs: dict = {}
+
+
+def seq_record_start():
+    global _recording
+    _recording = []
+
+
+def seq_record_keyframe(speed: int = 800, delay: float = 0.5) -> bool:
+    if _recording is None:
+        return False
+    frame = {"angles": {str(k): float(v) for k, v in _servo_state.items()},
+             "speed": speed, "delay": delay}
+    _recording.append(frame)
+    return True
+
+
+def seq_record_stop(name: str = None) -> list:
+    global _recording, _saved_seqs
+    seq = list(_recording)
+    _recording = []
+    if name:
+        _saved_seqs[name] = seq
+    return seq
+
+
+async def seq_play(name_or_steps, speed=None) -> dict:
+    if isinstance(name_or_steps, str):
+        steps = _saved_seqs.get(name_or_steps, [])
+        name = name_or_steps
+    else:
+        steps = name_or_steps or []
+        name = "custom"
+    if not steps:
+        return {"ok": False, "error": f"No steps for '{name}'"}
+    port = get_xarm_port()
+    if not port:
+        return {"ok": False, "error": "xArm not connected"}
+    played = 0
+    for frame in steps:
+        angles = frame.get("angles", {})
+        spd = int(speed or frame.get("speed", 800))
+        delay = float(frame.get("delay", 0.5))
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                if arm.connect():
+                    arm.move_all({int(k): float(v) for k, v in angles.items()}, spd)
+                    arm.disconnect()
+            else:
+                for sid, ang in angles.items():
+                    xarm_do(int(sid), float(ang), spd)
+            for k, v in angles.items():
+                _update_servo_state(k, float(v))
+            played += 1
+        except Exception as e:
+            log.warning("seq_play step error: %s", e)
+        await asyncio.sleep(delay)
+    return {"ok": True, "name": name, "steps_played": played, "total_steps": len(steps)}
+
+

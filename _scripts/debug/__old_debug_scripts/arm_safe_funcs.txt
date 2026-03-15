@@ -1,0 +1,61 @@
+
+# ── Thread-safe arm move helpers (open→move→close under lock) ─────────────────
+async def arm_move_safe(servo_id, angle: float, speed: int = 800) -> bool:
+    """Move a single servo safely. Opens HID, moves, closes under asyncio lock."""
+    async with _arm_lock:
+        port = get_xarm_port()
+        if not port:
+            return False
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                if not arm.connect():
+                    return False
+                try:
+                    if str(servo_id).lower() == "all":
+                        arm.move_all({i+1: float(angle) for i in range(6)}, speed)
+                    else:
+                        arm.move(int(servo_id), float(angle), speed)
+                    _update_servo_state(servo_id, float(angle))
+                    return True
+                finally:
+                    arm.disconnect()
+            else:
+                ok, _ = xarm_do(servo_id, angle, speed)
+                return ok
+        except Exception as e:
+            log.error("arm_move_safe error: %s", e)
+            return False
+
+
+async def arm_move_all_safe(angles: dict, speed: int = 800) -> bool:
+    """Move multiple servos safely under asyncio lock."""
+    async with _arm_lock:
+        port = get_xarm_port()
+        if not port:
+            return False
+        try:
+            if "hidraw" in port:
+                from xarm_hid import XArmHID
+                arm = XArmHID(dev=port)
+                if not arm.connect():
+                    return False
+                try:
+                    arm.move_all({int(k): float(v) for k, v in angles.items()}, speed)
+                    for k, v in angles.items():
+                        _update_servo_state(k, float(v))
+                    return True
+                finally:
+                    arm.disconnect()
+            else:
+                for sid, ang in angles.items():
+                    xarm_do(int(sid), ang, speed)
+                for k, v in angles.items():
+                    _update_servo_state(k, float(v))
+                return True
+        except Exception as e:
+            log.error("arm_move_all_safe error: %s", e)
+            return False
+
+

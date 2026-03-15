@@ -1,0 +1,108 @@
+{
+  "home": {
+    "cx": 362,
+    "cy": 274,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/home",
+    "raw": "I can see the robot gripper at [362, 274] and I need to execute the next action. I am currently in the 'home' position, and I must move to the target location to interact with the workspace. The task requires me to look at the robot workspace image, so I will move my gripper to the specified coordin"
+  },
+  "ready": {
+    "cx": 392,
+    "cy": 279,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/ready",
+    "raw": "I see the blue robot arm with its gripper tip positioned at [392, 279], and I need to make sure I can reach it. The workspace has a wooden table with a green couch in the background, and the camera view is from my perspective. I notice a blue lighter on the table, which is the target object for my t"
+  },
+  "inspect": {
+    "cx": 384,
+    "cy": 287,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/inspect",
+    "raw": "I see the gripper tip at [384, 287], and it is currently in the 'inspect' position. The task requires me to locate the gripper tip and fill in the values. I notice that the workspace has a wooden table with a blue robot base, a yellow cylinder, a blue lighter, and a green lighter. The robot arm is p"
+  },
+  "pick_table": {
+    "cx": 236,
+    "cy": 373,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/pick_table",
+    "raw": "I am moving the gripper to the right and upward, aiming to approach the yellow object. I am aligning the gripper with the yellow object to perform a pick operation. The yellow object is located at [236, 373], and I am currently at [436, 125]. I am adjusting my position to ensure precise alignment fo"
+  },
+  "reach_forward": {
+    "cx": 487,
+    "cy": 173,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/reach_forward",
+    "raw": "I see that my gripper is currently at [487, 173] and I need to execute the action \"move forward\" The workspace has a blue robot base at [461, 785], a yellow object at [247, 792], a green object at [729, 914], and a black cable at [632, 800]. I am in the \"reach_forward\" position, so I should move the"
+  },
+  "reach_left": {
+    "cx": 390,
+    "cy": 483,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/reach_left",
+    "raw": "I am moving the robot gripper to [390, 483] to align with the yellow cylindrical object at [244, 774] for grasping. The blue base at [386, 777] provides the workspace foundation, and the green cylindrical object at [574, 796] is nearby but not the target. I am executing a precise approach to pick up"
+  },
+  "reach_right": {
+    "cx": 122,
+    "cy": 595,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/reach_right",
+    "raw": "I am currently in the 'reach_right' position, and my gripper is located at [122, 595]. I need to move the gripper to the target at [102, 349] to complete the task. The path from my current position to the target involves moving through the open space at [152, 366] and the clear area at [206, 530]. I"
+  },
+  "place_bin": {
+    "cx": 144,
+    "cy": 460,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/place_bin",
+    "raw": "I see the blue robot arm with its gripper tip in the place_bin position, and I need to locate it within the image. The workspace includes a wooden table, a black cable, and two batteries\u2014one yellow and one green. The yellow battery is on the left, the green one on the right, and the black cable stre",
+    "note": "clamped from raw [144,806] - gripper at table edge"
+  },
+  "park": {
+    "cx": 246,
+    "cy": 466,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/park",
+    "raw": "I can see the robot gripper at [246, 466] positioned near the blue base, with a yellow cylindrical object nearby. I need to move the gripper to grasp the yellow cylinder, which is located at [237, 779]. I will approach the object from the current position, align the gripper, and then close it to sec"
+  },
+  "grip_open": {
+    "cx": 435,
+    "cy": 617,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/gripper/open",
+    "raw": "I see the gripper tip at [435, 617], and it is currently in the 'grip_open' position. I need to make sure I have a clear path to the target object, which is the yellow battery at [245, 787]. Since the gripper is open, my next step should be to close it around the battery to pick it up. The workspace"
+  },
+  "grip_close": {
+    "cx": 277,
+    "cy": 470,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/gripper/close",
+    "raw": "I see the gripper tip at [277, 554], which is the point of contact for the xarm robot arm. I am currently in the grip_close position, so I need to maintain this closed configuration to ensure a secure grasp. The task requires me to identify the gripper tip, and I have confirmed its location within t",
+    "note": "clamped from raw [277,554] - gripper at table level"
+  },
+  "wave_up": {
+    "cx": 397,
+    "cy": 627,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/wave_up",
+    "raw": "I am currently in the 'wave_up' position, with my gripper tip at [397, 627]. I see that the workspace contains a blue base at [402, 773], a yellow cylinder at [242, 778], a green cylinder at [573, 796], and a black cable at [562, 717]. I need to be cautious of the black cable and the green cylinder,"
+  },
+  "wave_side": {
+    "cx": 425,
+    "cy": 642,
+    "zone": "?/?/?",
+    "safe": "?",
+    "endpoint": "/arm/named/wave_side",
+    "raw": "I am moving the gripper to [425, 642] to grasp the yellow battery at [240, 786]. I see that the yellow battery is the target object, and I need to pick it up to complete the task. My current position is in the wave_side configuration, and I must align the gripper precisely with the battery to ensure"
+  }
+}

@@ -1,0 +1,58 @@
+    # ── Kinematic presets via natural language ───────────────────────────────
+    preset_map = {
+        "ready": ["ready", "ready position", "stand by"],
+        "reach": ["reach", "extend arm", "reach forward", "stretch"],
+        "reach_left": ["reach left", "left reach", "turn left and reach"],
+        "reach_right": ["reach right", "right reach", "turn right and reach"],
+        "inspect": ["inspect", "look down", "look at", "examine"],
+        "pick_zone": ["pick zone", "pick position", "go to pick", "above pick"],
+        "drop_zone": ["drop zone", "drop position", "go to drop", "release zone"],
+        "high": ["high", "raise high", "full height", "maximum height"],
+        "rest": ["rest", "rest position", "relax", "fold"],
+        "wave": ["wave", "hello arm", "say hi"],
+    }
+    for preset_name, phrases in preset_map.items():
+        if any(ph in ml for ph in phrases):
+            result = await preset_move(preset_name, speed=int(ctx.get("speed", 900)))
+            if result["ok"]:
+                await bus.broadcast("hardware", {"type": "xarm", "action": "preset",
+                                                  "preset": preset_name, "angles": result.get("angles", {})})
+                return {"response": f"xArm moved to '{preset_name}' position.",
+                        "action": f"preset_{preset_name}", "ok": True,
+                        "angles": result.get("angles", {}), "skill": "xarm-control"}
+            return {"response": f"Preset '{preset_name}' failed: {result.get('error')}",
+                    "action": "preset_error", "ok": False}
+
+    # ── Sequence recording via natural language ──────────────────────────────
+    if any(x in ml for x in ["record start", "start recording", "begin recording"]):
+        seq_record_start()
+        return {"response": "Recording started. Say 'save keyframe' to capture current position.",
+                "action": "seq_record_start", "ok": True, "skill": "xarm-control"}
+
+    if any(x in ml for x in ["save keyframe", "keyframe", "capture position", "mark position"]):
+        ok = seq_record_keyframe(speed=int(ctx.get("speed", 800)))
+        n = len(_recording) if _recording else 0
+        return {"response": f"Keyframe {n} saved." if ok else "Not recording — say 'record start' first.",
+                "action": "seq_keyframe", "ok": ok, "keyframes": n, "skill": "xarm-control"}
+
+    for stop_phrase in ["stop recording", "save sequence", "save recording"]:
+        if stop_phrase in ml:
+            words = ml.replace(stop_phrase, "").strip().split()
+            seq_name = "_".join(words[:3]) if words else f"seq_{int(time.time())}"
+            seq = seq_record_stop(seq_name)
+            return {"response": f"Sequence '{seq_name}' saved with {len(seq)} keyframes.",
+                    "action": "seq_record_stop", "ok": True, "name": seq_name,
+                    "keyframes": len(seq), "skill": "xarm-control"}
+
+    for play_phrase in ["play sequence", "play recording", "run sequence", "execute sequence"]:
+        if play_phrase in ml:
+            words = ml.replace(play_phrase, "").strip().split()
+            seq_name = "_".join(words[:3]) if words else ""
+            if seq_name and seq_name in _saved_seqs:
+                result = await seq_play(seq_name)
+                return {"response": f"Playing '{seq_name}': {result.get('steps_played',0)} steps.",
+                        "action": "seq_play", **result, "skill": "xarm-control"}
+            available = list(_saved_seqs.keys())
+            return {"response": f"Sequence '{seq_name}' not found. Available: {available or 'none'}",
+                    "action": "seq_play", "ok": False}
+

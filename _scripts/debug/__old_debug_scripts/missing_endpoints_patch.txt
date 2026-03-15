@@ -1,0 +1,101 @@
+
+# ── Agent chat HTTP endpoint ───────────────────────────────────────────────────
+@app.post("/agent/chat")
+async def agent_chat(request: Request):
+    """Main chat endpoint — routes to NIS Protocol, xArm control, or offline LLM."""
+    body = await request.json()
+    message = body.get("message", "").strip()
+    session_id = body.get("session", "main")
+    context = body.get("context", {})
+    offline = body.get("offline", False)
+    if not message:
+        raise HTTPException(status_code=400, detail="message required")
+    session_mgr.append(session_id, "user", message)
+    result = await handle_chat(message, session_id, context, offline)
+    resp_text = result.get("response", "")
+    session_mgr.append(session_id, "assistant", resp_text, meta=result.get("action"))
+    await bus.broadcast("agent", {"role": "assistant", "content": resp_text,
+                                   "action": result.get("action"), "session": session_id,
+                                   "source": result.get("skill", result.get("source"))})
+    if result.get("angles"):
+        await bus.broadcast("hardware", {"type": "xarm", "action": "move",
+                                          "angles": result["angles"]})
+    return JSONResponse(result)
+
+
+# ── Camera endpoints ───────────────────────────────────────────────────────────
+@app.get("/camera/info")
+async def camera_info_ep():
+    """Return camera availability and type."""
+    return get_camera_info()
+
+
+@app.get("/camera/stream")
+async def camera_stream_ep():
+    """MJPEG live stream from Pi Camera 3 via neurolinux-camera service."""
+    from fastapi.responses import StreamingResponse
+    def gen():
+        for frame in mjpeg_generator(fps=10):
+            yield frame
+    return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+@app.get("/camera/snapshot")
+async def camera_snapshot_ep():
+    """Return a JPEG snapshot from the camera."""
+    jpeg = capture_jpeg(quality=80)
+    if not jpeg:
+        raise HTTPException(status_code=503, detail="Camera unavailable")
+    from fastapi.responses import Response
+    return Response(content=jpeg, media_type="image/jpeg")
+
+
+@app.get("/camera/snapshot.json")
+async def camera_snapshot_json_ep():
+    """Return a camera snapshot as base64 JSON."""
+    b64 = capture_b64(quality=80)
+    ts = datetime.utcnow().isoformat()
+    if not b64:
+        return {"ok": False, "error": "Camera unavailable", "ts": ts}
+    await bus.broadcast("camera_frame", {"image_base64": b64, "ts": ts})
+    return {"ok": True, "image_base64": b64, "ts": ts}
+
+
+# ── Session history endpoint ───────────────────────────────────────────────────
+@app.get("/session/{session_id}/history")
+async def session_history(session_id: str):
+    """Return message history for a session."""
+    try:
+        history = session_mgr.history(session_id, limit=100)
+        return {"session_id": session_id, "messages": history, "count": len(history)}
+    except Exception as e:
+        return {"session_id": session_id, "messages": [], "error": str(e)}
+
+
+# ── Skill invoke endpoint ──────────────────────────────────────────────────────
+@app.post("/skill/invoke")
+async def skill_invoke(request: Request):
+    """Invoke a skill command directly."""
+    body = await request.json()
+    skill_name = body.get("skill", "")
+    command = body.get("command", "")
+    params = body.get("params", {})
+    if not skill_name or not command:
+        raise HTTPException(status_code=400, detail="skill and command required")
+    skill = skills.get(skill_name)
+    if not skill:
+        raise HTTPException(status_code=404, detail=f"Skill '{skill_name}' not found")
+    # Route skill command through handle_chat for unified routing
+    result = await handle_chat(command, session_id="skill_invoke", context=params)
+    await bus.broadcast("system", {"type": "skill_invoked", "skill": skill_name,
+                                    "command": command, "action": result.get("action")})
+    return {"ok": True, "skill": skill_name, "command": command, "result": result}
+
+
+@app.post("/skills/reload")
+async def skills_reload():
+    """Reload all skills from disk."""
+    skills.load()
+    return {"ok": True, "skills": [s["name"] for s in skills.get_all()]}
+
+

@@ -214,16 +214,17 @@ export default function MusicReactiveDance({ nisUrl }: Props) {
 
   useEffect(() => () => { stopListening() }, [stopListening])
 
-  // ── Pi mic demo mode (no browser mic) ───────────────────────────────────────
+  // ── Pi mic demo mode (server-side Cosmos-driven demo, no browser mic) ────────
   const startPiMicDemo = useCallback(async (genre: "reggaeton"|"cumbia"|"bachata"|"salsa") => {
-    const bpmMap = { reggaeton: 88, cumbia: 130, bachata: 125, salsa: 170 }
+    const bpmMap    = { reggaeton: 88, cumbia: 130, bachata: 125, salsa: 170 }
+    const energyMap = { reggaeton: 0.18, cumbia: 0.14, bachata: 0.12, salsa: 0.22 }
     setDemoRunning(true)
     setDemoStatus(null)
     try {
-      await fetch(`${nisUrl}/cosmos-dance/start`, {
+      await fetch(`${nisUrl}/cosmos-dance/demo`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ moves: 32 }),
+        body: JSON.stringify({ bpm: bpmMap[genre], energy: energyMap[genre], moves: 32 }),
       })
       const poll = setInterval(async () => {
         try {
@@ -236,7 +237,6 @@ export default function MusicReactiveDance({ nisUrl }: Props) {
         } catch { clearInterval(poll); setDemoRunning(false) }
       }, 600)
     } catch { setDemoRunning(false) }
-    void bpmMap[genre]
   }, [nisUrl])
 
   const startFixedDemo = useCallback(async (genre: "reggaeton"|"cumbia"|"bachata"|"salsa") => {
