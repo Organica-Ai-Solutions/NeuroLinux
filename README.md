@@ -1,6 +1,6 @@
 # NeuroLinux
 
-> **An Agentic AI Operating Layer for Linux-Based Edge Systems** — A neuro-inspired, AI-native control plane built on NIS Protocol v4.0 for edge robotics, cognitive computing, and autonomous AI systems.
+> **An Agentic AI Operating Layer for Linux-Based Edge Systems** — A neuro-inspired, AI-native control plane built on NIS Protocol v4.0 for edge robotics, advanced edge AI computing, and autonomous AI systems.
 
 [![Version](https://img.shields.io/badge/version-0.5.3--alpha-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
 [![NIS Protocol](https://img.shields.io/badge/NIS%20Protocol-v4.1-green.svg)](https://github.com/Organica-Ai-Solutions/NIS_Protocol)
@@ -17,7 +17,7 @@ NeuroLinux turns Linux-based edge devices into **AI-operable systems**, where co
 | Capability | Description |
 |------------|-------------|
 | **Agentic Control Plane** | Natural language → system action with accountability |
-| **Cognitive Supervisor** | AI-native init system that understands *why* things happen |
+| **System Supervisor** | AI-native init system that understands *why* things happen |
 | **Multi-Agent Runtime** | 5 specialized agents with bounded domains |
 | **Hardware Abstraction** | Unified interface to CAN bus, cameras, sensors |
 | **Intent → Action Bridge** | Operator expresses intent, system executes safely |
@@ -44,7 +44,7 @@ NeuroLinux turns Linux-based edge devices into **AI-operable systems**, where co
 - 📷 **Camera Integration** - Pi Camera 3 with vision AI
 - 🔄 **Autonomous Tasks** - Background AI operations
 - 📦 **OTA Updates** - Over-the-air update system
-- 🧬 **Cognitive AI Service** - 9 advanced capabilities (consciousness, physics, simulation, etc.)
+- 🧬 **Advanced AI Service** - 9 advanced capabilities (physics validation, path planning, simulation, etc.)
 - 🔐 **Hybrid Key Management** - Local + cloud LLM API key management
 - 🌐 **Mesh Networking** - UDP multicast peer discovery and leader election
 - 🚁 **Deployment Profiles** - Drone, Automotive, Smart City, Droid configurations
@@ -126,7 +126,7 @@ npm install && npm run dev
 | `neurolinux-core` | 8080 | Core API + AgenticOS |
 | `nis-protocol` | 8000 | NIS Protocol (Docker) |
 | `neurolinux-autonomous` | - | Background AI tasks |
-| `cognitive-service` | 8007 | Cognitive AI (consciousness, physics, etc.) |
+| `cognitive-service` | 8007 | Advanced AI (physics validation, sensor fusion, etc.) |
 | `neurostore` | 8006 | Package management |
 | `federation` | 8002 | Device discovery & mesh |
 
@@ -208,7 +208,7 @@ NeuroLinux/
 │       └── board/neurolinux/
 │           └── overlay/opt/neurolinux/
 │               ├── neurolinux_core.py
-│               ├── cognitive_service.py   # 9 AI capabilities
+│               ├── advanced_service.py   # 9 AI capabilities
 │               ├── key_manager.py         # Hybrid key management
 │               └── neurostore_service.py
 ├── deployments/
@@ -262,7 +262,7 @@ ssh pi@neurolinux.local "sudo systemctl restart neurohub-ui"
 | Phase | Feature | Status |
 |-------|---------|--------|
 | ✅ v0.5 | Core agentic control, dashboard, 5 agents | Complete |
-| ✅ v0.5.2 | Cognitive AI Service (9 capabilities) | Complete |
+| ✅ v0.5.2 | Advanced AI Service (9 capabilities) | Complete |
 | ✅ v0.5.3 | Hybrid LLM key management, deployment profiles | Complete |
 | 🔄 v0.6 | Permissioned cognition ("agent may observe but not act") | In Progress |
 | 📋 v0.7 | Explainability hooks (every action has a trace) | Planned |

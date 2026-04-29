@@ -8721,18 +8721,22 @@ async def run_tool(request: dict):
             logger.warning("Runner container not available, executing locally")
             
             if tool_type == "run_shell":
-                import subprocess
-                cmd = args.get("cmd", "")
+                import subprocess, shlex
+                cmd = args.get("cmd", "").strip()
                 if not cmd:
                     return {"error": "Command required"}
-                
-                # Basic security check
-                allowed_prefixes = ['ls', 'pwd', 'echo', 'cat', 'grep', 'find', 'head', 'tail', 'wc']
-                if not any(cmd.strip().startswith(prefix) for prefix in allowed_prefixes):
-                    return {"error": f"Command '{cmd}' not allowed"}
-                
+
+                # Strict allowlist — no shell=True, no chaining
+                _ALLOWED = {'ls', 'pwd', 'echo', 'cat', 'grep', 'find', 'head', 'tail', 'wc'}
                 try:
-                    result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
+                    parts = shlex.split(cmd)
+                except ValueError as e:
+                    return {"error": f"Invalid command syntax: {e}"}
+                if not parts or parts[0] not in _ALLOWED:
+                    return {"error": f"Command '{parts[0] if parts else cmd}' not allowed"}
+
+                try:
+                    result = subprocess.run(parts, shell=False, capture_output=True, text=True, timeout=30)
                     return {
                         "success": result.returncode == 0,
                         "stdout": result.stdout,
@@ -8743,14 +8747,23 @@ async def run_tool(request: dict):
                     return {"error": "Command timeout"}
                 except Exception as e:
                     return {"error": str(e)}
-            
+
             elif tool_type == "run_python":
-                filepath = args.get("filepath", "")
+                import subprocess, os as _os
+                filepath = args.get("filepath", "").strip()
                 if not filepath:
                     return {"error": "Filepath required"}
-                
+
+                # Restrict execution to allowed directory
+                _ALLOWED_DIR = _os.path.abspath("/opt/nis-protocol/scripts")
+                abs_path = _os.path.abspath(filepath)
+                if not abs_path.startswith(_ALLOWED_DIR + _os.sep):
+                    return {"error": "Script path not in allowed directory"}
+                if not _os.path.isfile(abs_path):
+                    return {"error": "Script not found"}
+
                 try:
-                    result = subprocess.run(["python", filepath], capture_output=True, text=True, timeout=60)
+                    result = subprocess.run(["python3", abs_path], shell=False, capture_output=True, text=True, timeout=60)
                     return {
                         "success": result.returncode == 0,
                         "stdout": result.stdout,

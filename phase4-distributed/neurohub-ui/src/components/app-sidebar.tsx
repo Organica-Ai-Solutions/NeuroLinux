@@ -40,7 +40,8 @@ import {
   Book,
   FlaskConical,
   MonitorSpeaker,
-  Target
+  Target,
+  TrendingUp
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -48,6 +49,7 @@ import { Badge } from "@/components/ui/badge"
 
 const mainNavItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
+  { title: "Trading Systems", url: "/trading", icon: TrendingUp, badge: "NEW" },
   { title: "Cosmos Cookoff", url: "/cosmos", icon: FlaskConical, badge: "H100" },
   { title: "Autonomy Engine", url: "/autonomy", icon: Target, badge: "NEW" },
   { title: "xArm Control", url: "/arm", icon: Bot, badge: "LIVE" },

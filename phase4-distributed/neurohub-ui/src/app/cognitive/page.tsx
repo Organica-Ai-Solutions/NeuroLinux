@@ -39,7 +39,7 @@ const getNisBase = () => {
   return 'http://localhost:8000'
 }
 
-interface ConsciousnessState {
+interface SystemState {
   level: string
   overall_score: number
   components: Record<string, number>
@@ -97,13 +97,13 @@ interface EthicsAnalysis {
 
 export default function CognitivePage() {
   const [serviceStatus, setServiceStatus] = useState<'online' | 'offline' | 'loading'>('loading')
-  const [consciousness, setConsciousness] = useState<ConsciousnessState | null>(null)
+  const [System Pipeline, setSystem Pipeline] = useState<SystemState | null>(null)
   const [physics, setPhysics] = useState<PhysicsValidation | null>(null)
   const [simulation, setSimulation] = useState<SimulationResult | null>(null)
   const [safety, setSafety] = useState<SafetyAssessment | null>(null)
   const [ethics, setEthics] = useState<EthicsAnalysis | null>(null)
   const [loading, setLoading] = useState<Record<string, boolean>>({})
-  const [activeTab, setActiveTab] = useState("consciousness")
+  const [activeTab, setActiveTab] = useState("System Pipeline")
 
   const COGNITIVE_BASE = getCognitiveBase()
   const NIS_BASE = getNisBase()
@@ -145,8 +145,8 @@ export default function CognitivePage() {
     })
   }
 
-  const evaluateConsciousness = useCallback(async () => {
-    setLoading(prev => ({ ...prev, consciousness: true }))
+  const evaluateSystem Pipeline = useCallback(async () => {
+    setLoading(prev => ({ ...prev, System Pipeline: true }))
     try {
       const context = {
         knows_own_state: 0.7,
@@ -168,13 +168,13 @@ export default function CognitivePage() {
         applies_principles: 0.7,
         weighs_values: 0.65
       }
-      const resp = await cogFetch('/consciousness/evaluate', context)
+      const resp = await cogFetch('/System Pipeline/evaluate', context)
       const data = await resp.json()
-      setConsciousness(data)
+      setSystem Pipeline(data)
     } catch (e) {
-      console.error('Failed to evaluate consciousness:', e)
+      console.error('Failed to evaluate System Pipeline:', e)
     } finally {
-      setLoading(prev => ({ ...prev, consciousness: false }))
+      setLoading(prev => ({ ...prev, System Pipeline: false }))
     }
   }, [COGNITIVE_BASE, NIS_BASE])
 
@@ -259,7 +259,7 @@ export default function CognitivePage() {
         equality: 0.75,
         rights_protected: 0.85
       }
-      const resp = await cogFetch('/consciousness/ethics', decision)
+      const resp = await cogFetch('/System Pipeline/ethics', decision)
       const data = await resp.json()
       setEthics(data)
     } catch (e) {
@@ -333,9 +333,9 @@ export default function CognitivePage() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="grid w-full grid-cols-5">
-          <TabsTrigger value="consciousness" className="flex items-center gap-2">
+          <TabsTrigger value="System Pipeline" className="flex items-center gap-2">
             <Brain className="h-4 w-4" />
-            Consciousness
+            System Pipeline
           </TabsTrigger>
           <TabsTrigger value="ethics" className="flex items-center gap-2">
             <Scale className="h-4 w-4" />
@@ -355,27 +355,27 @@ export default function CognitivePage() {
           </TabsTrigger>
         </TabsList>
 
-        {/* Consciousness Tab */}
-        <TabsContent value="consciousness" className="space-y-4">
+        {/* System Pipeline Tab */}
+        <TabsContent value="System Pipeline" className="space-y-4">
           <div className="flex justify-between items-center">
             <div>
-              <h3 className="text-lg font-semibold">Consciousness Evaluation</h3>
+              <h3 className="text-lg font-semibold">System Pipeline Evaluation</h3>
               <p className="text-sm text-muted-foreground">5 levels • 7 bias types • 5 ethical frameworks</p>
             </div>
-            <Button onClick={evaluateConsciousness} disabled={loading.consciousness || serviceStatus !== 'online'}>
-              {loading.consciousness ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Play className="h-4 w-4 mr-2" />}
+            <Button onClick={evaluateSystem Pipeline} disabled={loading.System Pipeline || serviceStatus !== 'online'}>
+              {loading.System Pipeline ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Play className="h-4 w-4 mr-2" />}
               Evaluate
             </Button>
           </div>
 
-          {consciousness && (
+          {System Pipeline && (
             <div className="grid gap-4 md:grid-cols-2">
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center justify-between">
-                    <span>Consciousness Level</span>
-                    <Badge className={getLevelColor(consciousness.level)}>
-                      {consciousness.level.toUpperCase().replace('_', ' ')}
+                    <span>System Pipeline Level</span>
+                    <Badge className={getLevelColor(System Pipeline.level)}>
+                      {System Pipeline.level.toUpperCase().replace('_', ' ')}
                     </Badge>
                   </CardTitle>
                 </CardHeader>
@@ -383,14 +383,14 @@ export default function CognitivePage() {
                   <div>
                     <div className="flex justify-between text-sm mb-1">
                       <span>Overall Score</span>
-                      <span>{(consciousness.overall_score * 100).toFixed(1)}%</span>
+                      <span>{(System Pipeline.overall_score * 100).toFixed(1)}%</span>
                     </div>
-                    <Progress value={consciousness.overall_score * 100} className="h-3" />
+                    <Progress value={System Pipeline.overall_score * 100} className="h-3" />
                   </div>
                   <Separator />
                   <div className="space-y-2">
                     <p className="text-sm font-medium">Components</p>
-                    {Object.entries(consciousness.components).map(([key, value]) => (
+                    {Object.entries(System Pipeline.components).map(([key, value]) => (
                       <div key={key} className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground w-32 truncate">{key.replace('_', ' ')}</span>
                         <Progress value={value * 100} className="h-2 flex-1" />
@@ -411,21 +411,21 @@ export default function CognitivePage() {
                 <CardContent className="space-y-4">
                   <div className="flex items-center justify-between">
                     <span className="text-sm">Bias Resistance</span>
-                    <Badge variant={consciousness.bias_resistance > 0.7 ? "default" : "destructive"}>
-                      {(consciousness.bias_resistance * 100).toFixed(0)}%
+                    <Badge variant={System Pipeline.bias_resistance > 0.7 ? "default" : "destructive"}>
+                      {(System Pipeline.bias_resistance * 100).toFixed(0)}%
                     </Badge>
                   </div>
                   <Separator />
                   <div>
                     <p className="text-sm font-medium mb-2">Detected Biases</p>
-                    {consciousness.detected_biases.length === 0 ? (
+                    {System Pipeline.detected_biases.length === 0 ? (
                       <div className="flex items-center gap-2 text-green-500">
                         <CheckCircle2 className="h-4 w-4" />
                         <span className="text-sm">No biases detected</span>
                       </div>
                     ) : (
                       <div className="flex flex-wrap gap-2">
-                        {consciousness.detected_biases.map(bias => (
+                        {System Pipeline.detected_biases.map(bias => (
                           <Badge key={bias} variant="destructive">{bias}</Badge>
                         ))}
                       </div>
@@ -434,18 +434,18 @@ export default function CognitivePage() {
                   <Separator />
                   <div className="flex items-center justify-between">
                     <span className="text-sm">Active Framework</span>
-                    <Badge variant="outline">{consciousness.active_framework}</Badge>
+                    <Badge variant="outline">{System Pipeline.active_framework}</Badge>
                   </div>
                 </CardContent>
               </Card>
             </div>
           )}
 
-          {!consciousness && !loading.consciousness && (
+          {!System Pipeline && !loading.System Pipeline && (
             <Card className="border-dashed">
               <CardContent className="pt-6 text-center text-muted-foreground">
                 <Brain className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>Click &quot;Evaluate&quot; to analyze consciousness state</p>
+                <p>Click &quot;Evaluate&quot; to analyze System Pipeline state</p>
               </CardContent>
             </Card>
           )}
@@ -827,9 +827,9 @@ export default function CognitivePage() {
         </CardHeader>
         <CardContent>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={evaluateConsciousness} disabled={serviceStatus !== 'online'}>
+            <Button variant="outline" size="sm" onClick={evaluateSystem Pipeline} disabled={serviceStatus !== 'online'}>
               <Brain className="h-4 w-4 mr-2" />
-              Consciousness
+              System Pipeline
             </Button>
             <Button variant="outline" size="sm" onClick={analyzeEthics} disabled={serviceStatus !== 'online'}>
               <Scale className="h-4 w-4 mr-2" />
