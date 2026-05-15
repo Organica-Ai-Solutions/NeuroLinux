@@ -126,7 +126,7 @@ Otherwise the local Ollama path runs everything on-Pi at lower fidelity.
    ssh neurolinux@neurolinux.local
    # password: neurolinux
    ```
-6. **Open the dashboard:** `http://neurolinux.local:8080`
+6. **Open the dashboard:** `http://neurolinux.local:3000` (the bundled Next.js dashboard)
 
 See `docs/FLASH_AND_TEST_GUIDE.md` for the deeper flash-and-verify checklist.
 

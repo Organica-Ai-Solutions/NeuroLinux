@@ -38,7 +38,7 @@ NeuroLinux turns Linux-based edge devices into **AI-operable systems**, where co
 
 - 🧠 **Agentic AI Control** - Natural language system commands ("restart docker", "show cpu usage")
 - 🤖 **5 AI Agents** - CAN Bus, Camera, Robotics, Vision, Data Collector
-- 📊 **Real-time Dashboard** - NeuroHub web UI on port 3000
+- 📊 **Real-time Dashboard** - NeuroHub web UI on port 8080 (bundled with image) or 3000 (dev mode)
 - 🔧 **Terminal Panel** - Native curses UI with AI chat
 - 🚗 **CAN Bus Support** - Arduino MCP2515 integration
 - 📷 **Camera Integration** - Pi Camera 3 with vision AI
@@ -64,10 +64,12 @@ NeuroLinux turns Linux-based edge devices into **AI-operable systems**, where co
 ssh neurolinux@neurolinux.local   # password: neurolinux
 
 # 4. Access the dashboard
-open http://neurolinux.local:8080
+open http://neurolinux.local:3000
 
-# 5. Try the AI terminal
-curl -X POST 'http://neurolinux.local:8080/v4/nis/chat?message=system%20status'
+# 5. Try the AI terminal (NIS Protocol on port 8000)
+curl -X POST 'http://neurolinux.local:8000/chat' \
+  -H "Content-Type: application/json" \
+  -d '{"message":"system status"}'
 ```
 
 ### For Development
@@ -88,15 +90,17 @@ npm install && npm run dev
 ┌─────────────────────────────────────────────────────────────┐
 │                    NeuroLinux Stack                         │
 ├─────────────────────────────────────────────────────────────┤
-│  NeuroHub UI (React/Next.js)          Port 3000            │
-│  NeuroLinux Core (FastAPI)            Port 8080            │
-│  NIS Protocol v4.0 (Docker)           Port 8000            │
+│  NeuroHub UI (Next.js)                Port 3000            │
+│  Pi Agent (xArm/camera/system API)    Port 8085            │
+│  NIS Protocol v4.1                    Port 8000            │
+│  Cosmos Agent                         Port 8009            │
+│  Legacy Core API                      Port 8080            │
 ├─────────────────────────────────────────────────────────────┤
-│  Agents: CAN Bus | Camera | Robotics | Vision | Collector  │
+│  Agents: Cosmos | Camera | xArm | Vision | Voice | Cookoff │
 ├─────────────────────────────────────────────────────────────┤
-│  Infrastructure: Redis | Kafka | Docker                    │
+│  Infrastructure: Redis | Kafka | Docker | Ollama (local)   │
 ├─────────────────────────────────────────────────────────────┤
-│  Hardware: Raspberry Pi 5 | Arduino CAN | Pi Camera 3      │
+│  Hardware: Raspberry Pi 5 | Hiwonder xArm 1S | USB Camera  │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -125,11 +129,13 @@ npm install && npm run dev
 
 | Service | Port | Description |
 |---------|------|-------------|
-| `neurohub-ui` | 3000 | Web dashboard |
-| `neurolinux-core` | 8080 | Core API + AgenticOS |
-| `nis-protocol` | 8000 | NIS Protocol (Docker) |
-| `neurolinux-autonomous` | - | Background AI tasks |
-| `cognitive-service` | 8007 | Advanced AI (physics validation, sensor fusion, etc.) |
+| `neurohub-ui` | 3000 | Next.js dashboard (bundled on the Pi image, also `npm run dev` locally) |
+| `neurolinux-core` | 8080 | Legacy core API (older entrypoint) |
+| `nis-protocol-pi` | 8000 | NIS Protocol (Anthropic-backed chat, agents) |
+| `pi-agent` | 8085 | xArm, camera, system endpoints (on Pi or simulator) |
+| `cosmos-agent` | 8009 | Reasoning router (H100 → NIS → Ollama → sim) |
+| `nis-protocol` | 8000 | NIS Protocol v4.1 |
+| `advanced-service` | 8007 | Physics validation, sensor fusion |
 | `neurostore` | 8006 | Package management |
 | `federation` | 8002 | Device discovery & mesh |
 
@@ -248,32 +254,34 @@ python3 /opt/neurolinux/neurolinux_core.py
 # Build and sync UI
 cd phase4-distributed/neurohub-ui
 npm run build
-rsync -avz .next pi@neurolinux.local:~/neurohub-ui/
-ssh pi@neurolinux.local "sudo systemctl restart neurohub-ui"
+rsync -avz .next neurolinux@neurolinux.local:~/neurohub-ui/
+ssh neurolinux@neurolinux.local "sudo systemctl restart neurohub-ui"
 ```
 
 ## 📚 Documentation
 
-- [QUICKSTART.md](QUICKSTART.md) - Quick start guide
-- [docs/API.md](docs/API.md) - API reference with safety levels
-- [docs/architecture.md](docs/architecture.md) - System architecture
-- [docs/SAFETY.md](docs/SAFETY.md) - Security, threat model, OTA safety
-- [docs/HARDWARE.md](docs/HARDWARE.md) - Hardware setup
+- [HARDWARE.md](HARDWARE.md) — **Bill-of-materials, wiring, flashing, verification** (start here if you're building a rig)
+- [QUICKSTART.md](QUICKSTART.md) — Quick start guide
+- [docs/XARM_SETUP.md](docs/XARM_SETUP.md) — Hiwonder xArm 1S (HID) and 1.6 (serial) setup
+- [docs/FLASH_AND_TEST_GUIDE.md](docs/FLASH_AND_TEST_GUIDE.md) — Pi image flashing walkthrough
+- [docs/API.md](docs/API.md) — API reference with safety levels
+- [docs/architecture.md](docs/architecture.md) — System architecture
+- [docs/SAFETY.md](docs/SAFETY.md) — Security, threat model, OTA safety
 
 ## 🗺️ Roadmap
 
 | Phase | Feature | Status |
 |-------|---------|--------|
 | ✅ v0.5 | Core agentic control, dashboard, 5 agents | Complete |
-| ✅ v0.5.2 | Advanced AI Service (9 capabilities) | Complete |
-| ✅ v0.5.3 | Hybrid LLM key management, deployment profiles | Complete |
-| 🔄 v0.6 | Permissioned cognition ("agent may observe but not act") | In Progress |
-| 📋 v0.7 | Explainability hooks (every action has a trace) | Planned |
-| 📋 v0.8 | Multi-device coordination (edge swarm) | Planned |
-| 📋 v0.9 | Offline-first intelligence (degraded but functional without cloud) | Planned |
+| ✅ v0.6 | Cosmos Cookoff pipeline, edge hardware control | Complete |
+| ✅ v0.8.0 | Full embodiment loop, Dashboard v4, Hiwonder xArm HID | Complete |
+| ✅ v0.8.1 | Hardware guide, Ollama-default reasoner, simulator mode | Complete |
+| 🔄 v0.9 | Offline-first intelligence (degraded but functional without cloud) | In Progress |
+| 📋 v0.10 | Multi-device coordination (edge swarm) | Planned |
+| 📋 v0.11 | Explainability hooks (every action has a trace) | Planned |
 | 📋 v1.0 | Production-ready with safety certifications | Planned |
 
-**Target platforms:** Raspberry Pi 5 (current), Jetson, x86 edge devices, industrial ARM targets (planned).
+**Target platforms:** Raspberry Pi 5 (current), Pi 4 (Yocto build), Jetson Orin Nano (planned), x86 edge devices (planned).
 
 ## 🤝 Contributing
 
@@ -295,4 +303,4 @@ Built by **Organica AI Solutions** - Creating the future of intelligent systems.
 
 ---
 
-**Version**: 0.5.3-alpha | **NIS Protocol**: v4.1 | **Last Updated**: December 14, 2025
+**Version**: 0.8.1 | **NIS Protocol**: v4.1 | **Last Updated**: May 15, 2026
