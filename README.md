@@ -2,7 +2,7 @@
 
 > **An Agentic AI Operating Layer for Linux-Based Edge Systems** — A neuro-inspired, AI-native control plane built on NIS Protocol v4.0 for edge robotics, advanced edge AI computing, and autonomous AI systems.
 
-[![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
+[![Version](https://img.shields.io/badge/version-0.8.1-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
 [![NIS Protocol](https://img.shields.io/badge/NIS%20Protocol-v4.1-green.svg)](https://github.com/Organica-Ai-Solutions/NIS_Protocol)
 [![Platform](https://img.shields.io/badge/platform-Raspberry%20Pi%205-red.svg)](https://www.raspberrypi.com/products/raspberry-pi-5/)
 
@@ -51,19 +51,22 @@ NeuroLinux turns Linux-based edge devices into **AI-operable systems**, where co
 
 ## 🚀 Quick Start
 
+> 📦 **What hardware do I need?** See [HARDWARE.md](HARDWARE.md) for the bill-of-materials (~$130 minimum, ~$260 for the full Cosmos Cookoff rig). Or try [Simulator Mode](HARDWARE.md#simulator-mode-no-hardware) first — no hardware required.
+
 ### For Raspberry Pi 5
 
 ```bash
-# 1. Flash the NeuroLinux image to SD card
-# (or install on existing Raspberry Pi OS)
+# 1. Download the latest .img.xz from
+#    https://github.com/Organica-Ai-Solutions/NeuroLinux/releases/latest
+# 2. Flash with Raspberry Pi Imager → "Use Custom"
 
-# 2. SSH into your Pi
-ssh pi@neurolinux.local
+# 3. SSH into your Pi
+ssh neurolinux@neurolinux.local   # password: neurolinux
 
-# 3. Access the dashboard
-open http://neurolinux.local:3000
+# 4. Access the dashboard
+open http://neurolinux.local:8080
 
-# 4. Try the AI terminal
+# 5. Try the AI terminal
 curl -X POST 'http://neurolinux.local:8080/v4/nis/chat?message=system%20status'
 ```
 

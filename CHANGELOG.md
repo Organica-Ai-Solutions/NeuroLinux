@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.1] - 2026-05-15
+
+### 📦 Adoption: Hardware Guide, Ollama-Default, Simulator Mode
+
+> **What this enables:** People can evaluate NeuroLinux without owning a Pi, xArm, or GPU. Cosmos reasoning now defaults to a local Ollama model (the H100 path becomes opt-in), and a new `HARDWARE.md` documents the exact bill-of-materials for the reference rig.
+
+#### Added
+
+- **`HARDWARE.md`** — Root-level bill-of-materials with three tiers (Pi-only $130, +camera $160, +xArm $260). Wiring diagram, flashing steps, verification checklist, simulator quickstart.
+- **`src/agents/simulator.py`** — Standalone FastAPI simulator (port 8085) that mocks the Pi agent's xArm, camera, and system endpoints. Synthetic 640×480 JPEGs via PIL, fake servo state with named-position support (home/ready/pick_table/place_bin), realistic CPU/temp/disk telemetry.
+- **`scripts/run-simulator.sh`** — One-command launcher that boots the simulator + cosmos agent locally with H100 probes disabled.
+- **Ollama path in `src/agents/cosmos_agent.py`** — `_reason_via_ollama()` calls local `llava:7b` (vision) or `llama3.2:3b` (text) via `http://localhost:11434`. `OLLAMA_URL`, `OLLAMA_VISION_MODEL`, `OLLAMA_TEXT_MODEL` env vars.
+
+#### Changed
+
+- **Cosmos reasoner backend ordering** — Probe order is now: remote H100 → NIS Protocol → **local Ollama (new default)** → simulation. `_mode` now reports `cosmos_h100` / `nis` / `ollama` / `simulation` instead of generic `api` / `simulation`.
+- **`COSMOS_REASON_URL` / `COSMOS_PREDICT_URL` / `COSMOS_TRANSFER_URL` default to empty** — Was `http://localhost:8100/8200/8300`. The H100 stack is now strictly opt-in; without those env vars the agent skips the probe (no more startup connection errors on hardware without an H100).
+- **`/status` endpoint** now exposes Ollama state (`url`, `available`, `model`) alongside the Cosmos stack.
+- **`docs/XARM_SETUP.md`** — Corrected to reflect the v0.8.0 USB HID driver; legacy `/dev/ttyUSB0` path documented as xArm 1.6-only.
+- **`README.md`** — Quick Start updated to link `HARDWARE.md` and reference the actual flashable image (`neurolinux@neurolinux.local`, port 8080).
+
 ## [0.8.0] - 2026-05-15
 
 ### 🧠 Full Embodiment Loop + Dashboard v4 + Hiwonder xArm HID

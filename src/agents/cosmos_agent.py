@@ -34,13 +34,17 @@ logging.basicConfig(
 )
 logger = logging.getLogger("cosmos-agent")
 
-# Config — Full Cosmos Stack (H100)
+# Config
 PORT = int(os.environ.get("COSMOS_AGENT_PORT", "8009"))
 NIS_PROTOCOL_URL = os.environ.get("NIS_PROTOCOL_URL", "http://localhost:8000")
-# Direct Cosmos server URLs (when H100 stack is reachable)
-COSMOS_REASON_URL = os.environ.get("COSMOS_REASON_URL", "http://localhost:8100")
-COSMOS_PREDICT_URL = os.environ.get("COSMOS_PREDICT_URL", "http://localhost:8200")
-COSMOS_TRANSFER_URL = os.environ.get("COSMOS_TRANSFER_URL", "http://localhost:8300")
+# Default reasoner — local Ollama. Works on Pi 5 / Jetson / dev box with no GPU grant.
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+OLLAMA_VISION_MODEL = os.environ.get("OLLAMA_VISION_MODEL", "llava:7b")
+OLLAMA_TEXT_MODEL = os.environ.get("OLLAMA_TEXT_MODEL", "llama3.2:3b")
+# Optional remote Cosmos stack (NVIDIA H100 cluster). Leave unset for Ollama-only setups.
+COSMOS_REASON_URL = os.environ.get("COSMOS_REASON_URL", "")
+COSMOS_PREDICT_URL = os.environ.get("COSMOS_PREDICT_URL", "")
+COSMOS_TRANSFER_URL = os.environ.get("COSMOS_TRANSFER_URL", "")
 PRELOAD_COSMOS = os.environ.get("PRELOAD_COSMOS", "false").lower() == "true"
 COSMOS_QUANTIZATION = os.environ.get("COSMOS_QUANTIZATION", "4bit")
 
@@ -59,8 +63,10 @@ app.add_middleware(
 
 # Global state
 _model = None
-_mode = "simulation"  # api | local | simulation
+_mode = "simulation"  # cosmos_h100 | nis | ollama | local | simulation
 _stack_available = {"reason": False, "predict": False, "transfer": False}
+_ollama_available = False
+_ollama_model = None  # resolved model name (vision or text) after probe
 
 
 # ============== Pydantic Models ==============
@@ -96,7 +102,7 @@ class TransferRequest(BaseModel):
 # ============== Cosmos Stack Logic ==============
 
 async def _check_cosmos_stack():
-    """Check availability of Reason, Predict, Transfer on H100"""
+    """Check availability of Reason, Predict, Transfer on H100. Skips unset URLs."""
     global _stack_available
     import httpx
     checks = [
@@ -105,12 +111,89 @@ async def _check_cosmos_stack():
         ("transfer", COSMOS_TRANSFER_URL, "/health"),
     ]
     for name, base, path in checks:
+        if not base:
+            _stack_available[name] = False
+            continue
         try:
             async with httpx.AsyncClient(timeout=3.0) as client:
                 r = await client.get(f"{base.rstrip('/')}{path}")
                 _stack_available[name] = r.status_code == 200
         except Exception:
             _stack_available[name] = False
+
+
+async def _check_ollama():
+    """Probe local Ollama and pick a vision-capable model if available, else text."""
+    global _ollama_available, _ollama_model
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            r = await client.get(f"{OLLAMA_URL.rstrip('/')}/api/tags")
+            if r.status_code != 200:
+                _ollama_available = False
+                return
+            installed = {m.get("name", "").split(":")[0] for m in r.json().get("models", [])}
+            vision_root = OLLAMA_VISION_MODEL.split(":")[0]
+            text_root = OLLAMA_TEXT_MODEL.split(":")[0]
+            if vision_root in installed:
+                _ollama_model = OLLAMA_VISION_MODEL
+            elif text_root in installed:
+                _ollama_model = OLLAMA_TEXT_MODEL
+            else:
+                _ollama_available = False
+                logger.warning(
+                    f"Ollama up at {OLLAMA_URL} but neither {OLLAMA_VISION_MODEL} nor "
+                    f"{OLLAMA_TEXT_MODEL} installed. Run: ollama pull {OLLAMA_VISION_MODEL}"
+                )
+                return
+            _ollama_available = True
+    except Exception as e:
+        logger.debug(f"Ollama probe failed: {e}")
+        _ollama_available = False
+
+
+async def _reason_via_ollama(query: str, image_b64: Optional[str], robot_state: Dict) -> Dict:
+    """Use local Ollama (default reasoner). Vision-capable model if image supplied."""
+    import httpx
+    system = (
+        "You are a robot vision and action planner for a Hiwonder xArm. "
+        "Given a scene and a task, return a short scene description and an action "
+        "plan as a JSON-like list of primitive actions: approach, grasp, lift, place, "
+        "release, home, wave, rotate_left, rotate_right."
+    )
+    prompt = f"Task: {query}\nRobot state: {json.dumps(robot_state or {})}"
+    payload: Dict[str, Any] = {
+        "model": _ollama_model,
+        "prompt": prompt,
+        "system": system,
+        "stream": False,
+    }
+    if image_b64 and _ollama_model and _ollama_model.split(":")[0] == OLLAMA_VISION_MODEL.split(":")[0]:
+        payload["images"] = [image_b64]
+
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        r = await client.post(f"{OLLAMA_URL.rstrip('/')}/api/generate", json=payload)
+        if r.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Ollama error: {r.text}")
+        text = r.json().get("response", "")
+
+    return {
+        "reasoning_chain": text,
+        "action_plan": _extract_actions(text),
+        "spatial_understanding": {},
+        "confidence": 0.65,
+        "physics_validation": {"valid": True, "note": "Ollama-local, no PINN validation"},
+    }
+
+
+def _extract_actions(text: str) -> List[str]:
+    """Pull primitive action verbs out of free-form LLM output."""
+    primitives = [
+        "approach", "grasp", "lift", "place", "release", "home",
+        "wave", "rotate_left", "rotate_right", "inspect", "reach",
+    ]
+    lower = text.lower()
+    return [p for p in primitives if p in lower] or ["analyze"]
 
 
 async def _reason_via_cosmos_direct(query: str, image_b64: Optional[str], robot_state: Dict) -> Optional[Dict]:
@@ -218,43 +301,52 @@ def _reason_simulated(query: str, robot_state: Dict) -> Dict:
 
 
 async def initialize_cosmos():
-    """Initialize Cosmos agent: check full stack (Reason, Predict, Transfer), then NIS, then simulation"""
+    """Pick a reasoner: remote H100 → NIS Protocol → local Ollama → simulation."""
     global _mode
 
-    # 1) Check full Cosmos stack on H100 (Reason 8100, Predict 8200, Transfer 8300)
+    # 1) Remote NVIDIA Cosmos stack (H100). Opt-in via COSMOS_*_URL env.
     await _check_cosmos_stack()
     if _stack_available.get("reason"):
-        _mode = "api"
+        _mode = "cosmos_h100"
         stack_str = ", ".join(k for k, v in _stack_available.items() if v)
-        logger.info(f"Cosmos Agent: Full stack mode — {stack_str} available")
-        logger.info(f"  Reason: {COSMOS_REASON_URL}, Predict: {COSMOS_PREDICT_URL}, Transfer: {COSMOS_TRANSFER_URL}")
+        logger.info(f"Cosmos Agent: H100 stack — {stack_str}")
         return
 
-    # 2) Check NIS Protocol API (orchestrates Cosmos)
+    # 2) NIS Protocol (orchestrates Cosmos when running on a GPU host)
     try:
         import httpx
         async with httpx.AsyncClient(timeout=5.0) as client:
             r = await client.get(f"{NIS_PROTOCOL_URL}/health")
             if r.status_code == 200:
-                _mode = "api"
-                logger.info(f"Cosmos Agent: API mode (NIS Protocol at {NIS_PROTOCOL_URL})")
+                _mode = "nis"
+                logger.info(f"Cosmos Agent: NIS Protocol mode ({NIS_PROTOCOL_URL})")
                 return
     except Exception as e:
         logger.debug(f"NIS Protocol check: {e}")
 
-    # 3) Local GPU (Jetson / x86)
+    # 3) Local Ollama — the default on a vanilla Pi/dev box with no GPU grant
+    await _check_ollama()
+    if _ollama_available:
+        _mode = "ollama"
+        logger.info(f"Cosmos Agent: Ollama mode ({OLLAMA_URL}, model={_ollama_model})")
+        return
+
+    # 4) Local CUDA (Jetson / dev box with a card)
     if PRELOAD_COSMOS:
         try:
             import torch
             if torch.cuda.is_available() and torch.cuda.get_device_properties(0).total_memory >= 4e9:
                 _mode = "local"
-                logger.info("Cosmos Agent: Local GPU mode (model loading skipped for edge)")
+                logger.info("Cosmos Agent: Local CUDA mode (model loading skipped for edge)")
                 return
         except Exception as e:
-            logger.debug(f"Local GPU check: {e}")
+            logger.debug(f"Local CUDA check: {e}")
 
     _mode = "simulation"
-    logger.info("Cosmos Agent: Simulation mode (no API / no GPU)")
+    logger.warning(
+        "Cosmos Agent: SIMULATION mode — no Cosmos H100, no NIS, no Ollama. "
+        f"Install Ollama and pull a model: `ollama pull {OLLAMA_VISION_MODEL}`"
+    )
 
 
 # ============== API Endpoints ==============
@@ -266,13 +358,18 @@ async def health():
 
 @app.get("/status")
 async def status():
-    """Full stack status — Reason, Predict, Transfer on H100"""
+    """Full backend status — H100 / NIS / Ollama / simulation."""
     return {
         "mode": _mode,
         "cosmos_stack": {
-            "reason": {"url": COSMOS_REASON_URL, "available": _stack_available.get("reason", False)},
-            "predict": {"url": COSMOS_PREDICT_URL, "available": _stack_available.get("predict", False)},
-            "transfer": {"url": COSMOS_TRANSFER_URL, "available": _stack_available.get("transfer", False)},
+            "reason": {"url": COSMOS_REASON_URL or None, "available": _stack_available.get("reason", False)},
+            "predict": {"url": COSMOS_PREDICT_URL or None, "available": _stack_available.get("predict", False)},
+            "transfer": {"url": COSMOS_TRANSFER_URL or None, "available": _stack_available.get("transfer", False)},
+        },
+        "ollama": {
+            "url": OLLAMA_URL,
+            "available": _ollama_available,
+            "model": _ollama_model,
         },
         "nis_protocol_url": NIS_PROTOCOL_URL,
         "preload_cosmos": PRELOAD_COSMOS,
@@ -289,18 +386,25 @@ async def load_model():
 
 @app.post("/reason", response_model=Dict)
 async def reason(request: ReasonRequest):
-    """Physical AI reasoning — Cosmos Reason 2"""
+    """Physical AI reasoning — routes to whichever backend is active."""
     start = time.time()
+    model_label = "nvidia/Cosmos-Reason2-8B"
     try:
-        if _mode == "api":
+        if _mode in ("cosmos_h100", "nis"):
             result = await _reason_via_nis_api(
                 request.query, request.image_base64, request.robot_state or {}
             )
+        elif _mode == "ollama":
+            result = await _reason_via_ollama(
+                request.query, request.image_base64, request.robot_state or {}
+            )
+            model_label = f"ollama/{_ollama_model}"
         else:
             result = _reason_simulated(request.query, request.robot_state or {})
+            model_label = "simulation"
 
         result["latency_ms"] = (time.time() - start) * 1000
-        result["model"] = "nvidia/Cosmos-Reason2-8B"
+        result["model"] = model_label
         result["mode"] = _mode
         return result
     except Exception as e:

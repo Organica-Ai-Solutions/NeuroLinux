@@ -1,13 +1,17 @@
-# Hiwonder xArm 1.6 Setup Guide
+# Hiwonder xArm Setup Guide
 
-Connect your Hiwonder xArm 1.6 (or xArm 1S) to NeuroLinux on Raspberry Pi 5.
+Connect your Hiwonder xArm to NeuroLinux on Raspberry Pi 5.
+
+> **As of v0.8.0** the xArm 1S is driven via **native USB HID** (no serial adapter needed). The legacy USB-to-TTL serial path below still works for the older xArm 1.6.
 
 ## Hardware
 
-- **xArm 1.6**: 6DOF desktop arm, LX-16A bus servos, USB serial
-- **xArm 1S**: Same protocol, 5–6 DOF
-- **Connection**: USB-to-TTL adapter → Pi USB port
-- **Port**: Typically `/dev/ttyUSB0` (or `ttyACM0`)
+| Model | Interface | Port |
+|---|---|---|
+| **xArm 1S** (recommended) | Native USB HID — `VID=0x0483 PID=0x5750` | No `/dev/tty*` — driver opens HID directly |
+| **xArm 1.6** (legacy) | USB-to-TTL serial | `/dev/ttyUSB0` or `/dev/ttyACM0` |
+
+For the BOM, wiring diagram, and procurement links see [HARDWARE.md](../HARDWARE.md#tier-3--robot-arm-90).
 
 ## 1. Physical Connection
 
