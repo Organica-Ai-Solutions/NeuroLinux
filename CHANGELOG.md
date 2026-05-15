@@ -2,6 +2,63 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.0] - 2026-05-15
+
+### 🧠 Full Embodiment Loop + Dashboard v4 + Hiwonder xArm HID
+
+> **What this enables:** The Cosmos Cookoff pipeline is now end-to-end runnable on real hardware — camera frames flow into Cosmos Reason 2, the NIS Protocol validates physics, and a Hiwonder xArm 1S executes via a native HID driver. The NeuroHub dashboard has been rebuilt around a live WebSocket heartbeat with 7 polished panels covering system, devices, sensors, agents, cookoff, voice, and chat.
+
+#### Added — Embodiment & Hardware
+
+- **Hiwonder xArm 1S HID driver** (`drivers/xarm_hid.py`, `drivers/hiwonder_xarm.py`)
+  - VID=0x0483 PID=0x5750 USB HID protocol
+  - Correct 6-servo ID map, simultaneous group moves, expanded servo limits
+  - Sync wrapper, `arm_move_safe`, `arm_move_all_safe`, named position support
+- **Full Camera→Cosmos→xArm embodiment loop** (`camera_cosmos_pipeline.py`)
+  - Live camera frames piped to Cosmos Reason 2 on H100
+  - COSMOS_INTERVAL throttled to 30s to avoid NIS 429s
+  - Picamera2 direct fallback when camera service unavailable
+- **xArm calibration system** (`_calibration/`)
+  - Hand-eye calibration data, calibration photos, interactive recal scripts
+  - `load_calibration` endpoint, 3 critical calibration bugs fixed
+- **Pick-and-place pipeline** — full `/arm/*` routes, named positions, gripper race-condition fix (asyncio.wait_for 5s)
+
+#### Added — Dashboard v4 (NeuroHub UI)
+
+- **Live heartbeat architecture** — WebSocket-driven NIS/Docker/xArm dots, disk bar, uptime, host, memory, skills count, docker version
+- **NIS status card + auto-probe** every 30s, routed through agent (no direct CORS hit)
+- **System controls** — reboot/shutdown, service restart rows, /system/exec, /system/logs live log viewer
+- **Cookoff UI rebuild** — video input/output, live reasoning, phase stepper, frame timeline scrubber, objects/plan/phase/errors display
+- **Sensors tab** — real Pi data (CPU temp/usage/memory/disk/network/per-core)
+- **Devices tab** — real device list from NIS health+metrics, agent :8085, H100 :8100
+- **Chat WS-first architecture** — TEXT_MESSAGE_CONTENT drives response, TOOL_CALL/TOOL_RESULT step rendering, conversation history, nisClean identity stripping
+- **Sequence recorder, presets, voice control, MusicReactiveDance, YoloFeed** components
+- **Responsive 5-col grid** with breakpoints, 7-panel polish (speed btns, skills reload, event badges, IP display, loading dots)
+- **NeuroHub Trading UI** integration with NIS routes
+
+#### Added — OpenClaw Agent v2.1
+
+- Camera stream endpoint, Ollama offline AI fallback, Cosmos vision integration
+- 25/25 endpoint test suite passing, then expanded to 27/27 with `/system/info` and dashboard KB/presets/restart
+
+#### Changed
+
+- **VERSION unified to 0.8.0** across `neurolinux_agent.py`, `sysinfo`, and all version references
+- **NIS Protocol v4.0.1** files synced into buildroot overlay (`neurolinux-os/buildroot/board/neurolinux/overlay/`)
+- All API calls routed to Pi agent :8085 (was old NIS :8000); YOLO calls route through agent; chat uses NIS POST `/chat` as primary, agent :8085 as last-resort fallback
+- System-chart port 8080 → 8000, `/v4/system/metrics` → `/system/metrics`
+- Repo reorganization — 290+ scripts categorized under `_scripts/deploy/`, `fix/`, `debug/`, `arm/`, `pi/`, `vision/`, `setup/`; root cleaned (docs, images, scripts moved to subdirs)
+
+#### Fixed
+
+- Camera service auto-restart loop removed, HTTP health check added
+- `seq_play` race condition (use `arm_move_all_safe` + `_seq_playing` guard)
+- Duplicate CSS rules for `.nis-route-badge` and `.sys-ctrl-row`
+- Duplicate `/system` endpoint
+- `cosmos-arm` helpers, `/system/info` endpoint
+- Chat `nisClean()` strips Claude/Anthropic self-refs, provider always shows "NeuroLinux NIS v4.0"
+- xArm `/status` alias, `arm_status` compat, `touch_poses` response keys
+
 ## [0.6.0] - 2026-02-07
 
 ### 🤖 Cosmos Cookoff Pipeline & Edge Hardware Control

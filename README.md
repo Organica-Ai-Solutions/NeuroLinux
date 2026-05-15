@@ -2,7 +2,7 @@
 
 > **An Agentic AI Operating Layer for Linux-Based Edge Systems** — A neuro-inspired, AI-native control plane built on NIS Protocol v4.0 for edge robotics, advanced edge AI computing, and autonomous AI systems.
 
-[![Version](https://img.shields.io/badge/version-0.5.3--alpha-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
+[![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
 [![NIS Protocol](https://img.shields.io/badge/NIS%20Protocol-v4.1-green.svg)](https://github.com/Organica-Ai-Solutions/NIS_Protocol)
 [![Platform](https://img.shields.io/badge/platform-Raspberry%20Pi%205-red.svg)](https://www.raspberrypi.com/products/raspberry-pi-5/)
 
