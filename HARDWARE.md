@@ -156,18 +156,35 @@ If all four return 200s, the rig is ready for the Cookoff demo.
 
 ## Simulator Mode (No Hardware)
 
-If you just want to evaluate NeuroLinux without buying anything, run it in simulator mode on any Linux/Mac/Windows machine with Docker:
+If you just want to evaluate NeuroLinux without buying anything, run it in simulator mode on any Linux/Mac/Windows machine.
+
+### Option 1 — Native Python (smallest footprint)
 
 ```bash
 git clone https://github.com/Organica-Ai-Solutions/NeuroLinux.git
 cd NeuroLinux
-docker-compose --profile simulator up
-# Dashboard: http://localhost:8080
+pip install fastapi 'uvicorn[standard]' httpx pillow pydantic
+bash scripts/run-simulator.sh
+# Simulator agent: http://localhost:8085
+# Cosmos agent:    http://localhost:8009
 ```
 
-The simulator mocks the camera (canned frames), arm (no-op positions), and Cosmos reasoner. Useful for kicking the tires on the UI, agent flows, and architecture before committing to hardware.
+### Option 2 — Docker (just the simulator services)
 
-> ⚠️ Simulator mode is being added in v0.8.1 — track [#issue-link-here](https://github.com/Organica-Ai-Solutions/NeuroLinux/issues) for status.
+```bash
+docker compose --profile simulator up simulator cosmos-sim
+# Same endpoints as above. Skips postgres/redis/grafana/etc.
+```
+
+### Option 3 — Docker (full stack + simulator)
+
+```bash
+docker compose --profile simulator up
+# Brings up the full neurohub backend/frontend, postgres, redis, grafana,
+# plus the simulator. Heavier (~14 services).
+```
+
+The simulator mocks the camera (synthetic frames via PIL), xArm (no-op servo state with named positions), and Cosmos reasoner (falls through to local Ollama if installed, else canned simulation responses). Useful for kicking the tires on the UI, agent flows, and architecture before committing to hardware.
 
 ---
 

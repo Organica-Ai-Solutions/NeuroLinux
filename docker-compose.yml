@@ -233,6 +233,54 @@ services:
     networks:
       - neurolinux-net
 
+  # ---------------------------------------------------------------------------
+  # Simulator profile — try NeuroLinux without a Pi, xArm, camera, or GPU.
+  # Run with:  docker compose --profile simulator up
+  # Then:      open http://localhost:3000 (dashboard) — backed by the sim agent.
+  # ---------------------------------------------------------------------------
+  simulator:
+    image: python:3.11-slim
+    container_name: neurolinux-simulator
+    profiles: ["simulator"]
+    working_dir: /app
+    volumes:
+      - ./src:/app/src:ro
+    ports:
+      - "8085:8085"
+    command: >
+      sh -c "pip install --quiet --no-cache-dir fastapi uvicorn[standard] pillow pydantic &&
+             python -m uvicorn src.agents.simulator:app --host 0.0.0.0 --port 8085"
+    networks:
+      - neurolinux-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8085/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  cosmos-sim:
+    image: python:3.11-slim
+    container_name: neurolinux-cosmos-sim
+    profiles: ["simulator"]
+    working_dir: /app
+    volumes:
+      - ./src:/app/src:ro
+    ports:
+      - "8009:8009"
+    environment:
+      - COSMOS_REASON_URL=
+      - COSMOS_PREDICT_URL=
+      - COSMOS_TRANSFER_URL=
+      - NIS_PROTOCOL_URL=http://localhost:9999
+      - OLLAMA_URL=http://host.docker.internal:11434
+    command: >
+      sh -c "pip install --quiet --no-cache-dir fastapi uvicorn[standard] httpx pydantic &&
+             python -m uvicorn src.agents.cosmos_agent:app --host 0.0.0.0 --port 8009"
+    networks:
+      - neurolinux-net
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
 networks:
   neurolinux-net:
     driver: bridge
