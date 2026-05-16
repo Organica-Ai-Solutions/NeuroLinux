@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.2] - 2026-05-16
+
+### 🩹 Bugfix: no more dead H100 / Windows-tunnel defaults
+
+> **What this fixes:** v0.8.0 and v0.8.1 still shipped the Pi-side `cosmos_cookoff.py` with `NIS_URL` defaulting to `http://192.168.1.160:8000` (Diego's laptop tunnel — dead on any other LAN) and the H100 URLs defaulting to `http://172.16.1.83:8100/8200/8300` (the H100 grant ended March 2026 — also dead). On a fresh image this caused every reasoning call to hang for 30–45 s before falling through to Ollama.
+
+#### Fixed
+
+- `cosmos_cookoff.py` `NIS_URL` default → `http://localhost:8000` (NIS Protocol runs on the Pi itself).
+- `cosmos_cookoff.py` `H100_REASON_URL` / `H100_PREDICT_URL` / `H100_TRANSFER_URL` defaults → empty string. Each H100 fallback branch now early-returns when its URL is unset instead of attempting to connect to a dead IP. Matches the change made to `src/agents/cosmos_agent.py` in v0.8.1.
+
+#### Verified
+
+End-to-end test in pure simulation (no Cosmos, no NIS, no Ollama, no hardware):
+1. `simulator.py` returns a synthetic camera frame.
+2. `cosmos_agent.py /reason` produces a coherent plan (`approach → grasp → lift → place`, confidence 0.92).
+3. `simulator.py /arm/goto pick_table` + `/arm/move servo_id=1 position=700` execute.
+4. `simulator.py /arm/read_hw_positions` confirms state mutation.
+
+All four steps respond < 100 ms with no external services running.
+
+#### How to apply on a Pi already running v0.8.0
+
+The change is baked into the image, so a reflash applies it. If you don't want to reflash, SSH in and edit the file in place:
+
+```bash
+ssh neurolinux@neurolinux.local
+sudo sed -i 's|http://192.168.1.160:8000|http://localhost:8000|g' /opt/neurolinux/cosmos_cookoff.py
+sudo sed -i 's|"http://172.16.1.83:8100"|""|g; s|"http://172.16.1.83:8200"|""|g; s|"http://172.16.1.83:8300"|""|g' /opt/neurolinux/cosmos_cookoff.py
+sudo systemctl restart neurolinux-cosmos
+```
+
 ## [0.8.1] - 2026-05-15
 
 ### 📦 Adoption: Hardware Guide, Ollama-Default, Simulator Mode

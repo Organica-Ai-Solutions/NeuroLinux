@@ -27,11 +27,13 @@ import httpx
 log = logging.getLogger("cosmos-cookoff")
 
 # ── Config ────────────────────────────────────────────────────────────────────
-NIS_URL = os.environ.get("NIS_PROTOCOL_URL", "http://192.168.1.160:8000")
-# H100 direct fallback — used when NIS is unreachable
-H100_REASON_URL   = os.environ.get("H100_REASON_URL",   "http://172.16.1.83:8100")
-H100_PREDICT_URL  = os.environ.get("H100_PREDICT_URL",  "http://172.16.1.83:8200")
-H100_TRANSFER_URL = os.environ.get("H100_TRANSFER_URL", "http://172.16.1.83:8300")
+# NIS Protocol runs on the Pi by default. Override if NIS is on another host.
+NIS_URL = os.environ.get("NIS_PROTOCOL_URL", "http://localhost:8000")
+# Remote NVIDIA Cosmos stack (H100). Opt-in — leave empty to skip the H100 path
+# entirely and fall through to the local Ollama backend documented below.
+H100_REASON_URL   = os.environ.get("H100_REASON_URL",   "")
+H100_PREDICT_URL  = os.environ.get("H100_PREDICT_URL",  "")
+H100_TRANSFER_URL = os.environ.get("H100_TRANSFER_URL", "")
 COSMOS_TIMEOUT = 30.0
 VIDEO_FPS = 5
 VIDEO_MAX_FRAMES = 60  # 12 seconds at 5fps
@@ -204,7 +206,10 @@ class CosmosClient:
                 "source": "nis_vision_analyze",
                 "raw": result2,
             }
-        # 3. H100 direct fallback — cosmos_reason_server on port 8100
+        # 3. H100 direct fallback — only if H100_REASON_URL is configured
+        if not H100_REASON_URL:
+            log.debug("H100 fallback skipped (H100_REASON_URL not set)")
+            return {"error": "all_backends_failed", "detail": result.get("detail", "NIS unreachable; no H100 configured")}
         log.info("NIS unreachable, falling back to H100 direct at %s", H100_REASON_URL)
         try:
             async with httpx.AsyncClient(timeout=45.0) as c:
@@ -259,8 +264,8 @@ class CosmosClient:
                 "source": "nis_reason_video",
                 "raw": result,
             }
-        # H100 fallback with key frame
-        if key_frame:
+        # H100 fallback with key frame — only if configured
+        if key_frame and H100_REASON_URL:
             try:
                 async with httpx.AsyncClient(timeout=45.0) as c:
                     r = await c.post(f"{H100_REASON_URL}/reason", json={
@@ -296,7 +301,10 @@ class CosmosClient:
         result = await self._post("/vision/generate", body, timeout=60.0)
         if not result.get("error"):
             return result
-        # H100 direct fallback
+        # H100 direct fallback — only if configured
+        if not H100_PREDICT_URL:
+            log.debug("video2world fallback skipped (H100_PREDICT_URL not set)")
+            return {"error": "predict_unavailable", "detail": "NIS vision/generate failed and no H100 Predict configured"}
         log.info("NIS vision/generate failed, trying H100 predict at %s", H100_PREDICT_URL)
         try:
             async with httpx.AsyncClient(timeout=120.0) as c:

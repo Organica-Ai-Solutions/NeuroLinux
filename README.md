@@ -2,7 +2,7 @@
 
 > **An Agentic AI Operating Layer for Linux-Based Edge Systems** — A neuro-inspired, AI-native control plane built on NIS Protocol v4.0 for edge robotics, advanced edge AI computing, and autonomous AI systems.
 
-[![Version](https://img.shields.io/badge/version-0.8.1-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
+[![Version](https://img.shields.io/badge/version-0.8.2-blue.svg)](https://github.com/Organica-Ai-Solutions/NeuroLinux)
 [![NIS Protocol](https://img.shields.io/badge/NIS%20Protocol-v4.1-green.svg)](https://github.com/Organica-Ai-Solutions/NIS_Protocol)
 [![Platform](https://img.shields.io/badge/platform-Raspberry%20Pi%205-red.svg)](https://www.raspberrypi.com/products/raspberry-pi-5/)
 
@@ -276,6 +276,7 @@ ssh neurolinux@neurolinux.local "sudo systemctl restart neurohub-ui"
 | ✅ v0.6 | Cosmos Cookoff pipeline, edge hardware control | Complete |
 | ✅ v0.8.0 | Full embodiment loop, Dashboard v4, Hiwonder xArm HID | Complete |
 | ✅ v0.8.1 | Hardware guide, Ollama-default reasoner, simulator mode | Complete |
+| ✅ v0.8.2 | Fix: dead H100/tunnel defaults on Pi cosmos_cookoff | Complete |
 | 🔄 v0.9 | Offline-first intelligence (degraded but functional without cloud) | In Progress |
 | 📋 v0.10 | Multi-device coordination (edge swarm) | Planned |
 | 📋 v0.11 | Explainability hooks (every action has a trace) | Planned |
@@ -303,4 +304,4 @@ Built by **Organica AI Solutions** - Creating the future of intelligent systems.
 
 ---
 
-**Version**: 0.8.1 | **NIS Protocol**: v4.1 | **Last Updated**: May 15, 2026
+**Version**: 0.8.2 | **NIS Protocol**: v4.1 | **Last Updated**: May 16, 2026
