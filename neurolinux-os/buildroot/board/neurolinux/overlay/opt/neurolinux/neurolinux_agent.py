@@ -34,7 +34,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 # ── Config ────────────────────────────────────────────────────────────────────
-NIS_URL    = os.environ.get("NIS_PROTOCOL_URL", "http://192.168.1.160:8000")
+NIS_URL    = os.environ.get("NIS_PROTOCOL_URL", "http://localhost:8000")
 NEURO_HOME = pathlib.Path("/opt/neurolinux")
 SKILLS_DIR = NEURO_HOME / "skills"
 SESSIONS_DIR = NEURO_HOME / "sessions"

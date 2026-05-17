@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.3] - 2026-05-17
+
+### 🩹 Bugfix: complete the dead-IP audit started in v0.8.2
+
+> **What this fixes:** v0.8.2 only fixed `cosmos_cookoff.py`. The same dead `192.168.1.160:8000` default lurked in `neurolinux_agent.py` (the main Pi agent), and worse, `scripts/deploy_pi.py` wrote the dead H100 IPs straight into `/opt/neurolinux/.env` on every deploy — silently overriding the v0.8.2 code fix the moment anyone re-deployed.
+
+#### Fixed
+
+- **`neurolinux_agent.py`** (both `buildroot` and `image-builder` overlays) — `NIS_URL` default `http://192.168.1.160:8000` → `http://localhost:8000`.
+- **`scripts/deploy_pi.py`** — the script that pushes code from a dev box to a Pi:
+  - `USER = "pi"` → `os.environ.get("PI_USER", "neurolinux")` (the actual user on the v0.8.0 image)
+  - `HOST` / `PASS` now env-overridable via `PI_HOST` / `PI_PASS`
+  - `NIS_URL` default → `http://localhost:8000`
+  - `.env` template no longer hardcodes dead H100 URLs. The script now passes through `H100_REASON_URL` / `H100_PREDICT_URL` / `H100_TRANSFER_URL` from the deployer's shell environment (empty if unset).
+
+#### Why this matters
+
+A user could flash a v0.8.2 image (clean defaults) and immediately have a working pipeline. But if Diego ran `deploy_pi.py` from his dev box, the .env it wrote would re-introduce the dead URLs and re-hang the cosmos calls. v0.8.3 closes that loop.
+
 ## [0.8.2] - 2026-05-16
 
 ### 🩹 Bugfix: no more dead H100 / Windows-tunnel defaults
