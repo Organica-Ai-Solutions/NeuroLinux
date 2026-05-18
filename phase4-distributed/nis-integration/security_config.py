@@ -9,12 +9,19 @@ from datetime import datetime, timedelta
 from jose import JWTError, jwt
 from typing import Optional, Dict, Any
 import hashlib
+import os
 import time
 from collections import defaultdict
 import re
 
 # Security constants
-SECRET_KEY = "CHANGE_THIS_IN_PRODUCTION"  # TODO: Load from environment
+_secret_key = os.environ.get("NIS_SECRET_KEY")
+if not _secret_key:
+    raise RuntimeError(
+        "NIS_SECRET_KEY environment variable is not set. "
+        "Generate a secure key with: python -c \"import secrets; print(secrets.token_hex(32))\""
+    )
+SECRET_KEY = _secret_key
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
