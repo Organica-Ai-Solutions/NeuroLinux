@@ -11,6 +11,7 @@
 #include <atomic>
 #include <vector>
 #include <chrono>
+#include <algorithm>
 
 // Arduino protocol constants
 #define ARDUINO_PROTOCOL_START_BYTE 0xAA
@@ -738,8 +739,38 @@ static void arduino_thread_function() {
             ssize_t bytes_read = read(arduino_fd, buffer, sizeof(buffer));
             
             if (bytes_read > 0) {
-                // Process data
-                // TODO: Implement protocol parsing for interrupt events
+                // Simple framing: 0xAA 0x01 <pin> <value> 0x55
+                static uint8_t parse_buf[256];
+                static size_t parse_len = 0;
+
+                // Append new bytes to parse buffer
+                size_t to_copy = std::min((size_t)bytes_read, sizeof(parse_buf) - parse_len);
+                memcpy(parse_buf + parse_len, buffer, to_copy);
+                parse_len += to_copy;
+
+                // Scan for complete frames
+                size_t i = 0;
+                while (i + 4 < parse_len) {
+                    if (parse_buf[i] == 0xAA && parse_buf[i+1] == 0x01 && parse_buf[i+4] == 0x55) {
+                        int pin = parse_buf[i+2];
+                        int value = parse_buf[i+3];
+                        // Dispatch interrupt callback if registered for this pin
+                        for (size_t j = 0; j < pin_callbacks.size(); ++j) {
+                            if (pin_callbacks[j].first == pin && pin_callbacks[j].second != nullptr) {
+                                pin_callbacks[j].second(pin, value, pin_userdata[j]);
+                            }
+                        }
+                        i += 5;  // Consumed one frame
+                    } else {
+                        i++;  // Skip to next byte and retry
+                    }
+                }
+
+                // Keep unconsumed bytes
+                if (i > 0) {
+                    memmove(parse_buf, parse_buf + i, parse_len - i);
+                    parse_len -= i;
+                }
             }
         }
         
