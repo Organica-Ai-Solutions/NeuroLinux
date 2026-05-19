@@ -11,9 +11,9 @@ import {
   XCircle, Activity, RefreshCw, Zap, BrainCircuit, ChevronDown, ChevronUp
 } from "lucide-react"
 
-const getHost = () => typeof window !== "undefined" ? window.location.hostname : "localhost"
-const AGENT  = () => `http://${getHost()}:8085`
-const NIS    = () => `http://${getHost()}:8000`
+import API_CONFIG from "@/config/api"
+const AGENT  = () => API_CONFIG.AGENT_API
+const NIS    = () => API_CONFIG.AI_API
 
 // Timeout-aware fetch — wave needs 25s, others 10s
 async function fetchWithTimeout(url: string, opts: RequestInit, timeoutMs = 10_000) {

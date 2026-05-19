@@ -7,14 +7,15 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { 
-  Plug, 
-  Unplug, 
-  Send, 
+import {
+  Plug,
+  Unplug,
+  Send,
   Trash2,
   RefreshCw,
   Activity
 } from "lucide-react"
+import API_CONFIG from "@/config/api"
 
 interface CANMessage {
   timestamp: string
@@ -32,14 +33,7 @@ interface CANStatus {
   messages_received?: number
 }
 
-// Dynamic API URL based on current hostname
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
-const API_BASE = getApiBase()
+const API_BASE = API_CONFIG.AI_API
 
 export default function CANBusPage() {
   const [status, setStatus] = useState<CANStatus | null>(null)

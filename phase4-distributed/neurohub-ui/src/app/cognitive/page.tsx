@@ -25,19 +25,10 @@ import {
   Target
 } from "lucide-react"
 import { useState, useEffect, useCallback } from "react"
+import API_CONFIG from "@/config/api"
 
-const getCognitiveBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8007`
-  }
-  return 'http://localhost:8007'
-}
-const getNisBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
+const getCognitiveBase = () => API_CONFIG.COGNITIVE_API
+const getNisBase = () => API_CONFIG.AI_API
 
 interface SystemState {
   level: string

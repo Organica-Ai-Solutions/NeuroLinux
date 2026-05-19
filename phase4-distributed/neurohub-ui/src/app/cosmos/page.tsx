@@ -14,12 +14,12 @@ import {
 } from "lucide-react"
 import YoloFeed, { type YoloResult } from "@/components/vision/YoloFeed"
 import MusicReactiveDance from "@/components/dance/MusicReactiveDance"
+import API_CONFIG from "@/config/api"
 
 // ── URL helpers ────────────────────────────────────────────────────────────────
-const getHost = () => typeof window !== "undefined" ? window.location.hostname : "localhost"
-const NIS     = () => `http://${getHost()}:8000`   // YOLO, cookoff, events, autonomous, cosmos-dance
-const AGENT   = () => `http://${getHost()}:8085`   // camera, arm hardware
-const NIS_WS  = () => `ws://${getHost()}:8000`     // WebSocket on NIS
+const NIS    = () => API_CONFIG.AI_API    // YOLO, cookoff, events, autonomous, cosmos-dance
+const AGENT  = () => API_CONFIG.AGENT_API // camera, arm hardware
+const NIS_WS = () => API_CONFIG.WS_AI_BASE // WebSocket on NIS
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface H100Service {
