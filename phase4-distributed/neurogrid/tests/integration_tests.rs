@@ -16,31 +16,51 @@ use neurogrid::{
 };
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::time::sleep;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[tokio::test]
 async fn test_mesh_communication() -> Result<()> {
     // Create two mesh networks
-    let mesh1 = MeshNetwork::new("127.0.0.1:0").await?;
-    let mesh2 = MeshNetwork::new("127.0.0.1:0").await?;
-    
+    let mut mesh1 = MeshNetwork::new("127.0.0.1:0").await?;
+    let mut mesh2 = MeshNetwork::new("127.0.0.1:0").await?;
+
     // Subscribe to a topic
     mesh1.subscribe("test-topic").await?;
     mesh2.subscribe("test-topic").await?;
-    
+
     // Wait for discovery
     sleep(Duration::from_millis(100)).await;
-    
-    // Create a message
-    let message = MeshMessage::Custom {
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
+    // Create a message using the actual MeshMessage struct fields
+    let message = MeshMessage {
+        source: "test-node".to_string(),
+        destination: None,
         message_type: "test".to_string(),
         payload: vec![1, 2, 3, 4],
+        timestamp,
+        message_id: "test-msg-001".to_string(),
     };
-    
-    // Publish the message
+
+    // Publish the message from mesh1
     mesh1.publish("test-topic", message).await?;
-    
-    // TODO: In a real test, we would wait for and verify the message was received
-    
+
+    // Wait for and verify the message was received by mesh2
+    let received = mesh2.receive_timeout(Duration::from_secs(1)).await?;
+    assert!(
+        received.is_some(),
+        "Expected to receive a message within 1 second"
+    );
+    let received_msg = received.unwrap();
+    assert_eq!(received_msg.message_type, "test");
+    assert_eq!(received_msg.payload, vec![1, 2, 3, 4]);
+    assert_eq!(received_msg.source, "test-node");
+    assert_eq!(received_msg.message_id, "test-msg-001");
+
     Ok(())
 }
 

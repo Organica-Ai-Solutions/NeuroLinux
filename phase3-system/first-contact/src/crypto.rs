@@ -1,6 +1,10 @@
 //! Cryptography module
 
 use anyhow::Result;
+use chacha20poly1305::{
+    aead::{Aead, AeadCore, KeyInit, OsRng},
+    ChaCha20Poly1305,
+};
 use std::fs;
 use std::path::Path;
 use tracing::info;
@@ -42,12 +46,30 @@ pub async fn generate_keys(output: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn encrypt_data(_data: &[u8], _key: &[u8]) -> Result<Vec<u8>> {
-    // TODO: Implement ChaCha20-Poly1305 encryption
-    Ok(Vec::new())
+pub fn encrypt_data(data: &[u8], key: &[u8]) -> Result<Vec<u8>> {
+    anyhow::ensure!(key.len() == 32, "Key must be exactly 32 bytes for ChaCha20-Poly1305");
+    let cipher = ChaCha20Poly1305::new_from_slice(key)
+        .map_err(|e| anyhow::anyhow!("Invalid key: {:?}", e))?;
+    let nonce = ChaCha20Poly1305::generate_nonce(&mut OsRng);
+    let ciphertext = cipher
+        .encrypt(&nonce, data)
+        .map_err(|e| anyhow::anyhow!("Encryption failed: {:?}", e))?;
+    // Output: 12-byte nonce || ciphertext+tag
+    let mut output = Vec::with_capacity(12 + ciphertext.len());
+    output.extend_from_slice(&nonce);
+    output.extend_from_slice(&ciphertext);
+    Ok(output)
 }
 
-pub fn decrypt_data(_data: &[u8], _key: &[u8]) -> Result<Vec<u8>> {
-    // TODO: Implement ChaCha20-Poly1305 decryption
-    Ok(Vec::new())
+pub fn decrypt_data(data: &[u8], key: &[u8]) -> Result<Vec<u8>> {
+    anyhow::ensure!(key.len() == 32, "Key must be exactly 32 bytes for ChaCha20-Poly1305");
+    anyhow::ensure!(data.len() > 12, "Ciphertext too short (must be > 12 bytes)");
+    let cipher = ChaCha20Poly1305::new_from_slice(key)
+        .map_err(|e| anyhow::anyhow!("Invalid key: {:?}", e))?;
+    let (nonce_bytes, ciphertext) = data.split_at(12);
+    let nonce = chacha20poly1305::Nonce::from_slice(nonce_bytes);
+    let plaintext = cipher
+        .decrypt(nonce, ciphertext)
+        .map_err(|e| anyhow::anyhow!("Decryption failed (bad key or corrupted data): {:?}", e))?;
+    Ok(plaintext)
 }

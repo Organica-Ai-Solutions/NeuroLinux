@@ -111,17 +111,62 @@ pub async fn status(client: &KernelClient, name: &str) -> Result<()> {
 }
 
 pub async fn logs(_client: &KernelClient, name: &str, follow: bool, lines: usize) -> Result<()> {
-    println!("{} {} (last {} lines)", 
+    println!("{} {} (last {} lines)",
         "📜 Agent logs:".cyan().bold(), name.green(), lines);
-    
-    if follow {
-        println!("{}", "Following logs (Ctrl+C to exit)...".yellow());
-        // TODO: Implement log following
-        println!("{}", "Log following not yet implemented.".red());
-    } else {
-        // TODO: Fetch and display logs
-        println!("{}", "Log fetching not yet implemented.".yellow());
+
+    let log_path = format!("/var/log/neurolinux/{}.log", name);
+
+    // Print last N lines
+    match std::fs::read_to_string(&log_path) {
+        Ok(content) => {
+            let all_lines: Vec<&str> = content.lines().collect();
+            let start = all_lines.len().saturating_sub(lines);
+            for line in &all_lines[start..] {
+                println!("{}", line);
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            println!("{}", format!("No log file at {}", log_path).yellow());
+        }
+        Err(e) => {
+            anyhow::bail!("Could not read log file: {}", e);
+        }
     }
-    
+
+    if follow {
+        use std::io::{BufRead, BufReader, Seek, SeekFrom};
+
+        println!("{}", "Following logs (Ctrl+C to exit)...".yellow());
+
+        // Wait for the log file to exist
+        let file = loop {
+            match std::fs::File::open(&log_path) {
+                Ok(f) => break f,
+                Err(_) => {
+                    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+                }
+            }
+        };
+
+        let mut reader = BufReader::new(file);
+        reader.seek(SeekFrom::End(0))?;
+
+        loop {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) => {
+                    tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+                }
+                Ok(_) => {
+                    print!("{}", line);
+                }
+                Err(e) => {
+                    eprintln!("Log read error: {}", e);
+                    break;
+                }
+            }
+        }
+    }
+
     Ok(())
 }
