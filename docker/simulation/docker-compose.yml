@@ -1,0 +1,132 @@
+version: "3.9"
+
+# NeuroLinux Simulation Stack
+# Runs the full agent network without real hardware.
+# Usage:
+#   docker compose -f docker/simulation/docker-compose.yml up
+
+services:
+  zmq-bridge:
+    build:
+      context: ../..
+      dockerfile: docker/simulation/Dockerfile.bridge
+    environment:
+      NIS_PROTOCOL_URL: "http://nis-mock:8000"
+      HARDWARE_API_URL: "http://hw-mock:8085"
+      ZMQ_PUB_BIND: "tcp://*:5560"
+      ZMQ_SUB_BIND: "tcp://*:5559"
+      ZMQ_REP_BIND: "tcp://*:5561"
+    ports:
+      - "5559:5559"
+      - "5560:5560"
+      - "5561:5561"
+    networks: [neuro-sim]
+
+  nis-mock:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - ../../phase4-distributed/nis-integration:/app
+    command: >
+      sh -c "pip install fastapi uvicorn -q &&
+             python -c \"
+import uvicorn
+from fastapi import FastAPI
+app = FastAPI()
+
+@app.post('/chat/simple')
+async def chat(body: dict):
+    return {'response': f'Mock NIS response to: {body.get(\"message\", \"\")}', 'status': 'ok'}
+
+@app.post('/reasoning/analyze')
+async def reason(body: dict):
+    return {'result': f'Reasoning about: {body.get(\"query\", \"\")}', 'confidence': 0.8}
+
+@app.post('/reasoning/plan')
+async def plan(body: dict):
+    return {'steps': [{'type': 'wait', 'duration': 0.5}], 'goal': body.get('goal')}
+
+@app.get('/v4/consciousness/status')
+async def status():
+    return {'status': 'operational', 'mode': 'mock'}
+
+@app.post('/memory/store')
+async def store(body: dict): return {'success': True}
+
+@app.get('/memory/retrieve/{key}')
+async def retrieve(key: str): return {'value': None}
+
+uvicorn.run(app, host='0.0.0.0', port=8000)
+\""
+    ports:
+      - "8000:8000"
+    networks: [neuro-sim]
+
+  hw-mock:
+    image: python:3.11-slim
+    command: >
+      sh -c "pip install fastapi uvicorn -q &&
+             python -c \"
+import uvicorn
+from fastapi import FastAPI
+app = FastAPI()
+
+@app.get('/system')
+async def system():
+    return {'can': {'connected': False, 'detected': False}, 'cpu_percent': 5.0, 'temperature': 42.0}
+
+@app.get('/camera/status')
+async def camera():
+    return {'available': False, 'simulated': True}
+
+@app.post('/arm/stop')
+async def arm_stop():
+    return {'success': True}
+
+uvicorn.run(app, host='0.0.0.0', port=8085)
+\""
+    ports:
+      - "8085:8085"
+    networks: [neuro-sim]
+
+  sim-agent:
+    build:
+      context: ../..
+      dockerfile: docker/simulation/Dockerfile.agents
+    command: python /agents/simulation/sim_agent.py
+    environment:
+      NEUROKERNEL_PUB: "tcp://zmq-bridge:5559"
+      NEUROKERNEL_SUB: "tcp://zmq-bridge:5560"
+      NIS_PROTOCOL_URL: "http://nis-mock:8000"
+      HARDWARE_API_URL: "http://hw-mock:8085"
+    depends_on: [zmq-bridge, nis-mock, hw-mock]
+    networks: [neuro-sim]
+
+  reasoning-agent:
+    build:
+      context: ../..
+      dockerfile: docker/simulation/Dockerfile.agents
+    command: python /agents/reasoning/reasoning_agent.py
+    environment:
+      NEUROKERNEL_PUB: "tcp://zmq-bridge:5559"
+      NEUROKERNEL_SUB: "tcp://zmq-bridge:5560"
+      NIS_PROTOCOL_URL: "http://nis-mock:8000"
+    depends_on: [zmq-bridge, sim-agent]
+    networks: [neuro-sim]
+
+  action-agent:
+    build:
+      context: ../..
+      dockerfile: docker/simulation/Dockerfile.agents
+    command: python /agents/action/action_agent.py
+    environment:
+      NEUROKERNEL_PUB: "tcp://zmq-bridge:5559"
+      NEUROKERNEL_SUB: "tcp://zmq-bridge:5560"
+      NIS_PROTOCOL_URL: "http://nis-mock:8000"
+      HARDWARE_API_URL: "http://hw-mock:8085"
+    depends_on: [zmq-bridge, sim-agent]
+    networks: [neuro-sim]
+
+networks:
+  neuro-sim:
+    driver: bridge

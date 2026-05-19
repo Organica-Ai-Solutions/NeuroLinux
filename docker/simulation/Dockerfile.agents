@@ -1,0 +1,11 @@
+FROM python:3.11-slim
+
+RUN pip install --no-cache-dir \
+    pyzmq \
+    aiohttp \
+    asyncio \
+    pybullet \
+    numpy
+
+COPY phase2-neurokernel/agents /agents
+WORKDIR /agents

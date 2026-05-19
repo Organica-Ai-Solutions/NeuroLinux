@@ -25,6 +25,13 @@ import aiohttp
 import zmq
 import zmq.asyncio
 
+try:
+    sys.path.insert(0, '/opt/neurolinux')
+    from llm_client import get_llm_client, LLMClient
+    LLM_CLIENT_AVAILABLE = True
+except ImportError:
+    LLM_CLIENT_AVAILABLE = False
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
@@ -106,22 +113,45 @@ class BaseAgent(ABC):
             self.sub_socket.close()
         self.zmq_context.term()
     
+    def _get_llm_client(self) -> Optional[Any]:
+        """Get the local LLM client as fallback when NIS is unavailable."""
+        if not LLM_CLIENT_AVAILABLE:
+            return None
+        try:
+            return get_llm_client()
+        except Exception:
+            return None
+
     # ==================== NIS Protocol (AI/ML) API ====================
-    
+
     async def nis_chat(self, message: str, context: str = "") -> Dict[str, Any]:
-        """Send a chat message to NIS Protocol AI"""
+        """Send a chat message to NIS Protocol AI, falling back to local LLM."""
         try:
             async with self.http_session.post(
                 f"{self.NIS_PROTOCOL_URL}/chat/simple",
-                json={"message": message, "context": context}
+                json={"message": message, "context": context},
+                timeout=aiohttp.ClientTimeout(total=5)
             ) as resp:
                 if resp.status == 200:
                     return await resp.json()
-                else:
-                    return {"error": f"NIS chat failed: {resp.status}"}
-        except Exception as e:
-            self.metrics['errors'] += 1
-            return {"error": str(e)}
+        except Exception:
+            pass
+
+        # Fallback: use local LLM client
+        llm = self._get_llm_client()
+        if llm:
+            try:
+                prompt = f"{context}\n\n{message}" if context else message
+                response = await llm.generate(
+                    prompt=prompt,
+                    system_prompt="You are a helpful AI assistant embedded in a robotics system."
+                )
+                return {"response": response.text, "provider": response.provider, "fallback": True}
+            except Exception as e:
+                self.metrics['errors'] += 1
+                return {"error": str(e), "fallback": True}
+
+        return {"error": "NIS Protocol unavailable and no local LLM configured"}
     
     async def nis_consciousness_status(self) -> Dict[str, Any]:
         """Get consciousness system status from NIS Protocol"""
@@ -136,18 +166,81 @@ class BaseAgent(ABC):
             return {"error": str(e)}
     
     async def nis_reasoning(self, query: str, context: Dict = None) -> Dict[str, Any]:
-        """Request reasoning from NIS Protocol"""
+        """Request reasoning from NIS Protocol, falling back to local LLM."""
         try:
             async with self.http_session.post(
                 f"{self.NIS_PROTOCOL_URL}/reasoning/analyze",
-                json={"query": query, "context": context or {}}
+                json={"query": query, "context": context or {}},
+                timeout=aiohttp.ClientTimeout(total=5)
             ) as resp:
                 if resp.status == 200:
                     return await resp.json()
-                return {"error": f"Reasoning failed: {resp.status}"}
-        except Exception as e:
-            return {"error": str(e)}
+        except Exception:
+            pass
+
+        # Fallback: use local LLM
+        llm = self._get_llm_client()
+        if llm:
+            try:
+                ctx_str = json.dumps(context or {})
+                response = await llm.generate(
+                    prompt=f"Query: {query}\nContext: {ctx_str}",
+                    system_prompt=(
+                        "You are a logical reasoning system. Analyze the query and context, "
+                        "then provide a structured answer with: reasoning steps, conclusion, "
+                        "and confidence score (0-1). Be concise and factual."
+                    )
+                )
+                return {
+                    "result": response.text,
+                    "provider": response.provider,
+                    "model": response.model,
+                    "fallback": True
+                }
+            except Exception as e:
+                self.metrics['errors'] += 1
+                return {"error": str(e), "fallback": True}
+
+        return {"error": "Reasoning unavailable — NIS Protocol down, no local LLM"}
     
+    async def llm_stream(
+        self,
+        prompt: str,
+        system_prompt: str = "",
+        provider: Optional[str] = None
+    ):
+        """Stream text from local LLM or NIS Protocol. Yields text chunks."""
+        # Try NIS Protocol streaming first
+        try:
+            async with self.http_session.post(
+                f"{self.NIS_PROTOCOL_URL}/chat/stream",
+                json={"message": prompt, "context": system_prompt},
+                timeout=aiohttp.ClientTimeout(total=2)
+            ) as resp:
+                if resp.status == 200:
+                    async for line in resp.content:
+                        chunk = line.decode('utf-8').strip()
+                        if chunk:
+                            yield chunk
+                    return
+        except Exception:
+            pass
+
+        # Fallback: local LLM streaming
+        llm = self._get_llm_client()
+        if llm:
+            try:
+                async for chunk in llm.stream(
+                    prompt=prompt,
+                    system_prompt=system_prompt or None,
+                    provider=provider
+                ):
+                    yield chunk
+            except Exception as e:
+                yield f"[LLM Error: {e}]"
+        else:
+            yield "[No AI backend available]"
+
     async def nis_memory_store(self, key: str, value: Any, memory_type: str = "short_term") -> bool:
         """Store data in NIS Protocol memory"""
         try:
@@ -283,7 +376,15 @@ class BaseAgent(ABC):
         
         # Initialize agent-specific setup
         await self.on_start()
-        
+
+        # Log LLM fallback availability
+        llm = self._get_llm_client()
+        if llm:
+            available = llm.get_available_providers()
+            self.logger.info(f"Local LLM fallback available: {available}")
+        else:
+            self.logger.info("No local LLM fallback (NIS Protocol only)")
+
         # Announce startup
         await self.publish_event(f"{self.agent_name}.started", {
             "type": self.agent_type,

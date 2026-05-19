@@ -181,6 +181,17 @@ class VisionAgent(BaseAgent):
                 'frame_count': self.frame_count
             })
 
+    async def describe_scene(self, detections: list) -> str:
+        """Use LLM to describe the current scene based on detections."""
+        if not detections:
+            return "No objects detected in scene."
+        obj_list = ", ".join([f"{d.get('class', 'object')} ({d.get('confidence', 0):.0%})" for d in detections])
+        result = await self.nis_reasoning(
+            query=f"Describe this scene for a drone navigation system: {obj_list}",
+            context={"role": "vision", "agent": "drone"}
+        )
+        return result.get("result", result.get("response", "Scene analysis unavailable"))
+
 
 if __name__ == '__main__':
     run_agent(VisionAgent)
