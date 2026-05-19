@@ -466,4 +466,32 @@ export function UnifiedTradingDashboard() {
                 <div key={index} className="flex items-center justify-between p-3 border rounded-lg">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-full bg-purple-500/20 flex items-center justify-center">
-                      <span className="text-sm font-bold text-purple-400">{opp.symbol
+                      <span className="text-sm font-bold text-purple-400">{opp.symbol}</span>
+                    </div>
+                    <div>
+                      <div className="text-sm font-medium">{opp.exchangeA} → {opp.exchangeB}</div>
+                      <div className="text-xs text-muted-foreground">
+                        Spread: <span className={getSpreadColor(opp.spreadPercent)}>{opp.spreadPercent.toFixed(2)}%</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className={`text-sm font-bold ${getSpreadColor(opp.spreadPercent)}`}>
+                      +{opp.spreadPercent.toFixed(2)}%
+                    </div>
+                    <div className="text-xs text-muted-foreground">{formatCurrency(opp.estimatedProfit)}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <Target className="h-8 w-8 mx-auto mb-2 opacity-50" />
+              <p>No arbitrage opportunities detected</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
