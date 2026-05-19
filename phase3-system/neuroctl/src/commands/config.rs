@@ -29,9 +29,44 @@ pub async fn set(client: &KernelClient, key: &str, value: &str) -> Result<()> {
 }
 
 pub async fn edit(_client: &KernelClient) -> Result<()> {
-    println!("{}", "📝 Edit Configuration (Coming Soon)".cyan().bold());
-    println!("\nThis will open your default editor with the config file.");
-    println!();
+    let config_path = "/etc/neurolinux/neurokernel.toml";
+
+    // Create with defaults if missing
+    if !std::path::Path::new(config_path).exists() {
+        if let Some(parent) = std::path::Path::new(config_path).parent() {
+            std::fs::create_dir_all(parent).ok();
+        }
+        std::fs::write(config_path, DEFAULT_CONFIG_TOML)?;
+        println!("{}", "Created default config file.".green());
+    }
+
+    let editor = std::env::var("EDITOR")
+        .or_else(|_| std::env::var("VISUAL"))
+        .unwrap_or_else(|_| {
+            for ed in &["nano", "vi", "vim"] {
+                if std::process::Command::new("which")
+                    .arg(ed)
+                    .output()
+                    .map(|o| o.status.success())
+                    .unwrap_or(false)
+                {
+                    return ed.to_string();
+                }
+            }
+            "vi".to_string()
+        });
+
+    println!("{} {}", "📝 Opening config in".cyan().bold(), editor.green());
+
+    let status = std::process::Command::new(&editor)
+        .arg(config_path)
+        .status()?;
+
+    if status.success() {
+        println!("{}", "✅ Configuration saved.".green().bold());
+    } else {
+        anyhow::bail!("Editor exited with status: {}", status);
+    }
     Ok(())
 }
 
