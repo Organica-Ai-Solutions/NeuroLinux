@@ -15,13 +15,7 @@ import {
   Play,
   RefreshCw
 } from "lucide-react"
-
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
+import API_CONFIG from "@/config/api"
 
 interface Tool {
   name: string
@@ -66,7 +60,7 @@ export default function ToolsPage() {
 
   const fetchTools = async () => {
     try {
-      const API_BASE = getApiBase()
+      const API_BASE = API_CONFIG.AI_API
       const resp = await fetch(`${API_BASE}/mcp/tools`, { signal: AbortSignal.timeout(4000) })
       if (resp.ok) {
         const data = await resp.json()
@@ -90,7 +84,7 @@ export default function ToolsPage() {
     setResult(null)
     
     try {
-      const API_BASE = getApiBase()
+      const API_BASE = API_CONFIG.AI_API
 
       // Try MCP invoke first, fall back to NIS system/shell
       let resp: Response | null = null
@@ -281,7 +275,7 @@ export default function ToolsPage() {
                   setSelectedTool(action.tool)
                   setExecuting(true)
                   try {
-                    const API_BASE = getApiBase()
+                    const API_BASE = API_CONFIG.AI_API
                     // Map tool action to shell command
                     const cmd = action.cmd
                       ?? (action.tool === 'system_info' ? 'uname -a && cat /proc/cpuinfo | head -10' : null)

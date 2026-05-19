@@ -7,14 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { Terminal, Send, Trash2, History, Shield, Clock } from "lucide-react"
 import { useState, useRef, useEffect, useCallback } from "react"
-
-// Dynamic API URL based on current hostname
-const getNisBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8085`
-  }
-  return 'http://localhost:8000'
-}
+import API_CONFIG from "@/config/api"
 
 interface AuditEntry {
   id: string
@@ -89,7 +82,7 @@ export default function TerminalPage() {
     
     try {
       // Use the agentic AI to process commands
-      const response = await fetch(`${getNisBase()}/chat`, {
+      const response = await fetch(`${API_CONFIG.AGENT_API}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: cmd }),

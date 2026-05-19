@@ -24,15 +24,9 @@ import {
   HardDrive
 } from "lucide-react"
 import { Progress } from "@/components/ui/progress"
+import API_CONFIG from "@/config/api"
 
-// Dynamic API URL based on current hostname
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
-const API_BASE = getApiBase()
+const API_BASE = API_CONFIG.AI_API
 
 interface OTAHealth {
   healthy: boolean
@@ -60,9 +54,9 @@ interface SettingsState {
 }
 
 const defaultSettings: SettingsState = {
-  apiEndpoint: 'http://localhost:8000',
-  nisEndpoint: 'http://localhost:8000',
-  wsEndpoint: 'ws://localhost:8000/ws',
+  apiEndpoint: API_CONFIG.AI_API,
+  nisEndpoint: API_CONFIG.AI_API,
+  wsEndpoint: API_CONFIG.WS_AI,
   autoRefresh: true,
   refreshInterval: 30,
   realtimeCharts: true,

@@ -5,13 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Network, Globe, Shield, Zap, RefreshCw, Plus, Wifi } from "lucide-react"
-
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
+import API_CONFIG from "@/config/api"
 
 interface GridNode {
   id: string
@@ -181,7 +175,7 @@ export default function NeuroGridPage() {
 
   const fetchNodes = async () => {
     try {
-      const API_BASE = getApiBase()
+      const API_BASE = API_CONFIG.AI_API
       const resp = await fetch(`${API_BASE}/devices`, { signal: AbortSignal.timeout(5000) })
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
       const raw = await resp.json()

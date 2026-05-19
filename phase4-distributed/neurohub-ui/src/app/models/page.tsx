@@ -31,13 +31,7 @@ import {
   Bot,
   User
 } from "lucide-react"
-
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
+import API_CONFIG from "@/config/api"
 
 interface ModelInfo {
   name: string
@@ -113,7 +107,7 @@ export default function ModelsPage() {
 
   const fetchModels = async () => {
     try {
-      const API_BASE = getApiBase()
+      const API_BASE = API_CONFIG.AI_API
       const resp = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(5000) })
       if (resp.ok) {
         // /health doesn't return models — use static list
@@ -133,7 +127,7 @@ export default function ModelsPage() {
 
   const fetchBitnetStatus = async () => {
     try {
-      const API_BASE = getApiBase()
+      const API_BASE = API_CONFIG.AI_API
       const resp = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(5000) })
       if (resp.ok) {
         const data = await resp.json()
@@ -180,7 +174,7 @@ export default function ModelsPage() {
   const downloadModel = async (modelName: string) => {
     setDownloading(modelName)
     try {
-      const API_BASE = getApiBase()
+      const API_BASE = API_CONFIG.AI_API
       // Map model name to model ID
       const modelMap: Record<string, string> = {
         "BitNet b1.58 700M": "bitnet-700m",
@@ -209,7 +203,7 @@ export default function ModelsPage() {
 
   const activateModel = async (modelName: string) => {
     try {
-      const API_BASE = getApiBase()
+      const API_BASE = API_CONFIG.AI_API
       const modelMap: Record<string, string> = {
         "BitNet b1.58 700M": "bitnet-700m",
         "BitNet b1.58 1.3B": "bitnet-1.3b",
@@ -262,7 +256,7 @@ export default function ModelsPage() {
     setGenerating(true)
 
     try {
-      const API_BASE = getApiBase()
+      const API_BASE = API_CONFIG.AI_API
       const params = new URLSearchParams({
         prompt: userMessage.content,
         max_tokens: '256',

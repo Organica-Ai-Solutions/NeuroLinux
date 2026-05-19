@@ -6,13 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Package, Download, Star, Search, Plus, RefreshCw, CheckCircle, Loader2 } from "lucide-react"
-
-const getNsBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8006`
-  }
-  return 'http://localhost:8006'
-}
+import API_CONFIG from "@/config/api"
 
 interface PackageInfo {
   id: string
@@ -36,7 +30,7 @@ export default function NeuroStorePage() {
   useEffect(() => {
     const fetchPackages = async () => {
       try {
-        const NS = getNsBase()
+        const NS = API_CONFIG.NEUROSTORE_API
         const [catResp, instResp, storResp] = await Promise.all([
           fetch(`${NS}/catalog`, { signal: AbortSignal.timeout(6000) }),
           fetch(`${NS}/installed`, { signal: AbortSignal.timeout(6000) }),
@@ -73,7 +67,7 @@ export default function NeuroStorePage() {
   const handleInstall = async (pkgId: string) => {
     setInstalling(pkgId)
     try {
-      const NS = getNsBase()
+      const NS = API_CONFIG.NEUROSTORE_API
       const pkg = packages.find(p => p.id === pkgId)
       const action = pkg?.installed ? 'uninstall' : 'install'
       const resp = await fetch(`${NS}/${action}/${pkgId}`, { method: 'POST' })

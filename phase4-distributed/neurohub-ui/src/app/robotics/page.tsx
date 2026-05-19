@@ -10,13 +10,7 @@ import {
   Zap, ChevronUp, ChevronDown, Home, Waves,
   Wifi, WifiOff
 } from "lucide-react"
-
-const getAgentBase = () => {
-  if (typeof window !== "undefined") {
-    return `http://${window.location.hostname}:8085`
-  }
-  return "http://localhost:8085"
-}
+import API_CONFIG from "@/config/api"
 
 interface ArmStatus {
   detected: boolean
@@ -29,16 +23,15 @@ export default function RoboticsPage() {
   const [loading, setLoading] = useState<string | null>(null)
   const [armStatus, setArmStatus] = useState<ArmStatus>({ detected: false, port: null })
   const [servoAngles, setServoAngles] = useState<number[]>([0, 0, 0, 0, 0, 0])
-  const [agentBase, setAgentBase] = useState("http://localhost:8085")
+  const [agentBase, setAgentBase] = useState(API_CONFIG.AGENT_API)
 
   useEffect(() => {
-    setAgentBase(getAgentBase())
     checkStatus()
   }, [])
 
   const checkStatus = async () => {
     try {
-      const base = getAgentBase()
+      const base = API_CONFIG.AGENT_API
       const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout(5000) })
       if (r.ok) {
         const d = await r.json()

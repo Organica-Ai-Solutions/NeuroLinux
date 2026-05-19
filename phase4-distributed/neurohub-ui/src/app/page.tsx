@@ -13,6 +13,7 @@ import { Wifi, WifiOff, RefreshCw, Zap, Target, CheckCircle2, Shield, ChevronRig
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import Link from "next/link"
+import API_CONFIG from "@/config/api"
 
 // Empty default data - will be populated from API
 const defaultData: DashboardData = {
@@ -41,8 +42,7 @@ interface AutonomySnap {
   watchdog: Record<string, { up: boolean | null }>
 }
 
-const getHost = () => typeof window !== "undefined" ? window.location.hostname : "localhost"
-const NIS = () => `http://${getHost()}:8085`
+const NIS = () => API_CONFIG.AGENT_API
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData>(defaultData)

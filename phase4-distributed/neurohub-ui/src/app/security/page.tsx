@@ -5,15 +5,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Shield, Key, Lock, AlertTriangle, CheckCircle, Users, RefreshCw } from "lucide-react"
+import API_CONFIG from "@/config/api"
 
-// Dynamic API URL based on current hostname
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
-const API_BASE = getApiBase()
+const API_BASE = API_CONFIG.AI_API
 
 interface SecurityStatus {
   score: string

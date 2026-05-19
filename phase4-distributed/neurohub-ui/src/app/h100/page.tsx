@@ -12,11 +12,10 @@ import {
   Brain, Server, HardDrive, Clock, Wifi, WifiOff,
   BarChart3, Play, Square
 } from "lucide-react"
+import API_CONFIG from "@/config/api"
 
 const H100_URL = "http://172.16.1.83:8100"
-const NIS_URL = typeof window !== 'undefined'
-  ? `http://${window.location.hostname}:8000`
-  : 'http://localhost:8000'
+const NIS_URL = API_CONFIG.AI_API
 
 interface GpuInfo {
   index: number
