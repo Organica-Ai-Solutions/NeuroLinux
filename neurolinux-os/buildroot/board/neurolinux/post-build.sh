@@ -54,6 +54,7 @@ chmod +x "${TARGET_DIR}/usr/bin/neuroctl-can" 2>/dev/null || true
 chmod +x "${TARGET_DIR}/usr/bin/neurolinux-setup" 2>/dev/null || true
 chmod +x "${TARGET_DIR}/usr/bin/neurolinux-first-boot" 2>/dev/null || true
 chmod +x "${TARGET_DIR}/usr/bin/neurolinux-kiosk" 2>/dev/null || true
+chmod +x "${TARGET_DIR}/usr/local/bin/neurolinux-verify-ai-hat" 2>/dev/null || true
 
 # Create build info
 echo "NeuroLinux OS v1.0.0" > "${TARGET_DIR}/etc/neurolinux/build-info"
@@ -90,6 +91,11 @@ camera_auto_detect=1
 # UART for debugging (disable Bluetooth on UART)
 enable_uart=1
 dtoverlay=disable-bt
+
+# PCIe / AI HAT+ (Hailo NPU) — force Gen 3 for full 26 TOPS bandwidth on Pi 5.
+# Pi 5 PCIe defaults to Gen 2 for stability; Gen 3 is required to hit the
+# AI HAT+ 26 TOPS ceiling. Safe with the official on-board Hailo-8 / 8L HATs.
+dtparam=pciex1_gen=3
 
 # Performance
 arm_boost=1

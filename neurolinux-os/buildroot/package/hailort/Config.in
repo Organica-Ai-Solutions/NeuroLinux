@@ -1,0 +1,24 @@
+config BR2_PACKAGE_HAILORT
+	bool "hailort"
+	depends on BR2_aarch64
+	depends on BR2_TOOLCHAIN_BUILDROOT_CXX
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_9
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_USE_MMU
+	select BR2_PACKAGE_HOST_CMAKE
+	help
+	  HailoRT — userspace runtime for the Hailo-8 / Hailo-8L NPU as
+	  shipped on the Raspberry Pi AI HAT+ (13 or 26 TOPS). Provides:
+
+	    - libhailort.so       userspace runtime library
+	    - hailortcli          CLI: device scan, firmware load, benchmarks
+	    - PCIe firmware .bin  NPU firmware, loaded on device open
+
+	  Requires the hailo_pci kernel module (see hailort-driver) and
+	  PCIe Gen 3 enabled on the Pi 5 (dtparam=pciex1_gen=3).
+
+	  https://github.com/hailo-ai/hailort
+
+comment "hailort needs an aarch64 toolchain w/ C++17 and MMU support"
+	depends on !BR2_aarch64 || !BR2_TOOLCHAIN_BUILDROOT_CXX \
+		|| !BR2_INSTALL_LIBSTDCPP || !BR2_USE_MMU

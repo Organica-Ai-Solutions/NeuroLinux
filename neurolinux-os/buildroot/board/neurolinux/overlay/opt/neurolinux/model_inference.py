@@ -10,8 +10,14 @@ Loads and serves the trained models baked into the Pi image:
   - camera_follow      (tracking,  0.98 MB) — lock-on and track objects
   - rl_ppo             (RL policy, 0.45 MB) — adaptive arm control
 
-All models run fully on-device (Pi 5 CPU/NEON) — no H100 needed for inference.
-Large models (Cosmos, GPT transformer) are served from H100 via NIS Protocol.
+All models run fully on-device — nav / obstacle / RL / tracking use the CPU
+(ARM Cortex-A76 + NEON). Vision detection (yolov8n) is offloaded to the
+Hailo AI HAT+ NPU via vision_service.py when the HAT is attached; check
+/health here for NPU presence and /health on the vision service for the
+actual delegate in use.
+
+Large models (Cosmos, GPT transformer) are served from a cloud/remote node
+via NIS Protocol (H100 grant retired — no local training path).
 
 Copyright 2025 Organica AI Solutions
 """
@@ -34,9 +40,16 @@ logger = logging.getLogger("neurolinux.inference")
 # ── Config ────────────────────────────────────────────────────────────────────
 MODELS_DIR = Path(os.environ.get("MODELS_DIR", "/opt/neurolinux/models"))
 PORT = int(os.environ.get("INFERENCE_PORT", "8010"))
-DEVICE = "cpu"  # Pi 5 — ARM Cortex-A76, no GPU
+DEVICE = "cpu"  # Pi 5 CPU for nav/obstacle/RL. Vision goes through Hailo NPU.
 
-app = FastAPI(title="NeuroLinux On-Device Inference", version="0.6.0")
+# Hailo AI HAT+ presence check — informational for /health.
+try:
+    import hailo_inference  # noqa: F401
+    _HAILO_INFO = hailo_inference.device_info
+except Exception:
+    _HAILO_INFO = None
+
+app = FastAPI(title="NeuroLinux On-Device Inference", version="0.7.0")
 
 # ── Model registry ────────────────────────────────────────────────────────────
 _models: Dict[str, Any] = {}
@@ -174,13 +187,16 @@ async def startup():
 
 @app.get("/health")
 async def health():
-    return {
+    payload = {
         "status": "ok",
         "models_loaded": len(_models),
         "models_dir": str(MODELS_DIR),
         "device": DEVICE,
         "port": PORT,
     }
+    if _HAILO_INFO is not None:
+        payload["hailo"] = _HAILO_INFO()
+    return payload
 
 
 @app.get("/models")

@@ -34,17 +34,16 @@ NeuroLinux uses a layered architecture where 90%+ of code is hardware-agnostic. 
 |------|-------|
 | **Status** | Primary Development Target |
 | **CPU** | Broadcom BCM2712, Quad-core Cortex-A76 @ 2.4GHz |
-| **RAM** | 4GB / 8GB LPDDR4X |
+| **RAM** | 4GB / 8GB LPDDR4X (3GB SKU also available, Apr 2026) |
 | **GPU** | VideoCore VII |
-| **AI Acceleration** | CPU-only (NPU via USB) |
-| **Price** | ~$80 |
-| **Use Cases** | Prototyping, Education, Hobbyist Robotics |
+| **AI Acceleration** | Hailo AI HAT+ over PCIe Gen 3 — Hailo-8L (13 TOPS, $70) or Hailo-8 (26 TOPS, $110) |
+| **Price** | Board ~$45–$84 + AI HAT+ $70/$110 |
+| **Use Cases** | Prototyping, Education, Hobbyist Robotics, Edge NN Inference |
 
 **Build Command:**
 ```bash
-./build-neurolinux.sh --machine raspberrypi5
-# Or with Docker:
-bitbake neurolinux-image MACHINE=raspberrypi5
+# Buildroot (BR2_EXTERNAL — this repo layout):
+make BR2_EXTERNAL=$(pwd)/neurolinux-os/buildroot neurolinux_pi5_defconfig && make
 ```
 
 **Supported Peripherals:**
@@ -52,7 +51,14 @@ bitbake neurolinux-image MACHINE=raspberrypi5
 - SPI devices (displays, ADCs)
 - GPIO (motors, servos, LEDs)
 - Camera Module 3 / HQ Camera
-- USB AI accelerators (Coral, Intel NCS2)
+- **Hailo AI HAT+ (13 or 26 TOPS)** — official Raspberry Pi NPU over PCIe
+- Legacy USB AI accelerators (Coral, Intel NCS2) still supported but AI HAT+ preferred
+
+**AI HAT+ Setup (baked into `neurolinux_pi5_defconfig`):**
+- `dtparam=pciex1_gen=3` in config.txt (post-build.sh) — required for full 26 TOPS bandwidth
+- `hailo_pci.ko` kernel module (package/hailort-driver) — auto-loads at boot
+- HailoRT userspace + `hailortcli` (package/hailort) — `/dev/hailo0` accessible to `video` group
+- Drop compiled `.hef` models into `/opt/neurolinux/models/hef/`; vision_service.py prefers the NPU over CPU YOLO automatically
 
 ---
 
@@ -62,7 +68,7 @@ bitbake neurolinux-image MACHINE=raspberrypi5
 
 | Spec | Value |
 |------|-------|
-| **Status** | Planned (Q1 2025) |
+| **Status** | Deferred — Pi 5 + AI HAT+ 26 TOPS covers most edge-inference cases at ~1/5 the price. Revisit when a customer needs >40 TOPS or CUDA. |
 | **CPU** | 6-core Arm Cortex-A78AE @ 1.5GHz |
 | **RAM** | 8GB LPDDR5 |
 | **GPU** | 1024-core NVIDIA Ampere |
@@ -88,7 +94,7 @@ bitbake neurolinux-image MACHINE=raspberrypi5
 
 | Spec | Value |
 |------|-------|
-| **Status** | Planned (Q2 2025) |
+| **Status** | Deferred — not on the 2026 roadmap. Development happens on x86 dev boxes via `phase1-runtime`, production edge is Pi 5. |
 | **CPU** | Intel/AMD x86-64 |
 | **RAM** | 8GB+ recommended |
 | **GPU** | Optional (Intel/AMD/NVIDIA) |
@@ -222,13 +228,13 @@ sudo dd if=build/images/neurolinux-raspberrypi5.wic of=/dev/sdX bs=4M status=pro
 
 ## Performance Benchmarks
 
-| Metric | Pi 5 | Jetson Orin Nano | x86 (i5) |
-|--------|------|------------------|----------|
-| Agent Spawn Time | ~200ms | ~150ms | ~100ms |
-| IPC Throughput | 50K msg/s | 100K msg/s | 200K msg/s |
-| YOLO Inference | 2 FPS | 30 FPS | 15 FPS |
-| Power Consumption | 5-15W | 7-25W | 35-65W |
-| Boot Time | ~15s | ~20s | ~10s |
+| Metric | Pi 5 (CPU) | Pi 5 + AI HAT+ (26 TOPS) | Jetson Orin Nano | x86 (i5) |
+|--------|-----------|--------------------------|------------------|----------|
+| Agent Spawn Time | ~200ms | ~200ms | ~150ms | ~100ms |
+| IPC Throughput | 50K msg/s | 50K msg/s | 100K msg/s | 200K msg/s |
+| YOLO Inference (yolov8n) | 2 FPS | **~130 FPS** | 30 FPS | 15 FPS |
+| Power Consumption | 5–15W | 10–20W | 7–25W | 35–65W |
+| Boot Time | ~15s | ~15s | ~20s | ~10s |
 
 ---
 
@@ -236,8 +242,8 @@ sudo dd if=build/images/neurolinux-raspberrypi5.wic of=/dev/sdX bs=4M status=pro
 
 | Quarter | Platform | Status |
 |---------|----------|--------|
-| Q4 2024 | Raspberry Pi 5 | 🟢 In Development |
-| Q1 2025 | Jetson Orin Nano | 🟡 Planned |
-| Q2 2025 | Generic x86-64 | 🟡 Planned |
-| Q3 2025 | Orange Pi 5 | 🔵 Considering |
-| Q3 2025 | Jetson Orin NX | 🔵 Considering |
+| Q4 2024 | Raspberry Pi 5 (base) | 🟢 Shipped in v0.8.0 (May 2026) |
+| Q3 2026 | Pi 5 + Hailo AI HAT+ (13/26 TOPS) | 🟢 In Development (this branch) |
+| — | Jetson Orin Nano | ⚪ Deferred — Pi 5 + AI HAT+ covers the same use cases at lower cost |
+| — | Generic x86-64 | ⚪ Deferred — dev-only, not a production target |
+| — | Orange Pi 5 | 🔵 Considering — depends on Rockchip NPU support in Buildroot |

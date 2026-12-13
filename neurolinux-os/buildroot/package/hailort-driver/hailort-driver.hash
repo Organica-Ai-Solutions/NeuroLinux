@@ -1,0 +1,6 @@
+# Locally computed at build time. Run:
+#   make hailort-driver-source
+#   sha256sum output/build/hailort-driver-*.tar.gz
+# and paste the hash below.
+# sha256  <fill-in-after-first-fetch>  hailort-driver-4.24.0.tar.gz
+# sha256  <fill-in-after-first-fetch>  LICENSE

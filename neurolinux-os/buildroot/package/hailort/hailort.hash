@@ -1,0 +1,6 @@
+# Locally computed at build time. Run:
+#   make hailort-source
+#   sha256sum output/build/hailort-*.tar.gz
+# and paste the hash below. Also verify LICENSE hash after unpack.
+# sha256  <fill-in-after-first-fetch>  hailort-4.17.0.tar.gz
+# sha256  <fill-in-after-first-fetch>  LICENSE

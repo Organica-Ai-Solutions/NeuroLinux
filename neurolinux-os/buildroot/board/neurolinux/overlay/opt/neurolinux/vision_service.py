@@ -61,6 +61,18 @@ try:
 except ImportError:
     logger.warning("⚠️ YOLO not available - install with: pip install ultralytics")
 
+# Hailo AI HAT+ (PCIe NPU) — module stays inert when no HAT is attached.
+HAILO_AVAILABLE = False
+try:
+    import hailo_inference  # noqa: F401  (module lives in /opt/neurolinux/)
+    HAILO_AVAILABLE = hailo_inference.is_available()
+    if HAILO_AVAILABLE:
+        logger.info("✅ Hailo AI HAT+ detected — will prefer NPU over CPU YOLO")
+    else:
+        logger.info("ℹ️ Hailo NPU not present — using CPU YOLO path")
+except Exception as _exc:
+    logger.info("ℹ️ Hailo adapter unavailable (%s) — using CPU YOLO path", _exc)
+
 # Service configuration
 SERVICE_PORT = int(os.environ.get("VISION_SERVICE_PORT", "8004"))
 CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
@@ -139,10 +151,11 @@ class VisionService:
     def __init__(self):
         self.camera: Optional[Any] = None
         self.yolo_model: Optional[Any] = None
+        self.hailo_detector: Optional[Any] = None  # HailoDetector when NPU is loaded
         self.running = False
         self.streaming = False
         self.use_waldo = USE_WALDO
-        self.model_type = "none"  # Will be set to "yolo" or "waldo" when loaded
+        self.model_type = "none"  # "yolo" | "waldo" | "hailo" once loaded
         
         # Frame state
         self.current_frame: Optional[Any] = None
@@ -182,11 +195,22 @@ class VisionService:
         logger.info(f"VisionService initialized (WALDO: {self.use_waldo}, Tracking: {self.tracking_enabled})")
     
     def load_yolo(self) -> bool:
-        """Load YOLO or WALDO model"""
+        """Load Hailo NPU (preferred) or fall back to YOLO / WALDO on CPU."""
+        # 1. Prefer the Hailo AI HAT+ when both the NPU and a .hef are present.
+        #    WALDO always uses CPU (no aerial .hef in the model zoo yet).
+        if HAILO_AVAILABLE and not self.use_waldo:
+            det = hailo_inference.HailoDetector.load("yolov8n")
+            if det is not None:
+                self.hailo_detector = det
+                self.model_type = "hailo"
+                logger.info("✅ Loaded Hailo NPU detector (AI HAT+)")
+                return True
+            logger.info("Hailo NPU present but detector load failed — falling back to CPU YOLO")
+
         if not YOLO_AVAILABLE:
             logger.warning("YOLO/ultralytics not available")
             return False
-        
+
         try:
             if self.use_waldo:
                 # Load WALDO v3.0 from HuggingFace for drone/overhead detection
@@ -360,31 +384,44 @@ class VisionService:
         return None
     
     def detect_objects(self, frame: Any) -> List[Detection]:
-        """Run YOLO object detection on frame"""
-        if not self.yolo_model or frame is None:
+        """Run object detection on frame — Hailo NPU when loaded, else CPU YOLO."""
+        if frame is None:
             return []
-        
+        if self.hailo_detector is None and self.yolo_model is None:
+            return []
+
         try:
             start_time = time.time()
-            results = self.yolo_model(frame, verbose=False)
-            inference_time = (time.time() - start_time) * 1000
-            
-            detections = []
-            for result in results:
-                boxes = result.boxes
-                if boxes is not None:
-                    for box in boxes:
-                        x1, y1, x2, y2 = box.xyxy[0].tolist()
-                        conf = float(box.conf[0])
-                        cls_id = int(box.cls[0])
-                        cls_name = result.names[cls_id]
-                        
-                        detections.append(Detection(
-                            class_name=cls_name,
-                            confidence=conf,
-                            bbox=[int(x1), int(y1), int(x2), int(y2)],
-                            class_id=cls_id
-                        ))
+            detections: List[Detection] = []
+
+            if self.hailo_detector is not None:
+                # Hailo NPU path — returns detection dicts, wrap into our dataclass.
+                for d in self.hailo_detector.infer(frame):
+                    detections.append(Detection(
+                        class_name=d["class_name"],
+                        confidence=d["confidence"],
+                        bbox=d["bbox"],
+                        class_id=d["class_id"],
+                    ))
+                inference_time = (time.time() - start_time) * 1000
+            else:
+                results = self.yolo_model(frame, verbose=False)
+                inference_time = (time.time() - start_time) * 1000
+                for result in results:
+                    boxes = result.boxes
+                    if boxes is not None:
+                        for box in boxes:
+                            x1, y1, x2, y2 = box.xyxy[0].tolist()
+                            conf = float(box.conf[0])
+                            cls_id = int(box.cls[0])
+                            cls_name = result.names[cls_id]
+
+                            detections.append(Detection(
+                                class_name=cls_name,
+                                confidence=conf,
+                                bbox=[int(x1), int(y1), int(x2), int(y2)],
+                                class_id=cls_id
+                            ))
             
             # Apply tracking if enabled
             if self.tracking_enabled:
@@ -675,6 +712,8 @@ class VisionService:
             "running": self.running,
             "camera_open": self.camera is not None and self.camera.isOpened() if self.camera else False,
             "yolo_loaded": self.yolo_model is not None,
+            "hailo_loaded": self.hailo_detector is not None,
+            "hailo_available": HAILO_AVAILABLE,
             "model_type": self.model_type,
             "use_waldo": self.use_waldo,
             "frame_id": self.frame_id,

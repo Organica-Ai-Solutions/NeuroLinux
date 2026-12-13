@@ -1,0 +1,19 @@
+config BR2_PACKAGE_HAILORT_DRIVER
+	bool "hailort-driver"
+	depends on BR2_LINUX_KERNEL
+	depends on BR2_aarch64
+	select BR2_LINUX_KERNEL_EXT_HAILO_PCI if BR2_LINUX_KERNEL
+	help
+	  Out-of-tree PCIe kernel module (hailo_pci.ko) for the Hailo-8 /
+	  Hailo-8L NPU as shipped on the Raspberry Pi AI HAT+. Also ships
+	  the NPU firmware .bin into /lib/firmware/hailo/ where the module
+	  loads it via request_firmware() on device open.
+
+	  Pairs with the hailort userspace package. Requires the Pi 5 to
+	  have PCIe Gen 3 enabled (dtparam=pciex1_gen=3 — set for you in
+	  post-build.sh's config.txt).
+
+	  https://github.com/hailo-ai/hailort-drivers
+
+comment "hailort-driver needs a Linux kernel and aarch64 target"
+	depends on !BR2_LINUX_KERNEL || !BR2_aarch64
