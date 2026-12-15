@@ -33,14 +33,7 @@ import {
 } from "lucide-react"
 import { type Agent } from "@/lib/api"
 import { CreateAgentWizard, EmbodimentWizard } from "@/components/wizards"
-
-// API endpoints
-const getNisBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
+import API_CONFIG from "@/config/api"
 
 const agentIcons: Record<string, React.ElementType> = {
   'Robotics Agent': Cog,
@@ -76,7 +69,7 @@ export default function AgentsPage() {
   void creating
 
   const fetchAgents = async () => {
-    const NIS_BASE = getNisBase()
+    const NIS_BASE = API_CONFIG.AI_API
     try {
       setError(null)
       const [listResp, statusResp] = await Promise.all([
@@ -115,7 +108,7 @@ export default function AgentsPage() {
       alert('Please enter an agent name')
       return
     }
-    const NIS_BASE = getNisBase()
+    const NIS_BASE = API_CONFIG.AI_API
     try {
       const resp = await fetch(`${NIS_BASE}/agents/create`, {
         method: 'POST',
@@ -135,7 +128,7 @@ export default function AgentsPage() {
   })
 
   const controlAgent = async (agentId: string, action: 'start' | 'stop' | 'restart') => {
-    const NIS_BASE = getNisBase()
+    const NIS_BASE = API_CONFIG.AI_API
     try {
       // Try the control endpoint
       const resp = await fetch(`${NIS_BASE}/agents/${agentId}/control`, {
@@ -165,7 +158,7 @@ export default function AgentsPage() {
 
   const deleteAgent = async (agentId: string) => {
     if (!confirm('Delete this agent?')) return
-    const NIS_BASE = getNisBase()
+    const NIS_BASE = API_CONFIG.AI_API
     try {
       const resp = await fetch(`${NIS_BASE}/agents/${agentId}`, { method: 'DELETE' })
       if (resp.ok) {
@@ -415,7 +408,7 @@ export default function AgentsPage() {
                   Restart
                 </Button>
                 <Button variant="outline" size="sm" onClick={async () => {
-                  const NIS_BASE = getNisBase()
+                  const NIS_BASE = API_CONFIG.AI_API
                   try {
                     const resp = await fetch(`${NIS_BASE}/agents/${selectedAgent.id}/logs`)
                     if (resp.ok) {

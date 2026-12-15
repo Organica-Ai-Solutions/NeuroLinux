@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Activity, Cpu, MemoryStick, Network, HardDrive, Thermometer, RefreshCw } from "lucide-react"
 import { SystemChart } from "@/components/dashboard/system-chart"
 import { Button } from "@/components/ui/button"
+import API_CONFIG from "@/config/api"
 
 interface Metrics {
   cpu_usage: number
@@ -23,14 +24,7 @@ interface Metrics {
   per_core_usage?: number[]
 }
 
-// Dynamic API URL based on current hostname
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
-const API_BASE = getApiBase()
+const API_BASE = API_CONFIG.AI_API
 
 export default function TelemetryPage() {
   const [metrics, setMetrics] = useState<Metrics | null>(null)

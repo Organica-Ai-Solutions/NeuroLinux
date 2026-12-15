@@ -25,19 +25,10 @@ import {
   Target
 } from "lucide-react"
 import { useState, useEffect, useCallback } from "react"
+import API_CONFIG from "@/config/api"
 
-const getCognitiveBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8007`
-  }
-  return 'http://localhost:8007'
-}
-const getNisBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
+const getCognitiveBase = () => API_CONFIG.COGNITIVE_API
+const getNisBase = () => API_CONFIG.AI_API
 
 interface SystemState {
   level: string
@@ -97,7 +88,7 @@ interface EthicsAnalysis {
 
 export default function CognitivePage() {
   const [serviceStatus, setServiceStatus] = useState<'online' | 'offline' | 'loading'>('loading')
-  const [System Pipeline, setSystem Pipeline] = useState<SystemState | null>(null)
+  const [systemPipeline, setSystemPipeline] = useState<SystemState | null>(null)
   const [physics, setPhysics] = useState<PhysicsValidation | null>(null)
   const [simulation, setSimulation] = useState<SimulationResult | null>(null)
   const [safety, setSafety] = useState<SafetyAssessment | null>(null)
@@ -145,8 +136,8 @@ export default function CognitivePage() {
     })
   }
 
-  const evaluateSystem Pipeline = useCallback(async () => {
-    setLoading(prev => ({ ...prev, System Pipeline: true }))
+  const evaluateSystemPipeline = useCallback(async () => {
+    setLoading(prev => ({ ...prev, systemPipeline: true }))
     try {
       const context = {
         knows_own_state: 0.7,
@@ -170,11 +161,11 @@ export default function CognitivePage() {
       }
       const resp = await cogFetch('/System Pipeline/evaluate', context)
       const data = await resp.json()
-      setSystem Pipeline(data)
+      setSystemPipeline(data)
     } catch (e) {
       console.error('Failed to evaluate System Pipeline:', e)
     } finally {
-      setLoading(prev => ({ ...prev, System Pipeline: false }))
+      setLoading(prev => ({ ...prev, systemPipeline: false }))
     }
   }, [COGNITIVE_BASE, NIS_BASE])
 
@@ -362,20 +353,20 @@ export default function CognitivePage() {
               <h3 className="text-lg font-semibold">System Pipeline Evaluation</h3>
               <p className="text-sm text-muted-foreground">5 levels • 7 bias types • 5 ethical frameworks</p>
             </div>
-            <Button onClick={evaluateSystem Pipeline} disabled={loading.System Pipeline || serviceStatus !== 'online'}>
-              {loading.System Pipeline ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Play className="h-4 w-4 mr-2" />}
+            <Button onClick={evaluateSystemPipeline} disabled={loading.systemPipeline || serviceStatus !== 'online'}>
+              {loading.systemPipeline ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Play className="h-4 w-4 mr-2" />}
               Evaluate
             </Button>
           </div>
 
-          {System Pipeline && (
+          {systemPipeline && (
             <div className="grid gap-4 md:grid-cols-2">
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center justify-between">
                     <span>System Pipeline Level</span>
-                    <Badge className={getLevelColor(System Pipeline.level)}>
-                      {System Pipeline.level.toUpperCase().replace('_', ' ')}
+                    <Badge className={getLevelColor(systemPipeline.level)}>
+                      {systemPipeline.level.toUpperCase().replace('_', ' ')}
                     </Badge>
                   </CardTitle>
                 </CardHeader>
@@ -383,14 +374,14 @@ export default function CognitivePage() {
                   <div>
                     <div className="flex justify-between text-sm mb-1">
                       <span>Overall Score</span>
-                      <span>{(System Pipeline.overall_score * 100).toFixed(1)}%</span>
+                      <span>{(systemPipeline.overall_score * 100).toFixed(1)}%</span>
                     </div>
-                    <Progress value={System Pipeline.overall_score * 100} className="h-3" />
+                    <Progress value={systemPipeline.overall_score * 100} className="h-3" />
                   </div>
                   <Separator />
                   <div className="space-y-2">
                     <p className="text-sm font-medium">Components</p>
-                    {Object.entries(System Pipeline.components).map(([key, value]) => (
+                    {Object.entries(systemPipeline.components).map(([key, value]) => (
                       <div key={key} className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground w-32 truncate">{key.replace('_', ' ')}</span>
                         <Progress value={value * 100} className="h-2 flex-1" />
@@ -411,21 +402,21 @@ export default function CognitivePage() {
                 <CardContent className="space-y-4">
                   <div className="flex items-center justify-between">
                     <span className="text-sm">Bias Resistance</span>
-                    <Badge variant={System Pipeline.bias_resistance > 0.7 ? "default" : "destructive"}>
-                      {(System Pipeline.bias_resistance * 100).toFixed(0)}%
+                    <Badge variant={systemPipeline.bias_resistance > 0.7 ? "default" : "destructive"}>
+                      {(systemPipeline.bias_resistance * 100).toFixed(0)}%
                     </Badge>
                   </div>
                   <Separator />
                   <div>
                     <p className="text-sm font-medium mb-2">Detected Biases</p>
-                    {System Pipeline.detected_biases.length === 0 ? (
+                    {systemPipeline.detected_biases.length === 0 ? (
                       <div className="flex items-center gap-2 text-green-500">
                         <CheckCircle2 className="h-4 w-4" />
                         <span className="text-sm">No biases detected</span>
                       </div>
                     ) : (
                       <div className="flex flex-wrap gap-2">
-                        {System Pipeline.detected_biases.map(bias => (
+                        {systemPipeline.detected_biases.map(bias => (
                           <Badge key={bias} variant="destructive">{bias}</Badge>
                         ))}
                       </div>
@@ -434,14 +425,14 @@ export default function CognitivePage() {
                   <Separator />
                   <div className="flex items-center justify-between">
                     <span className="text-sm">Active Framework</span>
-                    <Badge variant="outline">{System Pipeline.active_framework}</Badge>
+                    <Badge variant="outline">{systemPipeline.active_framework}</Badge>
                   </div>
                 </CardContent>
               </Card>
             </div>
           )}
 
-          {!System Pipeline && !loading.System Pipeline && (
+          {!systemPipeline && !loading.systemPipeline && (
             <Card className="border-dashed">
               <CardContent className="pt-6 text-center text-muted-foreground">
                 <Brain className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -827,7 +818,7 @@ export default function CognitivePage() {
         </CardHeader>
         <CardContent>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={evaluateSystem Pipeline} disabled={serviceStatus !== 'online'}>
+            <Button variant="outline" size="sm" onClick={evaluateSystemPipeline} disabled={serviceStatus !== 'online'}>
               <Brain className="h-4 w-4 mr-2" />
               System Pipeline
             </Button>

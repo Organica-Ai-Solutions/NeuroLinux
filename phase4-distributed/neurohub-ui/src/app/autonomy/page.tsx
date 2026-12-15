@@ -12,9 +12,9 @@ import {
   CheckCircle2, XCircle, Loader2, AlertTriangle, Eye, Mic,
   RefreshCw, Trash2, ChevronRight, Bot, Radio, Database, FlameKindling
 } from "lucide-react"
+import API_CONFIG from "@/config/api"
 
-const getHost = () => typeof window !== "undefined" ? window.location.hostname : "localhost"
-const NIS = () => `http://${getHost()}:8085`
+const NIS = () => API_CONFIG.AGENT_API
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface TaskEntry {

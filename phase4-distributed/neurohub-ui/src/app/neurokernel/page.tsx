@@ -7,15 +7,9 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Input } from "@/components/ui/input"
 import { Cpu, Play, Pause, RotateCcw, Activity, Clock, Layers, Brain, Sparkles, MessageSquare, RefreshCw, Send } from "lucide-react"
+import API_CONFIG from "@/config/api"
 
-// Dynamic API URL based on current hostname
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
-const API_BASE = getApiBase()
+const API_BASE = API_CONFIG.AI_API
 
 interface NISStatus {
   status: string

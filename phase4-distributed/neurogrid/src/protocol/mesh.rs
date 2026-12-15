@@ -27,6 +27,7 @@ pub struct MeshNetwork {
     local_peer_id: PeerId,
     subscribed_topics: HashSet<String>,
     event_sender: mpsc::Sender<FloodsubEvent>,
+    message_rx: mpsc::Receiver<MeshMessage>,
 }
 
 impl MeshNetwork {
@@ -62,16 +63,23 @@ impl MeshNetwork {
         let addr = listen_address.parse()?;
         swarm.listen_on(addr)?;
 
-        // Create a channel for FloodsubEvents
-        let (event_sender, mut event_receiver) = mpsc::channel(32);
+        // Internal channel: swarm drives events into event_sender;
+        // event_sender is stored so callers can push raw FloodsubEvents if needed.
+        let (event_sender, mut event_receiver) = mpsc::channel::<FloodsubEvent>(32);
 
-        // Spawn a task to handle events
-        let event_sender_clone = event_sender.clone();
+        // Decoded-message channel exposed to callers via receive_timeout().
+        let (message_tx, message_rx) = mpsc::channel::<MeshMessage>(64);
+
+        // Spawn a task that reads raw FloodsubEvents and decodes them into MeshMessages.
         tokio::spawn(async move {
             while let Some(event) = event_receiver.recv().await {
                 debug!("Received FloodsubEvent: {:?}", event);
-                if let Err(e) = event_sender_clone.send(event).await {
-                    error!("Failed to forward FloodsubEvent: {}", e);
+                if let FloodsubEvent::Message(msg) = event {
+                    if let Ok(mesh_msg) = serde_json::from_slice::<MeshMessage>(&msg.data) {
+                        if let Err(e) = message_tx.send(mesh_msg).await {
+                            error!("Failed to forward MeshMessage: {}", e);
+                        }
+                    }
                 }
             }
         });
@@ -81,6 +89,7 @@ impl MeshNetwork {
             local_peer_id,
             subscribed_topics: HashSet::new(),
             event_sender,
+            message_rx,
         })
     }
 
@@ -129,5 +138,15 @@ impl MeshNetwork {
         // In a real implementation, this would query the swarm for connected peers
         // For now, return an empty list
         Ok(Vec::new())
+    }
+
+    /// Receive a decoded MeshMessage with a timeout.
+    /// Returns Ok(Some(msg)) if a message arrived within the timeout,
+    /// Ok(None) if the timeout elapsed, or Err if the internal channel closed.
+    pub async fn receive_timeout(&mut self, timeout: Duration) -> Result<Option<MeshMessage>> {
+        tokio::time::timeout(timeout, self.message_rx.recv())
+            .await
+            .map(|opt| opt.ok_or_else(|| anyhow::anyhow!("channel closed")))
+            .unwrap_or(Ok(None))
     }
 }

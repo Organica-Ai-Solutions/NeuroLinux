@@ -25,6 +25,7 @@ import {
 } from "lucide-react"
 import { type Device } from "@/lib/api"
 import { AddDeviceWizard } from "@/components/wizards"
+import API_CONFIG from "@/config/api"
 
 const platformInfo: Record<string, { name: string; icon: string; color: string }> = {
   'raspberrypi5': { name: 'Raspberry Pi 5', icon: '🍓', color: 'text-pink-500' },
@@ -36,21 +37,6 @@ const statusColors: Record<string, string> = {
   online: "bg-green-500",
   offline: "bg-gray-500",
   warning: "bg-yellow-500",
-}
-
-// Dynamic API URL
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8000`
-  }
-  return 'http://localhost:8000'
-}
-
-const getAgentBase = () => {
-  if (typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:8085`
-  }
-  return 'http://localhost:8085'
 }
 
 export default function DevicesPage() {
@@ -72,7 +58,7 @@ export default function DevicesPage() {
   const fetchDevices = async () => {
     try {
       setError(null)
-      const API_BASE = getApiBase()
+      const API_BASE = API_CONFIG.AI_API
       const data: Device[] = []
 
       // ── 1. Pi (self) — NIS health + metrics ──────────────────────────────
@@ -101,7 +87,7 @@ export default function DevicesPage() {
 
       // ── 2. Agent :8085 ───────────────────────────────────────────────────
       try {
-        const r = await fetch(`${getAgentBase()}/health`, { signal: AbortSignal.timeout(4000) })
+        const r = await fetch(`${API_CONFIG.AGENT_API}/health`, { signal: AbortSignal.timeout(4000) })
         const a = r.ok ? await r.json() : {}
         data.push({
           id:       'pi-agent',
@@ -174,10 +160,10 @@ export default function DevicesPage() {
     setDeviceHealth(prev => ({ ...prev, [device.id]: 'checking' }))
     try {
       const base = device.id === 'pi-agent'
-        ? getAgentBase()
+        ? API_CONFIG.AGENT_API
         : device.id === 'h100-gpu'
           ? null  // checked via NIS shell
-          : getApiBase()
+          : API_CONFIG.AI_API
       if (!base) { setDeviceHealth(prev => ({ ...prev, [device.id]: 'unhealthy' })); return }
       const resp = await fetch(`${base}/health`, { signal: AbortSignal.timeout(4000) })
       setDeviceHealth(prev => ({ ...prev, [device.id]: resp.ok ? 'healthy' : 'unhealthy' }))
@@ -197,7 +183,7 @@ export default function DevicesPage() {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const sendDeviceCommand = async (_device: Device, command: string) => {
     try {
-      const resp = await fetch(`${getApiBase()}/chat`, {
+      const resp = await fetch(`${API_CONFIG.AI_API}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: command })
@@ -527,7 +513,7 @@ export default function DevicesPage() {
                 </Button>
                 <Button variant="outline" size="sm" onClick={async () => {
                   if (confirm('Reboot this device?')) {
-                    await fetch(`${getApiBase()}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: 'sudo reboot' }) })
+                    await fetch(`${API_CONFIG.AI_API}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: 'sudo reboot' }) })
                     alert('Reboot command sent')
                   }
                 }}>
@@ -536,7 +522,7 @@ export default function DevicesPage() {
                 </Button>
                 <Button variant="destructive" size="sm" onClick={async () => {
                   if (confirm('Shutdown this device? This will power off the system.')) {
-                    await fetch(`${getApiBase()}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: 'sudo shutdown now' }) })
+                    await fetch(`${API_CONFIG.AI_API}/system/shell`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: 'sudo shutdown now' }) })
                     alert('Shutdown command sent')
                   }
                 }}>

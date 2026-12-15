@@ -90,6 +90,8 @@ class VisionAgent(EmbodimentAgent):
         self.cap: Optional[cv2.VideoCapture] = None
         self.model: Optional[YOLO] = None
         self.trackers: dict = {}
+        self._prev_centers: dict = {}  # target_class -> center tuple
+        self._frames_tracked: dict = {}  # target_class -> int
         self._running = False
         self._frame_count = 0
         self._last_fps_time = time.time()
@@ -292,16 +294,31 @@ class VisionAgent(EmbodimentAgent):
         targets = [d for d in detections if d.class_name == target_class]
         
         if not targets:
+            self._prev_centers.pop(target_class, None)
+            self._frames_tracked.pop(target_class, None)
             return None
-            
+
         # Return largest (closest) target
         target = max(targets, key=lambda d: d.area)
-        
+
+        # Compute velocity from previous frame center
+        prev = self._prev_centers.get(target_class)
+        if prev is not None:
+            vx = float(target.center[0] - prev[0])
+            vy = float(target.center[1] - prev[1])
+            velocity = (vx, vy)
+        else:
+            velocity = (0.0, 0.0)
+
+        # Update tracking state
+        self._prev_centers[target_class] = target.center
+        self._frames_tracked[target_class] = self._frames_tracked.get(target_class, 0) + 1
+
         return TrackingTarget(
             id=0,
             detection=target,
-            velocity=(0.0, 0.0),  # TODO: Calculate from previous frame
-            frames_tracked=1
+            velocity=velocity,
+            frames_tracked=self._frames_tracked[target_class]
         )
     
     def draw_detections(

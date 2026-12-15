@@ -78,7 +78,157 @@ impl Config {
     }
 }
 
-// TODO: Implement actual modules
-pub mod agent_manager { pub struct AgentManager; impl AgentManager { pub async fn new(_c: super::Config) -> anyhow::Result<Self> { Ok(Self) } pub async fn start(&mut self) -> anyhow::Result<()> { Ok(()) } pub async fn shutdown(&mut self) -> anyhow::Result<()> { Ok(()) } } }
-pub mod scheduler {}
-pub mod monitoring {}
+pub mod agent_manager {
+    use super::{AgentManagerConfig, Config};
+    use anyhow::Result;
+    use std::collections::HashMap;
+
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum AgentStatus {
+        Running,
+        Stopped,
+        Crashed,
+    }
+
+    #[derive(Debug)]
+    pub struct AgentRecord {
+        pub name: String,
+        pub status: AgentStatus,
+        pub pid: Option<u32>,
+        pub restart_count: u32,
+    }
+
+    pub struct AgentManager {
+        config: AgentManagerConfig,
+        agents: HashMap<String, AgentRecord>,
+    }
+
+    impl AgentManager {
+        pub async fn new(c: Config) -> Result<Self> {
+            Ok(Self {
+                config: c.agent_manager,
+                agents: HashMap::new(),
+            })
+        }
+
+        pub async fn start(&mut self) -> Result<()> {
+            tracing::info!(
+                "AgentManager started (max_agents={}, auto_restart={})",
+                self.config.max_agents,
+                self.config.auto_restart
+            );
+            Ok(())
+        }
+
+        pub async fn shutdown(&mut self) -> Result<()> {
+            tracing::info!("AgentManager shutting down, stopping {} agents", self.agents.len());
+            self.agents.clear();
+            Ok(())
+        }
+
+        pub fn register(&mut self, name: &str) -> Result<()> {
+            anyhow::ensure!(
+                self.agents.len() < self.config.max_agents,
+                "Agent limit reached ({})",
+                self.config.max_agents
+            );
+            self.agents.insert(name.to_string(), AgentRecord {
+                name: name.to_string(),
+                status: AgentStatus::Stopped,
+                pid: None,
+                restart_count: 0,
+            });
+            Ok(())
+        }
+
+        pub fn set_running(&mut self, name: &str, pid: u32) {
+            if let Some(rec) = self.agents.get_mut(name) {
+                rec.status = AgentStatus::Running;
+                rec.pid = Some(pid);
+            }
+        }
+
+        pub fn mark_stopped(&mut self, name: &str) {
+            if let Some(rec) = self.agents.get_mut(name) {
+                rec.status = AgentStatus::Stopped;
+                rec.pid = None;
+                if self.config.auto_restart {
+                    rec.restart_count += 1;
+                }
+            }
+        }
+
+        pub fn agent_count(&self) -> usize {
+            self.agents.len()
+        }
+    }
+}
+
+pub mod scheduler {
+    use super::SchedulerConfig;
+    use anyhow::Result;
+
+    pub struct Scheduler {
+        config: SchedulerConfig,
+    }
+
+    impl Scheduler {
+        pub fn new(config: SchedulerConfig) -> Self {
+            Self { config }
+        }
+
+        pub fn algorithm(&self) -> &str {
+            &self.config.algorithm
+        }
+
+        pub fn time_slice_ms(&self) -> u64 {
+            self.config.time_slice_ms
+        }
+
+        pub fn within_cpu_budget(&self, cpu_percent: u32) -> bool {
+            cpu_percent <= self.config.max_cpu_percent
+        }
+
+        pub fn within_memory_budget(&self, memory_mb: u64) -> bool {
+            memory_mb <= self.config.max_memory_mb
+        }
+    }
+}
+
+pub mod monitoring {
+    use super::MonitoringConfig;
+    use anyhow::Result;
+
+    pub struct Monitor {
+        config: MonitoringConfig,
+    }
+
+    impl Monitor {
+        pub fn new(config: MonitoringConfig) -> Self {
+            Self { config }
+        }
+
+        pub fn is_enabled(&self) -> bool {
+            self.config.enabled
+        }
+
+        pub fn metrics_port(&self) -> u16 {
+            self.config.metrics_port
+        }
+
+        pub fn log_level(&self) -> &str {
+            &self.config.log_level
+        }
+
+        pub async fn start(&self) -> Result<()> {
+            if self.config.enabled {
+                tracing::info!(
+                    "Monitoring started on port {} (log_level={})",
+                    self.config.metrics_port,
+                    self.config.log_level
+                );
+            }
+            Ok(())
+        }
+    }
+}

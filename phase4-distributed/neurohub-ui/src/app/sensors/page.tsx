@@ -9,11 +9,7 @@ import {
   Thermometer, Cpu, MemoryStick, HardDrive,
   Wifi, Activity, MapPin, Radio, Gauge, RefreshCw
 } from "lucide-react"
-
-const getApiBase = () =>
-  typeof window !== "undefined"
-    ? `http://${window.location.hostname}:8000`
-    : "http://localhost:8000"
+import API_CONFIG from "@/config/api"
 
 interface PiMetrics {
   cpuTemp: number
@@ -84,7 +80,7 @@ export default function SensorsPage() {
 
   const fetchMetrics = useCallback(async () => {
     try {
-      const API = getApiBase()
+      const API = API_CONFIG.AI_API
       const [sResp, mResp] = await Promise.all([
         fetch(`${API}/sensors`,        { signal: AbortSignal.timeout(5000) }).catch(() => null),
         fetch(`${API}/system/metrics`, { signal: AbortSignal.timeout(5000) }).catch(() => null),

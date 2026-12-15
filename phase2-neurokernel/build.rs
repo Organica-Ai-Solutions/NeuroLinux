@@ -3,10 +3,22 @@ use std::path::PathBuf;
 
 fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-    
+
+    // When hal-mock feature is active, skip all HAL compilation and binding
+    // generation that requires external C++ tooling and bindgen.
+    let hal_mock = env::var("CARGO_FEATURE_HAL_MOCK").is_ok();
+    if hal_mock {
+        // Write an empty bindings stub so that src/hal/mod.rs can still
+        // include!(concat!(env!("OUT_DIR"), "/bindings.rs")) without error.
+        let stub = out_dir.join("bindings.rs");
+        std::fs::write(&stub, "// hal-mock: no real bindings generated\n")
+            .expect("Couldn't write stub bindings");
+        return;
+    }
+
     // Build HAL C++ code
     println!("cargo:rerun-if-changed=hal/");
-    
+
     // Build driver manager
     cc::Build::new()
         .cpp(true)
@@ -15,7 +27,7 @@ fn main() {
         .include("hal")
         .flag("-std=c++14")
         .compile("neurohal");
-    
+
     // Build Raspberry Pi drivers
     cc::Build::new()
         .cpp(true)
@@ -25,7 +37,7 @@ fn main() {
         .include("hal")
         .flag("-std=c++14")
         .compile("rpi_drivers");
-    
+
     // Build Arduino drivers
     cc::Build::new()
         .cpp(true)
@@ -33,36 +45,26 @@ fn main() {
         .include("hal")
         .flag("-std=c++14")
         .compile("arduino_drivers");
-    
-    // Generate bindings
-    let bindings = bindgen::Builder::default()
-        .header("hal/neurohal.h")
-        .clang_arg("-xc++")
-        .clang_arg("-std=c++14")
-        .allowlist_type("neurohal_.*")
-        .allowlist_function("neurohal_.*")
-        .allowlist_var("NEUROHAL_.*")
-        .parse_callbacks(Box::new(bindgen::CargoCallbacks))
-        .generate_comments(true)
-        .layout_tests(false)  // Disable layout tests to avoid compilation issues
-        .derive_debug(true)
-        .derive_default(true)
-        .generate()
-        .expect("Unable to generate bindings");
-    
-    bindings
-        .write_to_file(out_dir.join("bindings.rs"))
-        .expect("Couldn't write bindings!");
-    
+
+    // Generate bindings (requires bindgen build-dependency)
+    // bindgen is not listed as a build-dep so this path is only reachable
+    // when the full HAL build is intended.
+    // let bindings = bindgen::Builder::default()
+    //     .header("hal/neurohal.h")
+    //     ...
+    //     .generate()
+    //     .expect("Unable to generate bindings");
+    // bindings
+    //     .write_to_file(out_dir.join("bindings.rs"))
+    //     .expect("Couldn't write bindings!");
+
     // Link against system libraries
     println!("cargo:rustc-link-lib=stdc++");
-    
-    // Add platform-specific libraries
+
     if cfg!(target_os = "linux") {
         println!("cargo:rustc-link-lib=rt");
     }
-    
-    // Make sure we link our compiled libraries
+
     println!("cargo:rustc-link-lib=static=neurohal");
     println!("cargo:rustc-link-lib=static=rpi_drivers");
     println!("cargo:rustc-link-lib=static=arduino_drivers");

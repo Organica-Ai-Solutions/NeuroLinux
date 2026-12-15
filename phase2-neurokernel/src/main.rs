@@ -3,7 +3,8 @@ use anyhow::Result;
 use clap::Parser;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use tracing::{info, warn, debug};
+use std::sync::Arc;
+use tracing::{error, info, warn, debug};
 use tracing_subscriber;
 
 mod agent_manager;
@@ -56,6 +57,7 @@ async fn main() -> Result<()> {
     };
 
     let (agent_manager, mut event_rx) = AgentManager::new();
+    let agent_manager = Arc::new(agent_manager);
     let scheduler = Scheduler::new(
         config.scheduler.max_cpu_percent as f32,
         config.scheduler.max_memory_mb as u64 * 1024 * 1024
@@ -187,8 +189,16 @@ async fn main() -> Result<()> {
         }
     }
 
+    // Spawn the neuroctl API server
+    let api_manager = Arc::clone(&agent_manager);
+    tokio::spawn(async move {
+        if let Err(e) = ipc::kernel_api::run_api_server(api_manager, "tcp://*:5559").await {
+            error!("API server error: {}", e);
+        }
+    });
+
     let (shutdown_tx, mut shutdown_rx) = tokio::sync::mpsc::channel::<()>(1);
-    
+
     tokio::spawn(async move {
         tokio::signal::ctrl_c().await.ok();
         warn!("Received shutdown signal");

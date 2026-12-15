@@ -35,9 +35,17 @@ export const API_CONFIG = {
   // BitNet Service
   BITNET_API: `http://${getHostname()}:8091`,
   
+  // NeuroStore package manager
+  NEUROSTORE_API: `http://${getHostname()}:8006`,
+
+  // Cognitive service
+  COGNITIVE_API: `http://${getHostname()}:8007`,
+
   // WebSocket endpoints
   WS_HARDWARE: `ws://${getHostname()}:8080/ws`,
   WS_AI: `ws://${getHostname()}:8000/ws`,
+  WS_AI_AGENTIC: `ws://${getHostname()}:8000/ws/agentic`,
+  WS_AI_BASE: `ws://${getHostname()}:8000`,
 };
 
 // Endpoint routing - which service handles which endpoint

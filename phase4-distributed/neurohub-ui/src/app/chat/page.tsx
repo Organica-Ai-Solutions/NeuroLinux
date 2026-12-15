@@ -11,15 +11,11 @@ import {
   Thermometer, Wifi, WifiOff, Zap, Hand, Eye, Brain,
   Activity, CheckCircle2, Circle, Atom, FlaskConical, Waves,
 } from "lucide-react";
+import API_CONFIG from "@/config/api";
 
-const getAgentBase = () =>
-  typeof window !== "undefined" ? `http://${window.location.hostname}:8085` : "http://localhost:8085";
-const getNisBase = () =>
-  typeof window !== "undefined" ? `http://${window.location.hostname}:8000` : "http://localhost:8000";
-const getNisWs = () =>
-  typeof window !== "undefined"
-    ? `ws://${window.location.hostname}:8000/ws/agentic`
-    : "ws://localhost:8000/ws/agentic";
+const getAgentBase = () => API_CONFIG.AGENT_API;
+const getNisBase = () => API_CONFIG.AI_API;
+const getNisWs = () => API_CONFIG.WS_AI_AGENTIC;
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface AgentStep {

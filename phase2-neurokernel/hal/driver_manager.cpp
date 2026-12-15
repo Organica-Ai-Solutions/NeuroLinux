@@ -1,6 +1,8 @@
 #include "driver_manager.h"
 #include "drivers/raspberry_pi/rpi_driver.h"
 #include "drivers/arduino/arduino_driver.h"
+#include "drivers/jetson/jetson_driver.h"
+#include "drivers/beaglebone/beaglebone_driver.h"
 #include <cstring>
 #include <cstdlib>
 #include <vector>
@@ -176,7 +178,41 @@ neurohal_error_t driver_manager_detect_drivers(void) {
         if (!arduino_found) {
             std::cout << "Arduino hardware not detected" << std::endl;
         }
-        
+
+        // Try to detect Jetson
+        if (jetson_init() == NEUROHAL_SUCCESS) {
+            DriverInfo jetson_driver;
+            jetson_driver.type = DRIVER_TYPE_JETSON;
+            jetson_driver.path = "";
+            jetson_driver.loaded = true;
+            jetson_driver.capabilities.has_gpio = true;
+            jetson_driver.capabilities.has_i2c = true;
+            jetson_driver.capabilities.has_spi = true;
+            jetson_driver.capabilities.has_uart = true;
+            jetson_driver.capabilities.has_camera = true;
+            jetson_driver.capabilities.has_sensors = true;
+            jetson_driver.capabilities.has_actuators = false;
+            g_drivers.push_back(jetson_driver);
+            std::cout << "Detected Jetson hardware: " << jetson_get_model_name() << std::endl;
+        }
+
+        // Try to detect BeagleBone
+        if (beaglebone_init() == NEUROHAL_SUCCESS) {
+            DriverInfo bb_driver;
+            bb_driver.type = DRIVER_TYPE_BEAGLEBONE;
+            bb_driver.path = "";
+            bb_driver.loaded = true;
+            bb_driver.capabilities.has_gpio = true;
+            bb_driver.capabilities.has_i2c = true;
+            bb_driver.capabilities.has_spi = false;
+            bb_driver.capabilities.has_uart = true;
+            bb_driver.capabilities.has_camera = false;
+            bb_driver.capabilities.has_sensors = true;
+            bb_driver.capabilities.has_actuators = true;
+            g_drivers.push_back(bb_driver);
+            std::cout << "Detected BeagleBone hardware: " << beaglebone_get_model_name() << std::endl;
+        }
+
         return NEUROHAL_SUCCESS;
     } catch (const std::exception& e) {
         std::cerr << "Error in driver_manager_detect_drivers: " << e.what() << std::endl;
@@ -215,18 +251,16 @@ neurohal_error_t driver_manager_load_driver(driver_type_t type, const char* path
                 err = arduino_init(path);
                 break;
             case DRIVER_TYPE_JETSON:
-                // TODO: Implement Jetson driver
-                std::cerr << "Jetson driver not yet implemented" << std::endl;
+                err = jetson_init();
                 break;
             case DRIVER_TYPE_BEAGLEBONE:
-                // TODO: Implement BeagleBone driver
-                std::cerr << "BeagleBone driver not yet implemented" << std::endl;
+                err = beaglebone_init();
                 break;
             default:
                 std::cerr << "Unsupported driver type: " << type << std::endl;
                 return NEUROHAL_ERROR_UNSUPPORTED;
         }
-        
+
         if (err != NEUROHAL_SUCCESS) {
             std::cerr << "Failed to load driver: " << type << std::endl;
             return err;
@@ -318,12 +352,10 @@ neurohal_error_t driver_manager_unload_driver(driver_type_t type) {
                         err = arduino_shutdown();
                         break;
                     case DRIVER_TYPE_JETSON:
-                        // TODO: Implement Jetson driver
-                        std::cerr << "Jetson driver not yet implemented" << std::endl;
+                        err = jetson_shutdown();
                         break;
                     case DRIVER_TYPE_BEAGLEBONE:
-                        // TODO: Implement BeagleBone driver
-                        std::cerr << "BeagleBone driver not yet implemented" << std::endl;
+                        err = beaglebone_shutdown();
                         break;
                     default:
                         std::cerr << "Unsupported driver type: " << type << std::endl;

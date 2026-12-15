@@ -28,6 +28,7 @@ import {
   Loader2
 } from "lucide-react"
 import YoloFeed, { type YoloResult, type YoloDetection } from "@/components/vision/YoloFeed"
+import API_CONFIG from "@/config/api"
 
 interface CameraStatus {
   detected: boolean
@@ -56,15 +57,8 @@ interface VisionSettings {
   fps: number
 }
 
-// Agent runs on port 8085 — has /camera/snapshot and /camera/stream
-const getAgentBase = () => {
-  if (typeof window !== 'undefined') return `http://${window.location.hostname}:8085`
-  return 'http://localhost:8085'
-}
-const getNisBase = () => {
-  if (typeof window !== 'undefined') return `http://${window.location.hostname}:8000`
-  return 'http://localhost:8000'
-}
+const getAgentBase = () => API_CONFIG.AGENT_API
+const getNisBase = () => API_CONFIG.AI_API
 
 const classIcons: Record<string, React.ElementType> = {
   'person': User,

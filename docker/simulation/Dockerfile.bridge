@@ -1,0 +1,7 @@
+FROM python:3.11-slim
+
+RUN pip install --no-cache-dir pyzmq aiohttp
+
+COPY phase2-neurokernel/agents/zmq_bridge.py /app/zmq_bridge.py
+WORKDIR /app
+CMD ["python", "zmq_bridge.py"]

@@ -445,6 +445,84 @@ class LLMClient:
                 finish_reason="error"
             )
     
+    async def _stream_openai(
+        self, prompt: str, model: str, api_key: str,
+        max_tokens: int, temperature: float, system_prompt: Optional[str]
+    ) -> AsyncGenerator[str, None]:
+        """Stream from OpenAI using SSE."""
+        client = await self._get_http_client()
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+
+        async with client.stream(
+            "POST",
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "model": model,
+                "messages": messages,
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+                "stream": True,
+            },
+        ) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                if line.startswith("data: "):
+                    data = line[6:]
+                    if data.strip() == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                        delta = chunk["choices"][0]["delta"].get("content", "")
+                        if delta:
+                            yield delta
+                    except (json.JSONDecodeError, KeyError, IndexError):
+                        pass
+
+    async def _stream_anthropic(
+        self, prompt: str, model: str, api_key: str,
+        max_tokens: int, temperature: float, system_prompt: Optional[str]
+    ) -> AsyncGenerator[str, None]:
+        """Stream from Anthropic using SSE."""
+        client = await self._get_http_client()
+        body: Dict[str, Any] = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": True,
+        }
+        if system_prompt:
+            body["system"] = system_prompt
+
+        async with client.stream(
+            "POST",
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+            },
+            json=body,
+        ) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                if line.startswith("data: "):
+                    data = line[6:]
+                    try:
+                        event = json.loads(data)
+                        if event.get("type") == "content_block_delta":
+                            delta = event.get("delta", {}).get("text", "")
+                            if delta:
+                                yield delta
+                        elif event.get("type") == "message_stop":
+                            break
+                    except (json.JSONDecodeError, KeyError):
+                        pass
+
     async def stream(
         self,
         prompt: str,
@@ -454,23 +532,32 @@ class LLMClient:
         temperature: float = 0.7,
         system_prompt: Optional[str] = None
     ) -> AsyncGenerator[str, None]:
-        """
-        Stream text from LLM (yields chunks)
-        
-        Currently only supports OpenAI and Anthropic streaming.
-        Falls back to non-streaming for other providers.
-        """
-        # For now, just yield the full response
-        # TODO: Implement true streaming for supported providers
-        response = await self.generate(
-            prompt=prompt,
-            provider=provider,
-            model=model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            system_prompt=system_prompt
-        )
-        yield response.text
+        """Stream text from LLM (yields chunks). Supports true streaming for OpenAI and Anthropic."""
+        if provider:
+            llm_provider = LLMProvider(provider)
+            api_key = self._get_api_key(llm_provider)
+        else:
+            if self.key_manager:
+                llm_provider, api_key = self.key_manager.get_best_provider()
+            else:
+                llm_provider = LLMProvider.BITNET
+                api_key = None
+
+        if not model:
+            model = self.DEFAULT_MODELS.get(llm_provider, "default")
+
+        if llm_provider == LLMProvider.OPENAI and api_key:
+            async for chunk in self._stream_openai(prompt, model, api_key, max_tokens, temperature, system_prompt):
+                yield chunk
+        elif llm_provider == LLMProvider.ANTHROPIC and api_key:
+            async for chunk in self._stream_anthropic(prompt, model, api_key, max_tokens, temperature, system_prompt):
+                yield chunk
+        else:
+            response = await self.generate(
+                prompt=prompt, provider=provider, model=model,
+                max_tokens=max_tokens, temperature=temperature, system_prompt=system_prompt
+            )
+            yield response.text
     
     def get_available_providers(self) -> List[str]:
         """Get list of available providers"""
